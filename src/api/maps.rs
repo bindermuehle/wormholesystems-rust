@@ -112,9 +112,9 @@ pub async fn fetch_map(
     Query(share): Query<ShareQuery>,
 ) -> ApiResult<MapView> {
     let reader = read_map_as(&state, &creds, map_id, &share).await?;
-    let view =
-        crate::maps::map::read_map(&state.db, reader, crate::maps::map::GetMap { map_id }).await?;
-    Ok(Json(view))
+    Ok(Json(
+        crate::maps::map::read_map(&state.db, reader, crate::maps::map::GetMap { map_id }).await?,
+    ))
 }
 
 /// `GET /api/share/{token}`: the map a share link leads to, for whoever holds it. A token
@@ -134,8 +134,9 @@ pub async fn fetch_shared_map(
     Path(token): Path<String>,
 ) -> ApiResult<MapView> {
     let actor = session_actor(&state.db, &creds).await?;
-    let view = crate::maps::map::read_shared_map(&state.db, &token, actor).await?;
-    Ok(Json(view))
+    Ok(Json(
+        crate::maps::map::read_shared_map(&state.db, &token, actor).await?,
+    ))
 }
 
 /// `GET /api/maps/{id}/characters`, presence: online characters of users who opted into

@@ -21,7 +21,8 @@ const SYS_E: i64 = 30000147;
 
 /// Every table a map command writes, as JSON in id order, less what an undo may change:
 ///
-/// - `updated_at` says when a row was last touched, and an undo touches it.
+/// - `updated_at` says when a row was last touched, and an undo touches it. `updated_by`
+///   says who did, likewise.
 /// - `time_status_updated_at`, for the edits only (`$2`): the stamp trigger marks a lifetime
 ///   change as made now, undo included, and the edit commands carry no old stamp to put
 ///   back. A removal does, so there it is compared.
@@ -36,22 +37,22 @@ const TABLES: [(&str, &str); 7] = [
     ),
     (
         "map_connections",
-        "select coalesce(jsonb_agg(to_jsonb(t) - 'updated_at'
+        "select coalesce(jsonb_agg(to_jsonb(t) - 'updated_at' - 'updated_by' - 'wormhole_id'
                     - case when $2 then 'time_status_updated_at' else '' end
                     order by t.id), '[]')
-         from map_connections t where map_id = $1",
+         from tab_connections t where map_id = $1",
     ),
     (
         "signatures",
-        "select coalesce(jsonb_agg(to_jsonb(t) - 'updated_at'
+        "select coalesce(jsonb_agg(to_jsonb(t) - 'updated_at' - 'updated_by' - 'wormhole_id'
                     - case when $2 then 'time_status_updated_at' else '' end
                     order by t.id), '[]')
-         from signatures t where map_id = $1",
+         from tab_signatures t where map_id = $1",
     ),
     (
-        "map_solar_system_details",
+        "map_systems",
         "select coalesce(jsonb_agg(to_jsonb(t) - 'updated_at' order by t.id), '[]')
-         from map_solar_system_details t
+         from map_systems t
          where map_id = $1 and $2 in (true, false)
            and (status <> 'unknown' or occupying_group is not null or notes is not null)",
     ),
@@ -289,9 +290,9 @@ async fn place_and_join(pool: &PgPool, actor: Actor, map_id: i64) -> (i64, i64, 
     // Critical for two hours: what the stale sweep takes. Two writes, because marking the
     // lifetime stamps it now.
     for sql in [
-        "update map_connections set time_status = 'critical' where id = $1",
-        "update map_connections set time_status_updated_at = now() - interval '2 hours'
-         where id = $1",
+        "update wormholes set time_status = 'critical' where id = (select wormhole_id from map_connections where id = $1)",
+        "update wormholes set time_status_updated_at = now() - interval '2 hours'
+         where id = (select wormhole_id from map_connections where id = $1)",
     ] {
         sqlx::query(sql)
             .bind(stale)

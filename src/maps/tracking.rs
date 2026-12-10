@@ -12,16 +12,15 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::command::{CommandOutput, Effect, MapCommand, Sequence, Tx};
+use super::command::{CommandOutput, Effect, MapCommand, Sequence, Steps, Tx};
 use super::connection::{AddConnection, SetConnectionStatus, connect};
 use super::error::{MapError, Result};
-use super::naming::bookmark::{is_abyssal_class, is_wormhole_class};
+use super::naming::bookmark::is_abyssal_class;
 use super::restore::RemoveRestored;
 use super::signatures::{LinkSignature, UnlinkSignature, UpdateSignature};
 use super::solar_system::{AddSystem, SetAlias};
 use super::{ConnectionType, MassStatus, SignatureGroup, TimeStatus, WormholeSize};
 use crate::realtime::MapEvent;
-use crate::util::security::ccp_round_security;
 
 #[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS, utoipa::ToSchema)]
 #[ts(export)]
@@ -77,11 +76,12 @@ pub(super) async fn apply_track_jump(tx: &mut Tx<'_>, cmd: TrackJump) -> Result<
              and ((f.solar_system_id = $2 and t.solar_system_id = $3)
                   or (f.solar_system_id = $3 and t.solar_system_id = $2))
              and not exists (
-                 select 1 from signatures s
+                 select 1 from tab_signatures s
                  where s.map_id = c.map_id and s.connection_id = c.id
                    and s.solar_system_id = $2 and s.id <> $4)
            order by exists (
-                 select 1 from signatures s where s.id = $4 and s.connection_id = c.id) desc,
+                 select 1 from tab_signatures s
+                 where s.map_id = c.map_id and s.id = $4 and s.connection_id = c.id) desc,
                c.id
            limit 1"#,
         cmd.map_id,
@@ -101,10 +101,6 @@ pub(super) async fn apply_track_jump(tx: &mut Tx<'_>, cmd: TrackJump) -> Result<
 
     let (to_placement, added, alias_undo) = place_target(tx, &cmd, placed).await?;
 
-    let size = match cmd.size {
-        Some(size) => Some(size),
-        None => size_between(tx, from_system, cmd.to_solar_system_id).await?,
-    };
     let effect = connect(
         tx,
         AddConnection {
@@ -112,7 +108,8 @@ pub(super) async fn apply_track_jump(tx: &mut Tx<'_>, cmd: TrackJump) -> Result<
             from_system: cmd.from_map_solar_system_id,
             to_system: to_placement,
             kind: ConnectionType::Wormhole,
-            size,
+            // Unset, `connect` reads it off where the hole leads.
+            size: cmd.size,
         },
     )
     .await?;
@@ -121,9 +118,7 @@ pub(super) async fn apply_track_jump(tx: &mut Tx<'_>, cmd: TrackJump) -> Result<
 
     set_status(tx, &cmd, connection_id).await?;
 
-    if let Some(signature_pk) = cmd.signature_pk {
-        link(tx, cmd.map_id, signature_pk, connection_id).await?;
-    }
+    let elsewhere = link_named(tx, &cmd, connection_id).await?;
 
     // Undo walks it back: the signature first, so clearing the link does not fight the
     // connection's own delete, then the edge and the system it brought with it, then the
@@ -133,9 +128,11 @@ pub(super) async fn apply_track_jump(tx: &mut Tx<'_>, cmd: TrackJump) -> Result<
         map_id: cmd.map_id,
         system_ids: added.into_iter().collect(),
         connection_ids: vec![connection_id],
-        signature_ids: Vec::new(),
+        ..Default::default()
     }));
     steps.extend(alias_undo);
+    // Last, so a redo resolves the other tabs' ghosts before this tab would again.
+    steps.extend(elsewhere.undo);
     let inverse = MapCommand::Sequence(Sequence {
         map_id: cmd.map_id,
         steps,
@@ -145,7 +142,7 @@ pub(super) async fn apply_track_jump(tx: &mut Tx<'_>, cmd: TrackJump) -> Result<
         Some(_) => format!("jumped into {target_name}"),
         None => format!("connected {target_name} by jumping it"),
     };
-    let mut events = Vec::new();
+    let mut events = elsewhere.events;
     if let Some(id) = added {
         events.push(MapEvent::SystemAdded {
             map_id: cmd.map_id,
@@ -174,6 +171,16 @@ pub(super) async fn apply_track_jump(tx: &mut Tx<'_>, cmd: TrackJump) -> Result<
     )
     .undo_with(inverse)
     .emit_all(events))
+}
+
+/// Link the signature the pilot named to the new connection, on this tab and on the others
+/// that drew a ghost for it. Returns what takes the other tabs back, and their events.
+async fn link_named(tx: &mut Tx<'_>, cmd: &TrackJump, connection_id: i64) -> Result<Steps> {
+    let Some(signature_pk) = cmd.signature_pk else {
+        return Ok(Steps::default());
+    };
+    link(tx, cmd.map_id, signature_pk, connection_id).await?;
+    super::ghost::carry_to_other_tabs(tx, cmd.map_id, signature_pk).await
 }
 
 /// Put the mass and lifetime the pilot saw on the new connection, if they said.
@@ -236,60 +243,6 @@ async fn check_origin(tx: &mut Tx<'_>, cmd: &TrackJump) -> Result<i64> {
     Ok(from_system)
 }
 
-/// One end of a hole, as far as its size can be read off it.
-struct End {
-    solar_system_id: i64,
-    class: Option<i32>,
-    security: f64,
-}
-
-/// The size a hole between two systems has to be, when where it leads settles it: nothing
-/// bigger than a frigate reaches a C13, nothing bigger than a battlecruiser reaches a C1,
-/// and the same goes for Thera to highsec and Turnur to wormhole space. The pilot's own
-/// pick and the signature's type come first; this is for the jump that said neither.
-/// Mirrors `heuristicSize` in the frontend, which does the same for a hand-drawn line.
-fn size_from_ends(a: &End, b: &End) -> Option<WormholeSize> {
-    const TURNUR: i64 = 30002086;
-    const THERA_CLASS: i32 = 12;
-    const HIGHSEC_CLASS: i32 = 7;
-
-    let classes = [a.class, b.class];
-    if classes.contains(&Some(13)) {
-        return Some(WormholeSize::Small);
-    }
-    if classes.contains(&Some(1)) {
-        return Some(WormholeSize::Medium);
-    }
-    let highsec = |e: &End| e.class == Some(HIGHSEC_CLASS) || ccp_round_security(e.security) >= 0.5;
-    let thera = |e: &End| e.class == Some(THERA_CLASS);
-    let turnur = |e: &End| e.solar_system_id == TURNUR;
-    let wormhole = |e: &End| is_wormhole_class(e.class);
-    let either =
-        |x: &dyn Fn(&End) -> bool, y: &dyn Fn(&End) -> bool| (x(a) && y(b)) || (x(b) && y(a));
-    (either(&thera, &highsec) || either(&turnur, &wormhole)).then_some(WormholeSize::Medium)
-}
-
-async fn size_between(tx: &mut Tx<'_>, from: i64, to: i64) -> Result<Option<WormholeSize>> {
-    let rows = sqlx::query!(
-        "select id, wormhole_class_id, security_status from solar_systems where id = any($1)",
-        &[from, to],
-    )
-    .fetch_all(&mut **tx)
-    .await?;
-    let ends: Vec<End> = rows
-        .into_iter()
-        .map(|r| End {
-            solar_system_id: r.id,
-            class: r.wormhole_class_id,
-            security: r.security_status,
-        })
-        .collect();
-    Ok(match ends.as_slice() {
-        [a, b] => size_from_ends(a, b),
-        _ => None,
-    })
-}
-
 /// A jump through a connection the map already has: link the signature it came through.
 async fn link_existing(
     tx: &mut Tx<'_>,
@@ -304,6 +257,9 @@ async fn link_existing(
         ));
     };
     link(tx, cmd.map_id, signature_pk, connection_id).await?;
+    let elsewhere = super::ghost::carry_to_other_tabs(tx, cmd.map_id, signature_pk).await?;
+    let mut steps = undo_signature(cmd.map_id, before);
+    steps.extend(elsewhere.undo);
     Ok(Effect::new(
         "tracking.linked",
         "matched a jump to a signature",
@@ -311,8 +267,9 @@ async fn link_existing(
     )
     .undo_with(MapCommand::Sequence(Sequence {
         map_id: cmd.map_id,
-        steps: undo_signature(cmd.map_id, before),
+        steps,
     }))
+    .emit_all(elsewhere.events)
     .emit(MapEvent::SignatureChanged {
         map_id: cmd.map_id,
         solar_system_id: from_system,
@@ -420,8 +377,8 @@ pub(super) async fn signature_state(
     pk: i64,
 ) -> Result<SignatureState> {
     let row = sqlx::query!(
-        r#"select "group", signature_type_id, connection_id
-           from signatures where id = $1 and map_id = $2"#,
+        r#"select "group" as "group!", signature_type_id, connection_id
+           from tab_signatures where id = $1 and map_id = $2"#,
         pk,
         map_id,
     )
@@ -480,7 +437,7 @@ pub(super) async fn link(
 ) -> Result<()> {
     sqlx::query!(
         r#"update signatures set "group" = $1, updated_at = now()
-           where id = $2 and map_id = $3 and "group" = 'unknown'"#,
+           where id = $2 and map_id = map_root($3) and "group" = 'unknown'"#,
         SignatureGroup::Wormhole,
         signature_pk,
         map_id,
@@ -498,33 +455,4 @@ pub(super) async fn link(
     )
     .await?;
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn end(solar_system_id: i64, class: Option<i32>, security: f64) -> End {
-        End {
-            solar_system_id,
-            class,
-            security,
-        }
-    }
-
-    #[test]
-    fn thera_to_highsec_and_turnur_to_wormhole_space_are_medium() {
-        let thera = end(31000005, Some(12), -0.99);
-        let turnur = end(30002086, Some(8), 0.4);
-        let highsec = end(30000142, Some(7), 0.95);
-        let lowsec = end(30002087, Some(8), 0.3);
-        let c5 = end(31002000, Some(5), -1.0);
-
-        assert_eq!(size_from_ends(&thera, &highsec), Some(WormholeSize::Medium));
-        assert_eq!(size_from_ends(&highsec, &thera), Some(WormholeSize::Medium));
-        assert_eq!(size_from_ends(&thera, &lowsec), None);
-        assert_eq!(size_from_ends(&turnur, &c5), Some(WormholeSize::Medium));
-        assert_eq!(size_from_ends(&turnur, &lowsec), None);
-        assert_eq!(size_from_ends(&c5, &highsec), None);
-    }
 }

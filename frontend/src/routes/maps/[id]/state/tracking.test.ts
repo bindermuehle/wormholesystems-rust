@@ -44,6 +44,7 @@ function fakeHost(over: Partial<TrackerHost> = {}) {
 	let myCharacters: CharacterRef[] = [];
 	const host: TrackerHost = {
 		mapId: () => 1,
+		rootId: () => 1,
 		myCharacters: () => myCharacters,
 		systems: () => [system(1, 100)],
 		connections: () => [],
@@ -381,6 +382,28 @@ describe('JumpTracker', () => {
 		tracker.observe();
 		await settle();
 		expect(trackJump).toHaveBeenCalledOnce();
+	});
+
+	it('maps nothing for a pilot in a pod', async () => {
+		const { host, trackJump, resolveGhost, setPilots } = fakeHost();
+		const tracker = new JumpTracker(host);
+		const pilot = (system: number, pod: boolean) =>
+			({
+				character_id: 9,
+				is_active: true,
+				online: true,
+				solar_system_id: system,
+				desktop_map_id: null,
+				in_capsule: pod,
+			}) as CharacterRef;
+		// Podded out of the chain: the pilot wakes up in a clone, in a capsule.
+		setPilots([pilot(100, false)]);
+		tracker.observe();
+		setPilots([pilot(200, true)]);
+		tracker.observe();
+		await settle();
+		expect(trackJump).not.toHaveBeenCalled();
+		expect(resolveGhost).not.toHaveBeenCalled();
 	});
 
 	it('records nothing for an already-mapped, already-explained connection', async () => {

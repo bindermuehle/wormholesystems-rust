@@ -49,6 +49,8 @@
 	import SignatureColumns, { SORT_COLUMNS } from '$lib/components/SignatureColumns.svelte';
 	import SignatureRow from '$lib/components/SignatureRow.svelte';
 	import type { EchoRowAlias } from '$lib/api/types/EchoRowAlias';
+	import PanelNotice from './PanelNotice.svelte';
+	import RemovedOffer from './RemovedOffer.svelte';
 	import SignaturesPastedAt from './SignaturesPastedAt.svelte';
 	import { solarSystemId, systemName } from '$lib/map/system';
 
@@ -73,6 +75,8 @@
 	// paste box that the server would refuse.
 	const systemId = $derived(solarSystemId(system));
 	const canWrite = $derived(map.canWrite && systemId !== null);
+	// Followed into a system this tab does not draw: the node id is nobody's.
+	const unplaced = $derived(system.kind === 'system' && system.id === 0);
 
 	// The echo strategy names every hole after what it leads to, so the list shows the name.
 	// The others name a system when it is placed, and have nothing to say about a hole
@@ -97,7 +101,7 @@
 		queryKey: ['echo-rows', map.mapId, system.id, echoInputs],
 		queryFn: ({ signal }) => ctx.echoRows!(system.id, signal),
 		// A ghost has nothing scanned in it, so there is nothing to name.
-		enabled: showAlias && systemId !== null && ctx.echoRows !== undefined,
+		enabled: showAlias && systemId !== null && !unplaced && ctx.echoRows !== undefined,
 		placeholderData: keepPreviousData,
 	}));
 	const rowAliases = $derived(
@@ -151,12 +155,15 @@
 	let mismatchOpen = $state(false);
 	let mismatchSystem = $state('Unknown');
 
-	// A refetch hands the panel a fresh `system` object, so guard on the id: the paste
-	// selection only clears when the active system really changes.
-	let lastSystemId = $state<number | null>(null);
+	// A refetch hands the panel a fresh `system` object, so guard on what it is: the paste
+	// selection only clears when the active system really changes. By solar system where
+	// there is one, since a system with no node has no id of its own and gets one when it
+	// is added, which is not a change of system.
+	const shown = $derived(systemId === null ? `node:${system.id}` : `system:${systemId}`);
+	let lastShown = $state<string | null>(null);
 	$effect(() => {
-		if (system.id !== lastSystemId) {
-			lastSystemId = system.id;
+		if (shown !== lastShown) {
+			lastShown = shown;
 			pasted = null;
 			pending = null;
 		}
@@ -504,6 +511,18 @@
 				</p>
 			</div>
 		{:else}
+			{#if unplaced && systemId !== null}
+				<PanelNotice
+					testid="unplaced-system"
+					action={canWrite ? 'Add to map' : undefined}
+					actionTestid="add-unplaced"
+					onclick={() => map.systems.add(systemId)}
+				>
+					{targetLabel} is not on this map.
+				</PanelNotice>
+			{:else if canWrite && systemId !== null}
+				<RemovedOffer {map} solarSystemId={systemId} label={targetLabel} />
+			{/if}
 			<SignatureColumns {compact} sort={sort.current} onsort={sort.toggle} {showAlias} />
 
 			{#if creating}

@@ -120,7 +120,7 @@ async fn remove_system_keeps_details() {
     .await
     .unwrap();
     sqlx::query(
-        "insert into map_solar_system_details (map_id, solar_system_id, status) values ($1, $2, 'hostile')",
+        "insert into map_systems (map_id, solar_system_id, status) values ($1, $2, 'hostile')",
     )
     .bind(w.map_id)
     .bind(SYS_A)
@@ -147,7 +147,7 @@ async fn remove_system_keeps_details() {
             .unwrap();
     assert_eq!(placements, 0);
     let details: i64 = sqlx::query_scalar(
-        "select count(*) from map_solar_system_details where map_id = $1 and solar_system_id = $2",
+        "select count(*) from map_systems where map_id = $1 and solar_system_id = $2",
     )
     .bind(w.map_id)
     .bind(SYS_A)
@@ -696,13 +696,13 @@ async fn rallies_of(pool: &PgPool, map_id: i64) -> Vec<i64> {
 /// The intel recorded against a placed system: status, occupier and notes.
 async fn intel_of(pool: &PgPool, map_id: i64) -> Option<(String, Option<String>, Option<String>)> {
     sqlx::query_as(
-        "select status::text, occupying_group, notes from map_solar_system_details
+        "select status::text, occupying_group, notes from map_systems
          where map_id = $1",
     )
     .bind(map_id)
     .fetch_optional(pool)
     .await
-    .expect("query map_solar_system_details")
+    .expect("query map_systems")
 }
 
 /// Status, occupier and notes share one row, and each write touches its own column only:
@@ -960,4 +960,42 @@ async fn moving_several_systems_undoes_and_redoes_together() {
     assert_eq!(positions().await, start);
     redo(&pool, w.owner, body).await.unwrap();
     assert_eq!(positions().await, moved);
+}
+
+/// Intel outlasts the node: the hole a group lives in is found by the group's name after
+/// the system has gone from the map.
+#[tokio::test]
+async fn a_system_off_the_map_is_found_by_the_occupier_noted_on_it() {
+    let (pool, _db) = common::db::fresh().await;
+    let w = world(&pool).await;
+    let id = place_at(&pool, w.owner, w.map_id, SYS_A, 0.0).await;
+    set_occupier(
+        &pool,
+        w.owner,
+        SetOccupier {
+            map_id: w.map_id,
+            map_solar_system_id: id,
+            occupier: Some("Hard Knocks".into()),
+        },
+    )
+    .await
+    .unwrap();
+    remove_system(
+        &pool,
+        w.owner,
+        RemoveSystem {
+            map_id: w.map_id,
+            map_solar_system_id: id,
+        },
+    )
+    .await
+    .unwrap();
+
+    let hits = wormholesystems::maps::search::search_map(&pool, w.map_id, Role::Member, "knocks")
+        .await
+        .unwrap();
+    let hit = hits.iter().find(|hit| hit.system.id == SYS_A).unwrap();
+    assert_eq!(hit.matched, "occupier");
+    assert_eq!(hit.map_solar_system_id, None);
+    assert_eq!(hit.occupying_group.as_deref(), Some("Hard Knocks"));
 }

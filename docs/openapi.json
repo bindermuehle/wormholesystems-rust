@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "WormholeSystems API",
-    "description": "Everything the map screen does goes over this API, and all of it is open to a script holding a personal access token. It is generated from the same handlers and wire types the frontend uses, so it is complete and current by construction.\n\n**Beta.** The API follows the frontend and changes with it between updates. Pin the version you tested against and expect to revisit.\n\nSign in with the session cookie a browser holds, or send `Authorization: Bearer wst_...` with a token minted under Settings, API tokens. A token acts as the user who made it, with exactly their access. Endpoints marked with no security requirement are public; the ones that also accept a share token (`?share=`) say so in their parameters.\n\nLive updates go over WebSockets, which this document cannot describe: see `docs/realtime-api.md` in the repository.",
+    "description": "Everything the map screen does goes over this API, and all of it is open to a script holding a personal access token. It is generated from the same handlers and wire types the frontend uses, so it is complete and current by construction.\n\nThe API follows the frontend and changes with it between updates. Pin the version you tested against and expect to revisit.\n\nSign in with the session cookie a browser holds, or send `Authorization: Bearer wst_...` with a token minted under Settings, API tokens. A token acts as the user who made it, with exactly their access. Endpoints marked with no security requirement are public; the ones that also accept a share token (`?share=`) say so in their parameters.\n\nLive updates go over WebSockets, which this document cannot describe: see `docs/realtime-api.md` in the repository.",
     "license": {
       "name": "MIT",
       "url": "https://github.com/wormholesystems/wormholesystems/blob/main/LICENSE"
@@ -2874,6 +2874,141 @@
         ]
       }
     },
+    "/api/maps/{id}/removed": {
+      "get": {
+        "tags": [
+          "signatures"
+        ],
+        "summary": "`GET /api/maps/{id}/removed`, what restoring from a system would bring back: the\nsystems, connections and signatures a removal set aside around it. `null` when there\nis nothing to offer.",
+        "operationId": "removed_offer",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The map",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "solar_system_id",
+            "in": "path",
+            "description": "The system to restore from.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RemovedOffer"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/maps/{id}/removed/restore": {
+      "post": {
+        "tags": [
+          "signatures"
+        ],
+        "summary": "`POST /api/maps/{id}/removed/restore`, bring back what was removed around a system.\nThe body of the answer is how many rows came back.",
+        "operationId": "restore_removed",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The map",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestoreRemoved"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/maps/{id}/roles": {
       "get": {
         "tags": [
@@ -4632,6 +4767,66 @@
         ]
       }
     },
+    "/api/maps/{id}/systems/unplaced/{solar_system_id}": {
+      "get": {
+        "tags": [
+          "systems"
+        ],
+        "summary": "`GET /api/maps/{id}/systems/unplaced/{solar_system_id}`, a system the tab does not\ndraw, for the panels: the pilot is in it, and what is scanned there is the map's\nwhether or not anyone has placed it. The node fields are empty and `id` is 0.",
+        "operationId": "unplaced_system",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The map",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "solar_system_id",
+            "in": "path",
+            "description": "The solar system",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MapSystemView"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/maps/{id}/systems/{mss}/details": {
       "get": {
         "tags": [
@@ -4680,6 +4875,265 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/maps/{id}/tabs/create": {
+      "post": {
+        "tags": [
+          "tabs"
+        ],
+        "summary": "`POST /api/maps/{id}/tabs/create`, add an empty tab at the end of the bar. `{id}` is\nthe map or any of its tabs. The new tab's `id` is a map id: read it with\n`GET /api/maps/{id}` and edit it through the same routes as any map.",
+        "operationId": "create_tab",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The map, or one of its tabs",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateTab"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MapTab"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/maps/{id}/tabs/delete": {
+      "post": {
+        "tags": [
+          "tabs"
+        ],
+        "summary": "`POST /api/maps/{id}/tabs/delete`, delete a tab and everything drawn on it. The map's\nown first tab cannot be deleted this way: it is the map.",
+        "operationId": "delete_tab",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The tab",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteTab"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Done; the body is `null`"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/maps/{id}/tabs/rename": {
+      "post": {
+        "tags": [
+          "tabs"
+        ],
+        "operationId": "rename_tab",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The tab",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenameTab"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MapTab"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/maps/{id}/tabs/reorder": {
+      "post": {
+        "tags": [
+          "tabs"
+        ],
+        "summary": "`POST /api/maps/{id}/tabs/reorder`, put the tabs in a new order. The body names each\nof the map's tabs once.",
+        "operationId": "reorder_tabs",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The map, or one of its tabs",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReorderTabs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MapTab"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
           }
         },
         "security": [
@@ -6429,6 +6883,52 @@
         ]
       }
     },
+    "/api/stations/search": {
+      "get": {
+        "tags": [
+          "reference"
+        ],
+        "summary": "`GET /api/stations/search?q=`, search the SDE's NPC stations by name. Every word of the\nquery has to be in the name. Returns nothing for queries under 2 chars.",
+        "operationId": "search_stations",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "What to look for; at least two characters.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StationSearchResult"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/systems/resolve": {
       "get": {
         "tags": [
@@ -7230,6 +7730,7 @@
           "is_active",
           "is_preferred",
           "online",
+          "in_capsule",
           "needs_login",
           "missing_scopes"
         ],
@@ -7245,6 +7746,10 @@
             ],
             "format": "int64",
             "description": "The map a desktop app is mapping this character's jumps onto right now. The website\nleaves those jumps to it, so the two do not map the same one twice."
+          },
+          "in_capsule": {
+            "type": "boolean",
+            "description": "Flying a capsule, as far as the last look at their ship says. A pod that changes\nsystem has as likely woken up in a clone as taken a hole, so its jumps are not\nmapped."
           },
           "is_active": {
             "type": "boolean"
@@ -7541,6 +8046,23 @@
           }
         }
       },
+      "CreateTab": {
+        "type": "object",
+        "required": [
+          "map_id",
+          "name"
+        ],
+        "properties": {
+          "map_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The map, or any of its tabs."
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
       "CreateToken": {
         "type": "object",
         "required": [
@@ -7573,6 +8095,19 @@
           },
           "token": {
             "$ref": "#/components/schemas/PersonalAccessToken"
+          }
+        }
+      },
+      "DeleteTab": {
+        "type": "object",
+        "required": [
+          "map_id"
+        ],
+        "properties": {
+          "map_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The tab."
           }
         }
       },
@@ -8536,6 +9071,13 @@
             "type": "string",
             "format": "date-time"
           },
+          "created_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The character who drew it, by name. `None` for one from before that was kept, for\none drawn by nobody (EVE Scout, a stargate route), and for a reader who is not shown\npilots."
+          },
           "from_system": {
             "type": "integer",
             "format": "int64"
@@ -8618,6 +9160,13 @@
           "updated_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "updated_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The character who last changed it or its hole; `None` as above, and when the hole\nlast changed on its own."
           }
         }
       },
@@ -9702,6 +10251,28 @@
         ],
         "description": "A placed system enriched with everything a map node displays. Read-only, built by\n`get_map` from joins across the SDE + intel + sovereignty tables. Mutations use the lean\n[`MapSolarSystem`].\n\nTwo shapes, because a node is either a system somebody placed or a hole somebody\nscanned: a ghost has no security, statics, or intel, and saying that in the type makes\nthe check impossible to skip."
       },
+      "MapTab": {
+        "type": "object",
+        "description": "One tab of a map. `id` is a map id like any other: it is what the tab's systems and\nconnections are read and written under.",
+        "required": [
+          "id",
+          "name",
+          "is_root"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "is_root": {
+            "type": "boolean",
+            "description": "The map itself, which is its own first tab and goes only when the map does."
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
       "MapUserSettings": {
         "type": "object",
         "description": "A user's per-map preferences.",
@@ -9717,9 +10288,11 @@
           "route_allow_mass_status",
           "route_use_evescout",
           "route_use_wormholes",
+          "route_min_size",
           "prompt_for_signature",
           "preselect_signature",
           "suggest_alias",
+          "track_capsules",
           "copy_bookmark",
           "follow_character",
           "tracked_character_ids",
@@ -9812,6 +10385,10 @@
             "$ref": "#/components/schemas/TimeStatus",
             "description": "Worst wormhole lifetime still routed through."
           },
+          "route_min_size": {
+            "$ref": "#/components/schemas/WormholeSize",
+            "description": "The smallest wormhole still routed through, for the ship flown: `small` takes every\nhole. One nobody has sized yet is taken whatever this says."
+          },
           "route_preference": {
             "$ref": "#/components/schemas/RoutePreference"
           },
@@ -9841,6 +10418,10 @@
             "type": "boolean",
             "description": "Prefill the jump dialog's alias from the chain's naming scheme."
           },
+          "track_capsules": {
+            "type": "boolean",
+            "description": "Map this user's jumps while they fly a capsule too. Off, a pod that changes system\nis taken for one that woke up in a clone."
+          },
           "tracked_character_ids": {
             "type": "array",
             "items": {
@@ -9862,7 +10443,10 @@
           "role",
           "character_has_access",
           "systems",
-          "connections"
+          "connections",
+          "root_id",
+          "tabs",
+          "elsewhere"
         ],
         "properties": {
           "character_has_access": {
@@ -9875,6 +10459,13 @@
               "$ref": "#/components/schemas/MapConnection"
             }
           },
+          "elsewhere": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TabNetwork"
+            },
+            "description": "What the other tabs draw, for the routes that run across them and for marking the\nsystems this tab shares with another."
+          },
           "map": {
             "$ref": "#/components/schemas/Map"
           },
@@ -9882,11 +10473,23 @@
             "$ref": "#/components/schemas/Role",
             "description": "The caller's effective role on this map, for client-side permission gating."
           },
+          "root_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The map this is a tab of: its own id when it is the map itself. Grants, sharing and\nthe viewer's settings are read and written under this one."
+          },
           "systems": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/MapSystemView"
             }
+          },
+          "tabs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MapTab"
+            },
+            "description": "The map's tabs in bar order, this one among them. Never empty."
           }
         }
       },
@@ -9941,7 +10544,7 @@
       },
       "MassStatus": {
         "type": "string",
-        "description": "A wormhole's remaining mass, worst last. Variant order is the severity order the\n[reconcile-on-link merge](../../docs/database/mapping.md) relies on: `max` is the\nworst (= \"massed\"). Kept in lock-step across a connection and its signatures by the\n`map_*_sync` DB triggers (migration 0009).",
+        "description": "A wormhole's remaining mass, worst last. Variant order is the severity order the\n[reconcile-on-link merge](../../docs/database/mapping.md) relies on: `max` is the\nworst (= \"massed\"). A connection and its signatures share it: it is their hole's.",
         "enum": [
           "stable",
           "reduced",
@@ -10528,6 +11131,88 @@
           }
         }
       },
+      "RemovedOffer": {
+        "type": "object",
+        "description": "What restoring from a system would bring back.",
+        "required": [
+          "solar_system_id",
+          "removed_at",
+          "systems",
+          "connections",
+          "signatures"
+        ],
+        "properties": {
+          "connections": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "placed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the system was put on this tab again; `None` when it is not drawn here. What\nwas just put back is worth announcing, what has sat there for days is not."
+          },
+          "removed_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the newest of it was removed."
+          },
+          "signatures": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "solar_system_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "systems": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Systems that would be put back on this tab."
+          }
+        }
+      },
+      "RenameTab": {
+        "type": "object",
+        "required": [
+          "map_id",
+          "name"
+        ],
+        "properties": {
+          "map_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The tab."
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "ReorderTabs": {
+        "type": "object",
+        "required": [
+          "map_id",
+          "tab_ids"
+        ],
+        "properties": {
+          "map_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The map, or any of its tabs."
+          },
+          "tab_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "Every tab of the map, in the order the bar should show them."
+          }
+        }
+      },
       "ResolveGhostSystem": {
         "type": "object",
         "description": "Say which system a ghost turned out to be. `solar_system_id: None` takes it back to a\nghost, and exists as the inverse of the first form rather than as an action of its own.\n\nThe rest is what flying the hole taught us about it, carried here rather than sent as\nfollow-up writes so that one jump stays one undo. All of it is ignored when taking a\nnode back to a ghost.",
@@ -10601,6 +11286,23 @@
                 "$ref": "#/components/schemas/TimeStatus"
               }
             ]
+          }
+        }
+      },
+      "RestoreRemoved": {
+        "type": "object",
+        "required": [
+          "map_id",
+          "solar_system_id"
+        ],
+        "properties": {
+          "map_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "solar_system_id": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -11571,11 +12273,18 @@
               "null"
             ],
             "format": "int64",
-            "description": "The connection this signature is one end of, if linked. Only `wormhole` sigs."
+            "description": "The connection this tab draws for the hole this signature is one end of, if any.\nOnly `wormhole` sigs."
           },
           "created_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "created_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The character who scanned it, by name. `None` for one from before that was kept,\nand for a reader who is not shown pilots."
           },
           "group": {
             "$ref": "#/components/schemas/SignatureGroup"
@@ -11652,6 +12361,13 @@
           "updated_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "updated_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The character who last changed it or its hole; `None` as above, and when the hole\nlast changed on its own."
           }
         }
       },
@@ -12247,6 +12963,52 @@
           }
         }
       },
+      "StationSearchResult": {
+        "type": "object",
+        "description": "An NPC station matched by name, with the system it is in: enough to show it and to set\nit as a destination.",
+        "required": [
+          "id",
+          "name",
+          "type_id",
+          "solar_system_id",
+          "system_name",
+          "security",
+          "region",
+          "is_trade_hub"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "is_trade_hub": {
+            "type": "boolean",
+            "description": "One of the five stations everyone means by the name of its system."
+          },
+          "name": {
+            "type": "string"
+          },
+          "region": {
+            "type": "string"
+          },
+          "security": {
+            "type": "number",
+            "format": "double"
+          },
+          "solar_system_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "system_name": {
+            "type": "string"
+          },
+          "type_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The kind of station, which is what its icon is drawn from."
+          }
+        }
+      },
       "StructureEvent": {
         "type": "object",
         "description": "One thing that happened to a structure, with every id it carries named.",
@@ -12540,7 +13302,7 @@
       },
       "SystemStatus": {
         "type": "string",
-        "description": "A placed system's intel status (`map_solar_system_details.status`), set by users.\nMatches the legacy vocabulary: `active` = recent activity seen, `empty` = scanned\nand found empty.",
+        "description": "A placed system's intel status (`map_systems.status`), set by users.\nMatches the legacy vocabulary: `active` = recent activity seen, `empty` = scanned\nand found empty.",
         "enum": [
           "unknown",
           "friendly",
@@ -12549,6 +13311,88 @@
           "unscanned",
           "empty"
         ]
+      },
+      "TabEdge": {
+        "type": "object",
+        "description": "A connection on another tab, by the systems it joins rather than by placements this\ntab has never heard of.",
+        "required": [
+          "from_solar_system_id",
+          "to_solar_system_id",
+          "kind"
+        ],
+        "properties": {
+          "from_solar_system_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ConnectionType"
+          },
+          "mass_status": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MassStatus"
+              }
+            ]
+          },
+          "size": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/WormholeSize",
+                "description": "The biggest ship class it takes, once anyone has said."
+              }
+            ]
+          },
+          "time_status": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TimeStatus"
+              }
+            ]
+          },
+          "to_solar_system_id": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "TabNetwork": {
+        "type": "object",
+        "description": "What another tab draws, as little of it as the routes and the links between tabs need.",
+        "required": [
+          "tab_id",
+          "systems",
+          "connections"
+        ],
+        "properties": {
+          "connections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TabEdge"
+            }
+          },
+          "systems": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "The solar systems it draws, each once."
+          },
+          "tab_id": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
       },
       "ThreatAnalysis": {
         "type": "object",
@@ -13031,6 +13875,16 @@
               }
             ]
           },
+          "route_min_size": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/WormholeSize"
+              }
+            ]
+          },
           "route_preference": {
             "oneOf": [
               {
@@ -13079,6 +13933,12 @@
             ]
           },
           "suggest_alias": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "track_capsules": {
             "type": [
               "boolean",
               "null"
@@ -13440,6 +14300,10 @@
     {
       "name": "systems",
       "description": "The nodes on the map: placing and removing solar systems, moving them, and everything written on a node such as its alias, status, notes, occupier, and the home and rally markers. Also the unresolved hole placeholders and clearing a map."
+    },
+    {
+      "name": "tabs",
+      "description": "A map split over several canvases. Each tab is a map id of its own with its own systems, connections and history, read and edited through the same routes as any map. Access, sharing and viewer settings are the map's. Routes run across every tab, and what is known about a system (its signatures and intel) is the same on each tab that draws it."
     },
     {
       "name": "connections",

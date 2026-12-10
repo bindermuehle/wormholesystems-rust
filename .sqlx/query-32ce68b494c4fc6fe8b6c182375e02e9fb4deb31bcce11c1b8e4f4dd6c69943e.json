@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select killmail_filter from map_user_settings\n             where map_id = map_root($1) and user_id = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "killmail_filter",
+        "type_info": {
+          "Custom": {
+            "name": "killmail_scope",
+            "kind": {
+              "Enum": [
+                "all",
+                "jspace",
+                "kspace",
+                "selected_system"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "map_user_settings",
+            "name": "killmail_filter"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "32ce68b494c4fc6fe8b6c182375e02e9fb4deb31bcce11c1b8e4f4dd6c69943e"
+}

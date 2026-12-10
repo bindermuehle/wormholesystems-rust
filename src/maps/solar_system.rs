@@ -416,7 +416,7 @@ pub struct SetStatus {
     pub status: super::SystemStatus,
 }
 
-/// Set a placed system's intel status. Upserts the persisted details row, keyed by the
+/// Set a placed system's intel status. Upserts the map's row for the system, keyed by the
 /// placement's `(map_id, solar_system_id)`.
 pub async fn set_status(pool: &PgPool, actor: Actor, cmd: SetStatus) -> Result<()> {
     run(pool, actor, cmd).await
@@ -428,7 +428,7 @@ pub(super) async fn apply_set_status(tx: &mut Tx<'_>, cmd: SetStatus) -> Result<
         status: Some(cmd.status),
         ..IntelChange::default()
     };
-    write_intel(tx, cmd.map_id, cmd.map_solar_system_id, &change).await?;
+    let elsewhere = write_intel(tx, cmd.map_id, cmd.map_solar_system_id, &change).await?;
     let label = format!("set a system to {}", cmd.status.as_str());
     let inverse = MapCommand::SetStatus(SetStatus {
         status: before.status,
@@ -440,7 +440,8 @@ pub(super) async fn apply_set_status(tx: &mut Tx<'_>, cmd: SetStatus) -> Result<
         cmd.map_id,
         cmd.map_solar_system_id,
         inverse,
-    ))
+    )
+    .emit_all(elsewhere))
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS, utoipa::ToSchema)]
@@ -452,7 +453,7 @@ pub struct SetOccupier {
 }
 
 /// Set or clear who occupies a placed system (free text, like the alias). Upserts the
-/// persisted details row.
+/// map's row for the system.
 pub async fn set_occupier(pool: &PgPool, actor: Actor, cmd: SetOccupier) -> Result<()> {
     run(pool, actor, cmd).await
 }
@@ -463,7 +464,7 @@ pub(super) async fn apply_set_occupier(tx: &mut Tx<'_>, cmd: SetOccupier) -> Res
         occupier: TextChange::Set(cmd.occupier.clone()),
         ..IntelChange::default()
     };
-    write_intel(tx, cmd.map_id, cmd.map_solar_system_id, &change).await?;
+    let elsewhere = write_intel(tx, cmd.map_id, cmd.map_solar_system_id, &change).await?;
     let label = match &cmd.occupier {
         Some(occupier) => format!("set the occupier to {occupier}"),
         None => "cleared an occupier".to_string(),
@@ -478,7 +479,8 @@ pub(super) async fn apply_set_occupier(tx: &mut Tx<'_>, cmd: SetOccupier) -> Res
         cmd.map_id,
         cmd.map_solar_system_id,
         inverse,
-    ))
+    )
+    .emit_all(elsewhere))
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS, utoipa::ToSchema)]
@@ -501,7 +503,7 @@ pub struct SetNotes {
 }
 
 /// Set or clear a placed system's notes (markdown free text). Member+ only, like every
-/// other intel write; upserts the persisted details row.
+/// other intel write; upserts the map's row for the system.
 pub async fn set_notes(pool: &PgPool, actor: Actor, cmd: SetNotes) -> Result<()> {
     run(pool, actor, cmd).await
 }
@@ -521,7 +523,7 @@ pub(super) async fn apply_set_notes(tx: &mut Tx<'_>, cmd: SetNotes) -> Result<Ef
         notes: TextChange::Set(cmd.notes.clone()),
         ..IntelChange::default()
     };
-    write_intel(tx, cmd.map_id, cmd.map_solar_system_id, &change).await?;
+    let elsewhere = write_intel(tx, cmd.map_id, cmd.map_solar_system_id, &change).await?;
     let inverse = MapCommand::SetNotes(SetNotes {
         notes: before.notes,
         expected: None,
@@ -533,7 +535,8 @@ pub(super) async fn apply_set_notes(tx: &mut Tx<'_>, cmd: SetNotes) -> Result<Ef
         cmd.map_id,
         cmd.map_solar_system_id,
         inverse,
-    ))
+    )
+    .emit_all(elsewhere))
 }
 
 /// The intel recorded against a placement's system, as it stands.
@@ -580,8 +583,8 @@ async fn intel(tx: &mut Tx<'_>, map_id: i64, map_solar_system_id: i64) -> Result
                   coalesce(d.status, 'unknown') as "status!: super::SystemStatus",
                   d.occupying_group, d.notes
            from map_solar_systems mss
-           left join map_solar_system_details d
-               on d.map_id = mss.map_id and d.solar_system_id = mss.solar_system_id
+           left join map_systems d
+               on d.map_id = map_root($2) and d.solar_system_id = mss.solar_system_id
            where mss.id = $1 and mss.map_id = $2"#,
         map_solar_system_id,
         map_id,
@@ -601,28 +604,31 @@ async fn intel(tx: &mut Tx<'_>, map_id: i64, map_solar_system_id: i64) -> Result
     })
 }
 
-/// Upsert the details row behind a placement, setting only the columns the change names.
+/// Upsert the system's row behind a placement, setting only the columns the change names.
 /// A row made here starts from the column defaults for the rest.
+///
+/// Intel is the map's, not the tab's: the row is the one every tab reads, and the events
+/// for the placements the other tabs draw of that system are handed back.
 async fn write_intel(
     tx: &mut Tx<'_>,
     map_id: i64,
     map_solar_system_id: i64,
     change: &IntelChange,
-) -> Result<()> {
+) -> Result<Vec<MapEvent>> {
     #[expect(
         clippy::as_conversions,
         reason = "sqlx's `as` type override for a typed parameter, not a value conversion"
     )]
     sqlx::query!(
-        "insert into map_solar_system_details
+        "insert into map_systems
              (map_id, solar_system_id, status, occupying_group, notes)
-         select map_id, solar_system_id, coalesce($3, 'unknown'::system_status), $5, $7
+         select map_root($1), solar_system_id, coalesce($3, 'unknown'::system_status), $5, $7
          from map_solar_systems where id = $2 and map_id = $1
          on conflict (map_id, solar_system_id) do update set
-             status = coalesce($3, map_solar_system_details.status),
+             status = coalesce($3, map_systems.status),
              occupying_group = case when $4 then excluded.occupying_group
-                                    else map_solar_system_details.occupying_group end,
-             notes = case when $6 then excluded.notes else map_solar_system_details.notes end,
+                                    else map_systems.occupying_group end,
+             notes = case when $6 then excluded.notes else map_systems.notes end,
              updated_at = now()",
         map_id,
         map_solar_system_id,
@@ -634,7 +640,7 @@ async fn write_intel(
     )
     .execute(&mut **tx)
     .await?;
-    Ok(())
+    super::tabs::drawn_elsewhere(tx, map_id, map_solar_system_id).await
 }
 
 /// The effect of an intel write: one placement's details changed, and `inverse` puts back
@@ -673,8 +679,8 @@ pub async fn system_details(
     let row = sqlx::query!(
         "select d.notes
          from map_solar_systems mss
-         left join map_solar_system_details d
-             on d.map_id = mss.map_id and d.solar_system_id = mss.solar_system_id
+         left join map_systems d
+             on d.map_id = map_root($1) and d.solar_system_id = mss.solar_system_id
          where mss.id = $2 and mss.map_id = $1",
         map_id,
         map_solar_system_id,

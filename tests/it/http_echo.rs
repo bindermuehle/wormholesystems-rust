@@ -14,6 +14,7 @@ use sqlx::PgPool;
 use wormholesystems::allowlist::AffiliationAllowlist;
 use wormholesystems::maps::Role;
 use wormholesystems::maps::map::{CreateMap, create_map};
+use wormholesystems::maps::tabs::{CreateTab, create_tab};
 
 const C5: i64 = 31000001;
 
@@ -252,11 +253,57 @@ async fn a_viewer_reads_the_names_but_cannot_write_one() {
     assert_eq!(stranger.status, StatusCode::UNAUTHORIZED);
 }
 
-/// 0051 moves the maps that named themselves with the echo alias scheme onto the echo
+/// A tab draws its own nodes but shares the map's scans. Echo names the hole on the tab
+/// from the tab's own graph, and writes the name to the tab's ghost, not the map's.
+#[tokio::test]
+async fn a_tab_names_its_own_ghost_from_the_scans_it_shares() {
+    let (pool, _db) = common::db::fresh().await;
+    let m = echo_map(&pool, "echo").await;
+    let tab = create_tab(
+        &pool,
+        m.w.owner,
+        CreateTab {
+            map_id: m.w.map_id,
+            name: "Chain".into(),
+        },
+    )
+    .await
+    .expect("create_tab")
+    .id;
+    let home = place(&pool, m.w.owner, tab, C5).await;
+    sqlx::query("update map_solar_systems set is_home = true where id = $1")
+        .bind(home)
+        .execute(&pool)
+        .await
+        .expect("set up the tab");
+    let tab_ghost = ghost_for(&pool, tab, m.sig).await;
+    assert_ne!(tab_ghost, m.ghost, "each tab draws its own ghost");
+
+    let rows = format!("/api/maps/{tab}/naming/echo/rows/{home}");
+    let listed = get(app(&pool), &rows, Some(&m.cookie)).await;
+    assert_eq!(listed.status, StatusCode::OK);
+    assert_eq!(listed.body[0]["signature"], json!(m.sig));
+    assert_eq!(listed.body[0]["alias"], json!("a3a"));
+
+    let ghost = format!("/api/maps/{tab}/naming/echo/ghost");
+    let named = request_json(
+        app(&pool),
+        "POST",
+        &ghost,
+        Some(&m.cookie),
+        json!({ "signature": m.sig }),
+    )
+    .await;
+    assert_eq!(named.body, json!({ "alias": "a3a" }));
+    assert_eq!(alias_of(&pool, tab_ghost).await.as_deref(), Some("a3a"));
+    assert_eq!(alias_of(&pool, m.ghost).await, None);
+}
+
+/// 0059 moves the maps that named themselves with the echo alias scheme onto the echo
 /// strategy. The test database is migrated before any map exists, so the update has only
 /// ever met an empty table there; this runs it against one.
 #[tokio::test]
-async fn migration_0051_moves_echo_maps_onto_the_echo_strategy() {
+async fn migration_0059_moves_echo_maps_onto_the_echo_strategy() {
     let (pool, _db) = common::db::fresh().await;
     let echo = world(&pool).await;
     let other = create_map(
@@ -284,7 +331,7 @@ async fn migration_0051_moves_echo_maps_onto_the_echo_strategy() {
     .unwrap();
 
     sqlx::raw_sql(include_str!(
-        "../../migrations/0051_echo_maps_use_echo_strategy.sql"
+        "../../migrations/0059_echo_maps_use_echo_strategy.sql"
     ))
     .execute(&pool)
     .await

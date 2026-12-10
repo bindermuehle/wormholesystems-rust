@@ -19,9 +19,17 @@ pub(crate) struct Config {
     pub server: String,
     pub token: String,
     pub map_id: Option<i64>,
+    /// The tab of that map being worked on; `None` for the map itself, its first tab.
+    pub tab_id: Option<i64>,
     /// Overrides the folder found on its own.
     pub chatlog_dir: Option<PathBuf>,
     pub copy_on_jump: bool,
+    /// Start without the main window: in the tray, or minimized where there is none. The
+    /// overlay opens as its own setting says either way.
+    pub start_minimized: bool,
+    /// Whether the setup guide was gone through, or put away. Until then a launch opens
+    /// it in place of the main window.
+    pub onboarded: bool,
     /// The character whose system pastes go to and whose jumps are mapped; `None` follows
     /// whoever moved last.
     pub tracked: Option<String>,
@@ -104,10 +112,26 @@ pub(crate) struct Overlay {
     pub characters: Vec<String>,
 }
 
+/// An overlay setting its own quick settings change.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum OverlaySetting {
+    Opacity(u8),
+    TextSize(u8),
+    OnlyWhenFocused(bool),
+}
+
 /// Distance from the screen edges of an overlay in its corner.
 pub(crate) const OVERLAY_MARGIN: f32 = 24.0;
 
 impl Overlay {
+    pub(crate) fn set(&mut self, setting: OverlaySetting) {
+        match setting {
+            OverlaySetting::Opacity(percent) => self.opacity = percent,
+            OverlaySetting::TextSize(percent) => self.text_size = percent,
+            OverlaySetting::OnlyWhenFocused(on) => self.only_when_focused = on,
+        }
+    }
+
     /// Width and height in logical pixels.
     pub(crate) fn dimensions(&self) -> (f32, f32) {
         let (w, h) = self.size.dimensions();
@@ -189,8 +213,11 @@ impl Default for Config {
             server: DEFAULT_SERVER.into(),
             token: String::new(),
             map_id: None,
+            tab_id: None,
             chatlog_dir: None,
             copy_on_jump: true,
+            start_minimized: false,
+            onboarded: false,
             hotkeys: Action::defaults(),
             pick_modifiers: "control+alt".into(),
             appearance: Appearance::System,
@@ -224,6 +251,8 @@ impl Config {
                 for (action, key) in Action::defaults() {
                     config.hotkeys.entry(action).or_insert(key);
                 }
+                // Signed in before there was a guide: nothing left to set up.
+                config.onboarded |= !config.token.is_empty();
                 (config, None)
             }
             Err(err) => {
@@ -237,6 +266,26 @@ impl Config {
                 (Config::default(), Some(problem))
             }
         }
+    }
+
+    /// Whether the saved config asks to start without the main window. Asked before there
+    /// is a window, so apart from [`Config::load`], which moves a broken file aside and has
+    /// that to report: a file that does not parse starts the usual way.
+    pub(crate) fn starts_minimized() -> bool {
+        path()
+            .and_then(|path| std::fs::read_to_string(path).ok())
+            .and_then(|text| toml::from_str::<Config>(&text).ok())
+            .is_some_and(|config| config.start_minimized)
+    }
+
+    /// Whether nobody has set the app up yet: no settings, or none that say the guide was
+    /// gone through or that hold a token. Settings that do not parse are not a first run.
+    pub(crate) fn first_run() -> bool {
+        let Some(text) = path().and_then(|path| std::fs::read_to_string(path).ok()) else {
+            return true;
+        };
+        toml::from_str::<Config>(&text)
+            .is_ok_and(|config| !config.onboarded && config.token.is_empty())
     }
 
     pub(crate) fn save(&self) -> Result<()> {

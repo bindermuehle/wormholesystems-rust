@@ -328,6 +328,14 @@ impl UpdateMap {
 /// public access. Manager+; deleting the map and handing it on stay the owner's.
 pub async fn update_map(pool: &PgPool, actor: Actor, cmd: UpdateMap) -> Result<Map> {
     cmd.validate()?;
+    // The settings are the map's. Asked of a tab, they are changed on its map, and reach
+    // every tab from there.
+    let cmd = UpdateMap {
+        map_id: super::tabs::root_of(pool, cmd.map_id)
+            .await
+            .unwrap_or(cmd.map_id),
+        ..cmd
+    };
     let mut tx = MapTx::begin(
         pool,
         cmd.map_id,
@@ -450,7 +458,8 @@ pub async fn list_maps(pool: &PgPool, user_id: i64) -> Result<Vec<(Map, Role)>> 
                   ma.role as "role!: Role"
            from maps m
            join map_user_roles ma on ma.map_id = m.id
-           where ma.user_id = $1
+           -- A tab is part of its map, not a map of its own in anybody's list.
+           where ma.user_id = $1 and m.parent_id is null
            order by m.created_at"#,
         user_id,
     )
@@ -515,7 +524,14 @@ pub async fn read_map(
 
     let systems = system_views(pool, cmd.map_id).await?;
 
-    let connections = super::connection::connections_with_stats(pool, cmd.map_id, None).await?;
+    let mut connections = super::connection::connections_with_stats(pool, cmd.map_id, None).await?;
+    // A guest with a link sees the map, not who flies on it.
+    if reader.actor.is_none() {
+        for connection in &mut connections {
+            connection.created_by = None;
+            connection.updated_by = None;
+        }
+    }
 
     // Whether the acting character is covered, a different question from whether the user
     // is. A guest has no character, and nothing to warn about.
@@ -546,12 +562,17 @@ pub async fn read_map(
         map
     };
 
+    let tabs = super::tabs::list_tabs(pool, cmd.map_id).await?;
+    let elsewhere = super::tabs::elsewhere(pool, cmd.map_id).await?;
     Ok(MapView {
         map,
         role,
         character_has_access,
         systems,
         connections,
+        root_id: super::tabs::root_of(pool, cmd.map_id).await?,
+        tabs,
+        elsewhere,
     })
 }
 
@@ -560,7 +581,7 @@ async fn system_views(pool: &PgPool, map_id: i64) -> Result<Vec<MapSystemView>> 
     let rows = sqlx::query!(
         r#"select
                mss.id, mss.map_id, mss.solar_system_id, mss.position_x, mss.position_y,
-               mss.alias, mss.is_home, mss.is_rally, mss.is_pinned, mss.signatures_pasted_at,
+               mss.alias, mss.is_home, mss.is_rally, mss.is_pinned, d.signatures_pasted_at,
                coalesce(d.status, 'unknown') as "status!: super::SystemStatus",
                d.occupying_group,
                ss.name as "name?", ss.security_status as "security_status?",
@@ -577,8 +598,8 @@ async fn system_views(pool: &PgPool, map_id: i64) -> Result<Vec<MapSystemView>> 
            left join solar_systems ss on ss.id = mss.solar_system_id
            left join regions r on r.id = ss.region_id
            left join constellations c on c.id = ss.constellation_id
-           left join map_solar_system_details d
-               on d.map_id = mss.map_id and d.solar_system_id = mss.solar_system_id
+           left join map_systems d
+               on d.map_id = map_root($1) and d.solar_system_id = mss.solar_system_id
            left join wormhole_systems ws on ws.solar_system_id = ss.id
            left join system_sovereignty_resolved sov on sov.solar_system_id = ss.id
            where mss.map_id = $1
@@ -646,6 +667,76 @@ async fn system_views(pool: &PgPool, map_id: i64) -> Result<Vec<MapSystemView>> 
             }
         })
         .collect())
+}
+
+/// A system the tab does not draw, as the panels show it: what is known of it on the map,
+/// with no node to speak of (`id` is 0, and nothing on the canvas answers to it). Its
+/// signatures are in the map's list like any other. Viewer+.
+pub async fn unplaced_system(
+    pool: &PgPool,
+    actor: Actor,
+    map_id: i64,
+    solar_system_id: i64,
+) -> Result<MapSystemView> {
+    require_role(pool, map_id, actor.user_id, Role::Viewer).await?;
+    let row = sqlx::query!(
+        r#"select
+               d.signatures_pasted_at as "signatures_pasted_at?",
+               coalesce(d.status, 'unknown') as "status!: super::SystemStatus",
+               d.occupying_group as "occupying_group?",
+               ss.name, ss.security_status, ss.wormhole_class_id,
+               r.name as region, ss.region_id, ss.constellation_id, c.name as constellation,
+               ws.effect_name as "effect_name?",
+               coalesce(ws.is_shattered, false) as "is_shattered!",
+               ws.threat_level as "threat_level?: super::ThreatLevel",
+               sov.kind as "sov_kind?", sov.entity_id as "sov_id?",
+               sov.name as "sov_name?", sov.ticker as "sov_ticker?"
+           from solar_systems ss
+           join regions r on r.id = ss.region_id
+           join constellations c on c.id = ss.constellation_id
+           left join map_systems d
+               on d.map_id = map_root($1) and d.solar_system_id = ss.id
+           left join wormhole_systems ws on ws.solar_system_id = ss.id
+           left join system_sovereignty_resolved sov on sov.solar_system_id = ss.id
+           where ss.id = $2"#,
+        map_id,
+        solar_system_id,
+    )
+    .fetch_optional(pool)
+    .await?
+    .ok_or(MapError::NotFound)?;
+    let mut statics = super::view::statics_for(pool, &[solar_system_id]).await?;
+    Ok(MapSystemView::System {
+        id: 0,
+        map_id,
+        solar_system_id,
+        position_x: 0.0,
+        position_y: 0.0,
+        alias: None,
+        is_home: false,
+        is_rally: false,
+        is_pinned: false,
+        signatures_pasted_at: row.signatures_pasted_at,
+        status: row.status,
+        occupying_group: row.occupying_group,
+        name: row.name,
+        security_status: row.security_status,
+        wormhole_class_id: row.wormhole_class_id,
+        region: row.region,
+        region_id: row.region_id,
+        constellation_id: row.constellation_id,
+        constellation: row.constellation,
+        effect_name: row.effect_name,
+        is_shattered: row.is_shattered,
+        threat_level: row.threat_level,
+        statics: statics.remove(&solar_system_id).unwrap_or_default(),
+        sovereignty: sovereignty_of(
+            row.sov_kind.as_deref(),
+            row.sov_id,
+            row.sov_name,
+            row.sov_ticker,
+        ),
+    })
 }
 
 /// Mint a share link for the map, replacing any link already out there. Manager+. One link

@@ -7,15 +7,22 @@ mod app;
 mod chatlog;
 mod classes;
 mod config;
+mod destination;
 mod focus;
 mod fresh;
+mod guide;
+mod home;
 mod hotkeys;
 mod instance;
 mod jump;
 #[cfg(not(target_os = "linux"))]
 mod native;
+mod near;
 mod overlay;
 mod plan;
+#[cfg(any(target_os = "linux", windows))]
+mod popover;
+mod routing;
 mod scan;
 mod sigs;
 mod snap;
@@ -34,6 +41,9 @@ use gpui_kit::{
 
 use tray::{Tray, TrayEvent};
 
+/// What the app calls itself: window title, tray, launcher.
+pub(crate) const APP_NAME: &str = "WormholeSystems Desktop";
+
 /// A line on stderr, the app's only log.
 #[expect(clippy::print_stderr, reason = "stderr is the desktop app's only log")]
 pub(crate) fn log(line: std::fmt::Arguments<'_>) {
@@ -51,6 +61,24 @@ struct Shell {
 impl Global for Shell {}
 
 fn main() {
+    // `--run <action>`: a key bound in the compositor, asking the running copy to do what
+    // one of its shortcuts does. Never a copy of its own.
+    let mut args = std::env::args().skip(1);
+    if args.next().as_deref() == Some("--run") {
+        let action = args.next().unwrap_or_default();
+        match hotkeys::Action::named(&action) {
+            Some(action) if instance::run(action) => {}
+            Some(_) => log(format_args!("the app is not running")),
+            None => {
+                let known: Vec<_> = hotkeys::Action::ALL.iter().map(|a| a.name()).collect();
+                log(format_args!(
+                    "no action called {action:?}; there are: {}",
+                    known.join(", ")
+                ));
+            }
+        }
+        return;
+    }
     // Started again, the app shows the window of the copy that is running.
     let Some(instance) = instance::claim() else {
         return;
@@ -66,7 +94,16 @@ fn main() {
             window: None,
             tray: Tray::new(),
         });
-        open_main(cx);
+        // A first launch opens the setup guide in place of the main window.
+        let first = config::Config::first_run();
+        if first || config::Config::starts_minimized() {
+            open(Start::Quiet, cx);
+        } else {
+            open_main(cx);
+        }
+        if let (true, Some(app)) = (first, cx.global::<Shell>().app.clone()) {
+            app.update(cx, app::DesktopApp::open_guide);
+        }
         // The overlay and the alias dialog are windows too, so the app runs on with the
         // main one closed. Without a tray there would be nothing left to quit it from.
         cx.on_window_closed(|cx, id| {
@@ -97,8 +134,15 @@ fn main() {
                     for event in events {
                         on_tray(event, cx);
                     }
-                    if instance.show_requested() {
-                        open_main(cx);
+                    for ask in instance.asked() {
+                        match ask {
+                            instance::Ask::Show => open_main(cx),
+                            instance::Ask::Run(action) => {
+                                if let Some(app) = cx.global::<Shell>().app.clone() {
+                                    app.update(cx, |app, cx| app.run(action, cx));
+                                }
+                            }
+                        }
                     }
                 });
             }
@@ -119,8 +163,24 @@ fn on_tray(event: TrayEvent, cx: &mut App) {
     }
 }
 
+/// How the main window comes up.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Start {
+    /// In front, with the keyboard.
+    Shown,
+    /// Out of the way, for "start minimized". The app needs a window to be made in, so one
+    /// is opened and closed again, which leaves the app in the tray as closing it by hand
+    /// does. Without a tray it stays, minimized, or there would be no way back to it.
+    Quiet,
+}
+
 /// Bring the main window up, opening it again around the running app if it was closed.
-fn open_main(cx: &mut App) {
+pub(crate) fn open_main(cx: &mut App) {
+    open(Start::Shown, cx);
+}
+
+fn open(start: Start, cx: &mut App) {
+    let quiet = start == Start::Quiet;
     let shell = cx.global::<Shell>();
     if let Some(window) = shell.window
         && window
@@ -137,13 +197,19 @@ fn open_main(cx: &mut App) {
             cx,
         ))),
         titlebar: Some(TitlebarOptions {
-            title: Some("WormholeSystems".into()),
+            title: Some(APP_NAME.into()),
             ..Default::default()
         }),
+        show: !quiet,
+        focus: !quiet,
         ..Default::default()
     };
-    let opened = gpui_kit::open_window(options, cx, |window, cx| {
-        running.unwrap_or_else(|| cx.new(|cx| app::DesktopApp::new(window, cx)))
+    let opened = gpui_kit::open_window(options, cx, |window, cx| match running {
+        Some(app) => {
+            app.update(cx, |app, cx| app.adopt(window, cx));
+            app
+        }
+        None => cx.new(|cx| app::DesktopApp::new(window, cx)),
     });
     match opened {
         Ok((window, app)) => {
@@ -152,10 +218,17 @@ fn open_main(cx: &mut App) {
                 let mode = cx.theme().mode;
                 let _ = window.update(cx, |_, window, _| native::set_window_icon(window, mode));
             }
-            cx.activate(true);
             let shell = cx.global_mut::<Shell>();
-            shell.window = Some(window);
             shell.app = Some(app);
+            if !quiet {
+                shell.window = Some(window);
+                cx.activate(true);
+            } else if shell.tray.is_some() {
+                let _ = window.update(cx, |_, window, _| window.remove_window());
+            } else {
+                shell.window = Some(window);
+                let _ = window.update(cx, |_, window, _| window.minimize_window());
+            }
         }
         Err(e) => log(format_args!("could not open the window: {e:#}")),
     }

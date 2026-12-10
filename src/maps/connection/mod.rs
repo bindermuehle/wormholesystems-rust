@@ -1,10 +1,9 @@
 //! Connections between placed systems: adding, removing, and marking the wormhole
 //! life-cycle state of edges. All are Member+ (see [access.md](../../docs/database/access.md)).
 //!
-//! A connection carries its own `mass_status` / `time_status` / `size` so a hole can be
-//! marked massed/EOL before any signature is linked. Once one is linked, the `map_*_sync`
-//! DB triggers (migration 0009) keep connection and signatures in lock-step: worst-wins on
-//! link, verbatim on edit. See the [sync spec](../../docs/database/mapping.md).
+//! A wormhole connection's `mass_status` / `time_status` / `size` are its hole's, which
+//! the signatures linked to it share: one row, so marking either marks both. Linking
+//! merges the two holes, worst value per field. See [mapping.md](../../docs/database/mapping.md#wormholes).
 //!
 //! The clock does part of the marking itself: [`start_lifecycle`] ages wormhole edges to
 //! EOL and critical from how long they have been on the map, and removes the ones too old
@@ -23,10 +22,13 @@ use super::command::{CommandOutput, Effect, MapCommand, Tx, run};
 use super::error::{MapError, Result};
 use super::removal::Removal;
 use super::store::connections::{self, NewConnection};
+use super::store::wormholes;
 
 mod lifecycle;
+mod size;
 
 pub use lifecycle::*;
+pub(super) use size::size_between;
 
 #[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS, utoipa::ToSchema)]
 #[ts(export)]
@@ -54,6 +56,13 @@ pub struct MapConnection {
     pub jumps_mass_sum: i64,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+    /// The character who drew it, by name. `None` for one from before that was kept, for
+    /// one drawn by nobody (EVE Scout, a stargate route), and for a reader who is not shown
+    /// pilots.
+    pub created_by: Option<String>,
+    /// The character who last changed it or its hole; `None` as above, and when the hole
+    /// last changed on its own.
+    pub updated_by: Option<String>,
 }
 
 /// A map's connections with their jump aggregates, oldest first; `connection_id` narrows
@@ -65,7 +74,8 @@ pub(super) async fn connections_with_stats(
     connection_id: Option<i64>,
 ) -> sqlx::Result<Vec<MapConnection>> {
     let rows = sqlx::query!(
-        r#"select c.id, c.map_id, c.from_system, c.to_system, c.type as kind,
+        r#"select c.id as "id!", c.map_id as "map_id!", c.from_system as "from_system!",
+                  c.to_system as "to_system!", c.type as "kind!",
                   c.mass_status,
                   c.time_status,
                   c.size,
@@ -73,9 +83,12 @@ pub(super) async fn connections_with_stats(
                    where j.connection_id = c.id) as "jumps_count!",
                   coalesce((select sum(j.mass) from map_connection_jumps j
                             where j.connection_id = c.id), 0)::bigint as "jumps_mass_sum!",
-                  c.preserve_mass, c.time_status_updated_at, c.created_at, c.updated_at,
+                  c.preserve_mass as "preserve_mass!", c.time_status_updated_at,
+                  c.created_at as "created_at!", c.updated_at as "updated_at!",
+                  (select name from characters where id = c.created_by) as created_by,
+                  (select name from characters where id = c.updated_by) as updated_by,
                   fs.wormhole_class_id as "from_class?", ts.wormhole_class_id as "to_class?"
-           from map_connections c
+           from tab_connections c
            join map_solar_systems fm on fm.id = c.from_system
            left join solar_systems fs on fs.id = fm.solar_system_id
            join map_solar_systems tm on tm.id = c.to_system
@@ -106,11 +119,13 @@ pub(super) async fn connections_with_stats(
             jumps_mass_sum: r.jumps_mass_sum,
             created_at: r.created_at,
             updated_at: r.updated_at,
+            created_by: r.created_by,
+            updated_by: r.updated_by,
         })
         .collect())
 }
 
-async fn fetch_connection_tx(
+pub(super) async fn fetch_connection_tx(
     tx: &mut Tx<'_>,
     map_id: i64,
     connection_id: i64,
@@ -201,25 +216,39 @@ pub(super) async fn connect(tx: &mut Tx<'_>, cmd: AddConnection) -> Result<Effec
         ));
     }
 
+    let endpoints = sqlx::query!(
+        "select f.solar_system_id as from_sys, t.solar_system_id as to_sys
+             from map_solar_systems f, map_solar_systems t
+             where f.id = $1 and t.id = $2",
+        cmd.from_system,
+        cmd.to_system,
+    )
+    .fetch_one(&mut **tx)
+    .await?;
+
+    // A hole nobody sized is as big as where it leads lets it be. An unmapped hole has one
+    // end to go by, which is enough when that end is a C1 or a C13.
+    let size = match cmd.size {
+        None if cmd.kind == ConnectionType::Wormhole => {
+            let known: Vec<i64> = [endpoints.from_sys, endpoints.to_sys]
+                .into_iter()
+                .flatten()
+                .collect();
+            size_between(tx, &known).await?
+        }
+        size => size,
+    };
+
     let id = connections::insert(
         tx,
         cmd.map_id,
-        &NewConnection::drawn(cmd.from_system, cmd.to_system, cmd.kind, cmd.size),
+        &NewConnection::drawn(cmd.from_system, cmd.to_system, cmd.kind, size),
     )
     .await?;
     let connection = fetch_connection_tx(tx, cmd.map_id, id).await?;
 
     // A hole often gets jumped moments before it's mapped: adopt those observations.
     if connection.kind == ConnectionType::Wormhole {
-        let endpoints = sqlx::query!(
-            "select f.solar_system_id as from_sys, t.solar_system_id as to_sys
-             from map_solar_systems f, map_solar_systems t
-             where f.id = $1 and t.id = $2",
-            connection.from_system,
-            connection.to_system,
-        )
-        .fetch_one(&mut **tx)
-        .await?;
         // Transits are recorded between two systems, so an edge into a ghost has none to
         // claim; it picks them up when the ghost is resolved.
         if let (Some(from_sys), Some(to_sys)) = (endpoints.from_sys, endpoints.to_sys) {
@@ -293,22 +322,28 @@ pub(super) async fn apply_set_connection_status(
     let size = cmd.size.unwrap_or(current.size);
     let preserve = cmd.preserve_mass.unwrap_or(current.preserve_mass);
 
+    // The kind first: an edge that becomes a wormhole gets its hole by trigger, and the
+    // state is written to that. A stargate has none, and none of it applies.
     sqlx::query!(
-        "update map_connections
-         set type = $1, mass_status = $2, time_status = $3, size = $4, preserve_mass = $5
-         where id = $6 and map_id = $7",
+        "update map_connections set type = $1, updated_at = now()
+         where id = $2 and map_id = $3 and type <> $1",
         kind,
-        mass,
-        time,
-        size,
-        preserve,
         cmd.connection_id,
         cmd.map_id,
     )
     .execute(&mut **tx)
     .await?;
+    let state = wormholes::EdgeState {
+        hole: wormholes::HoleState {
+            size,
+            mass_status: mass,
+            time_status: time,
+        },
+        preserve_mass: preserve,
+    };
+    wormholes::set_for_connection(tx, cmd.map_id, cmd.connection_id, state, None).await?;
     let connection = fetch_connection_tx(tx, cmd.map_id, cmd.connection_id).await?;
-    // Undo restores every field, since the sync triggers may have moved more than one.
+    // Undo restores every field, since a size lock may have moved more than was asked.
     let inverse = MapCommand::SetConnectionStatus(SetConnectionStatus {
         map_id: cmd.map_id,
         connection_id: cmd.connection_id,

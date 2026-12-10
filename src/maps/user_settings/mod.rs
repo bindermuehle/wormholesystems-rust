@@ -12,7 +12,9 @@ use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 
 use super::error::{MapError, Result};
-use super::{BackgroundMode, KillmailScope, MapLayout, MassStatus, RoutePreference, TimeStatus};
+use super::{
+    BackgroundMode, KillmailScope, MapLayout, MassStatus, RoutePreference, TimeStatus, WormholeSize,
+};
 use panels::{PanelLayouts, validate_layouts};
 
 /// A user's per-map preferences.
@@ -39,12 +41,18 @@ pub struct MapUserSettings {
     pub route_use_evescout: bool,
     /// Whether the chain's own holes are route edges. Off routes over stargates alone.
     pub route_use_wormholes: bool,
+    /// The smallest wormhole still routed through, for the ship flown: `small` takes every
+    /// hole. One nobody has sized yet is taken whatever this says.
+    pub route_min_size: WormholeSize,
     /// Ask which signature was jumped, rather than mapping the hole unlinked.
     pub prompt_for_signature: bool,
     /// Open that prompt with the likeliest signature already chosen.
     pub preselect_signature: bool,
     /// Prefill the jump dialog's alias from the chain's naming scheme.
     pub suggest_alias: bool,
+    /// Map this user's jumps while they fly a capsule too. Off, a pod that changes system
+    /// is taken for one that woke up in a clone.
+    pub track_capsules: bool,
     /// Put the new connection's bookmark on the clipboard once the jump is mapped.
     pub copy_bookmark: bool,
     /// Select the system this user's pilot is in as they fly, so the cards follow them.
@@ -120,6 +128,9 @@ pub struct UpdateMapUserSettings {
     pub route_use_wormholes: Option<bool>,
     #[serde(default)]
     #[ts(optional)]
+    pub route_min_size: Option<WormholeSize>,
+    #[serde(default)]
+    #[ts(optional)]
     pub prompt_for_signature: Option<bool>,
     #[serde(default)]
     #[ts(optional)]
@@ -127,6 +138,9 @@ pub struct UpdateMapUserSettings {
     #[serde(default)]
     #[ts(optional)]
     pub suggest_alias: Option<bool>,
+    #[serde(default)]
+    #[ts(optional)]
+    pub track_capsules: Option<bool>,
     #[serde(default)]
     #[ts(optional)]
     pub copy_bookmark: Option<bool>,
@@ -184,9 +198,11 @@ impl Default for MapUserSettings {
             route_allow_mass_status: MassStatus::Reduced,
             route_use_evescout: false,
             route_use_wormholes: true,
+            route_min_size: WormholeSize::Small,
             prompt_for_signature: true,
             preselect_signature: false,
             suggest_alias: true,
+            track_capsules: false,
             copy_bookmark: false,
             follow_character: false,
             tracked_character_ids: Vec::new(),
@@ -204,6 +220,10 @@ impl Default for MapUserSettings {
 /// A user's settings on a map, or [the defaults](MapUserSettings::default) when no row
 /// exists yet.
 pub async fn load(db: &PgPool, map_id: i64, user_id: i64) -> Result<MapUserSettings> {
+    // A viewer's settings are theirs for the map, whichever of its tabs asked.
+    let map_id = crate::maps::tabs::root_of(db, map_id)
+        .await
+        .unwrap_or(map_id);
     let row = sqlx::query!(
         r#"select tracking_allowed, structures_shared, show_threat_level,
                   compact_signature_list,
@@ -214,7 +234,9 @@ pub async fn load(db: &PgPool, map_id: i64, user_id: i64) -> Result<MapUserSetti
                   route_allow_mass_status,
                   route_use_evescout,
                   route_use_wormholes,
+                  route_min_size,
                   prompt_for_signature, preselect_signature, suggest_alias, copy_bookmark,
+                  track_capsules,
                   follow_character, tracked_character_ids,
                   killmail_filter,
                   is_archived,
@@ -242,9 +264,11 @@ pub async fn load(db: &PgPool, map_id: i64, user_id: i64) -> Result<MapUserSetti
             route_allow_mass_status: r.route_allow_mass_status,
             route_use_evescout: r.route_use_evescout,
             route_use_wormholes: r.route_use_wormholes,
+            route_min_size: r.route_min_size,
             prompt_for_signature: r.prompt_for_signature,
             preselect_signature: r.preselect_signature,
             suggest_alias: r.suggest_alias,
+            track_capsules: r.track_capsules,
             copy_bookmark: r.copy_bookmark,
             follow_character: r.follow_character,
             tracked_character_ids: r.tracked_character_ids,
@@ -278,6 +302,9 @@ pub async fn update(
     body: &UpdateMapUserSettings,
 ) -> Result<MapUserSettings> {
     let layout_json = validate(pool, user_id, body).await?;
+    let map_id = crate::maps::tabs::root_of(pool, map_id)
+        .await
+        .unwrap_or(map_id);
 
     let mut tx = pool.begin().await?;
     insert_defaults(&mut *tx, map_id, user_id).await?;
@@ -318,6 +345,8 @@ pub async fn update(
              preselect_signature = coalesce($26, preselect_signature),
              route_use_wormholes = coalesce($27, route_use_wormholes),
              structures_shared = coalesce($28, structures_shared),
+             route_min_size = coalesce($29, route_min_size),
+             track_capsules = coalesce($30, track_capsules),
              updated_at = now()
            where map_id = $1 and user_id = $2"#,
         map_id,
@@ -348,6 +377,8 @@ pub async fn update(
         body.preselect_signature,
         body.route_use_wormholes,
         body.structures_shared,
+        body.route_min_size as Option<WormholeSize>,
+        body.track_capsules,
     )
     .execute(&mut *tx)
     .await?;

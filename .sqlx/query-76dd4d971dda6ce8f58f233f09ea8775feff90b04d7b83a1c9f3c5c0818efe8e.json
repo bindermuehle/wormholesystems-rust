@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select map_root($1)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "map_root",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "76dd4d971dda6ce8f58f233f09ea8775feff90b04d7b83a1c9f3c5c0818efe8e"
+}

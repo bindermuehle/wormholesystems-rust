@@ -6,6 +6,7 @@ import type { MapLayout } from "./MapLayout";
 import type { MassStatus } from "./MassStatus";
 import type { RoutePreference } from "./RoutePreference";
 import type { TimeStatus } from "./TimeStatus";
+import type { WormholeSize } from "./WormholeSize";
 
 /**
  * A user's per-map preferences.
@@ -32,6 +33,11 @@ route_allow_mass_status: MassStatus, route_use_evescout: boolean,
  */
 route_use_wormholes: boolean, 
 /**
+ * The smallest wormhole still routed through, for the ship flown: `small` takes every
+ * hole. One nobody has sized yet is taken whatever this says.
+ */
+route_min_size: WormholeSize, 
+/**
  * Ask which signature was jumped, rather than mapping the hole unlinked.
  */
 prompt_for_signature: boolean, 
@@ -43,6 +49,11 @@ preselect_signature: boolean,
  * Prefill the jump dialog's alias from the chain's naming scheme.
  */
 suggest_alias: boolean, 
+/**
+ * Map this user's jumps while they fly a capsule too. Off, a pod that changes system
+ * is taken for one that woke up in a clone.
+ */
+track_capsules: boolean, 
 /**
  * Put the new connection's bookmark on the clipboard once the jump is mapped.
  */

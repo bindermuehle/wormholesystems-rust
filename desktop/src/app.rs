@@ -14,7 +14,7 @@ use std::time::Duration;
 
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::{
-    AnyWindowHandle, App, AppContext, Context, DisplayEvent, Entity, FocusHandle, Image,
+    AnyWindowHandle, App, AppContext, Context, DisplayEvent, DisplayId, Entity, FocusHandle, Image,
     ImageFormat, KeyDownEvent, Subscription, Task, Window,
 };
 
@@ -22,17 +22,21 @@ use crate::alias;
 use crate::api::NameBookmark;
 use crate::api::{Beat, Client, MapEntry, MapSnapshot, SignatureCatalog, SignatureEdit};
 use crate::chatlog::{self, ChatEvent, Watcher};
-use crate::config::Config;
+use crate::config::{Config, OverlaySetting};
+use crate::destination::{self, Choice, Route};
 use crate::focus::{self, Focus};
 use crate::fresh::Freshness;
+use crate::home::Ways;
 use crate::hotkeys::{self, Action, Press, Registry};
 use crate::jump::Grid;
 use crate::overlay;
 use crate::plan::{
     JumpContext, LastJump, LoneGhost, Plan, bookmark_for, landed_on, plan_jump, submit,
 };
+#[cfg(any(target_os = "linux", windows))]
+use crate::popover;
 use crate::scan;
-use crate::sigs::{Ask, Command, Here, Review, Sigs, Tone};
+use crate::sigs::{Ask, Command, Here, PickerKind, Popup, Popups, Quick, Review, Sigs, Tone};
 use crate::theme::{self, Appearance};
 use crate::ui::{self, Mood, Notice};
 
@@ -91,6 +95,13 @@ impl Page {
     }
 }
 
+/// How the user has jumps mapped, as the website's map settings say.
+#[derive(Clone, Copy, Default)]
+struct Mapping {
+    suggest_alias: bool,
+    track_capsules: bool,
+}
+
 enum Level {
     Info,
     Done,
@@ -121,8 +132,11 @@ pub(crate) struct DesktopApp {
     grid: Grid,
     /// Which systems each system has a stargate to, so gate travel is never mapped.
     stargates: Arc<HashMap<i64, Vec<i64>>>,
+    /// What a nearest search reads: observatories, security, stations by service and owner.
+    atlas: Arc<crate::near::Atlas>,
     /// The website's "suggest an alias" setting for this map.
-    suggest_alias: bool,
+    /// The user's own settings on the map that say how jumps are mapped.
+    mapping: Mapping,
     watcher: Option<Arc<Mutex<Watcher>>>,
     /// This machine's characters: name, system, id.
     characters: Vec<(String, String, Option<i64>)>,
@@ -135,17 +149,22 @@ pub(crate) struct DesktopApp {
     last_bookmark: Option<String>,
     /// The characters the server was last told this app maps jumps for.
     held: Option<Held>,
+    tab: TabChoice,
     /// A jump is being looked into or mapped; the next waits its turn.
     thinking: bool,
     /// Jumps that landed while another was being asked about, oldest first.
     queued: VecDeque<(String, String, String)>,
     alias_window: Option<AnyWindowHandle>,
+    destination_window: Option<AnyWindowHandle>,
     log: VecDeque<LogLine>,
     capturing: Option<Action>,
     notice_seq: u64,
     focus: Focus,
     focus_rx: Option<std::sync::mpsc::Receiver<Focus>>,
     capture_focus: FocusHandle,
+    /// The setup guide's window while it is open, and the step it is on.
+    guide: Option<AnyWindowHandle>,
+    guide_step: usize,
     hotkeys: Registry,
     clipboard: Option<arboard::Clipboard>,
     overlay: Option<AnyWindowHandle>,
@@ -156,7 +175,17 @@ pub(crate) struct DesktopApp {
     update_note: Option<String>,
     /// Held so they keep running.
     tasks: Vec<Task<()>>,
-    _subscriptions: Vec<Subscription>,
+    subscriptions: Vec<Subscription>,
+}
+
+/// Which tab of the map the next refresh reads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TabChoice {
+    /// You have moved since the tab was last checked: the one that draws where you are, if
+    /// the one being worked on does not.
+    Follow,
+    /// The one being worked on.
+    Keep,
 }
 
 /// What the updater is doing.
@@ -187,18 +216,21 @@ impl DesktopApp {
                 .placeholder("Documents/EVE/logs/Chatlogs")
                 .default_value(found.as_ref().map_or_default(|p| p.display().to_string()))
         });
+        let type_search =
+            cx.new(|cx| InputState::new(window, cx).placeholder(crate::sigs::TYPE_SEARCH));
         let sigs = cx.new(|_| Sigs {
+            search: Some(type_search.clone()),
+            popups: Popups::detect(),
             overlay: config.overlay.clone(),
             list: config.list.clone(),
             pick_prefix: hotkeys::pick_prefix(&config.pick_modifiers),
             ..Default::default()
         });
 
-        let subscriptions = Self::subscribe(&chatlog_dir, &sigs, window, cx);
+        let subscriptions = Self::subscribe(&chatlog_dir, &type_search, &sigs, window, cx);
 
         let mut hotkeys = Registry::new();
         let refused = hotkeys.apply(&config.hotkeys);
-        let clipboard = arboard::Clipboard::new().ok();
         let open_overlay = config.overlay.open;
 
         let mut this = DesktopApp {
@@ -216,7 +248,8 @@ impl DesktopApp {
             catalog: Arc::default(),
             grid: Grid::default(),
             stargates: Arc::default(),
-            suggest_alias: false,
+            atlas: Arc::default(),
+            mapping: Mapping::default(),
             watcher: None,
             characters: Vec::new(),
             portraits: HashMap::new(),
@@ -224,25 +257,30 @@ impl DesktopApp {
             last: None,
             last_bookmark: None,
             held: None,
+            tab: TabChoice::Follow,
             thinking: false,
             queued: VecDeque::new(),
             alias_window: None,
+            destination_window: None,
             log: VecDeque::new(),
             capturing: None,
             notice_seq: 0,
             focus: Focus::Unknown,
             focus_rx: Some(focus::watch()),
             capture_focus: cx.focus_handle(),
+            guide: None,
+            guide_step: 0,
             hotkeys,
-            clipboard,
+            clipboard: arboard::Clipboard::new().ok(),
             overlay: None,
             update: None,
             updater: Updater::Idle,
             update_note: None,
             tasks: Vec::new(),
-            _subscriptions: subscriptions,
+            subscriptions,
         };
         this.note_problems(config_problem, refused);
+        this.sync_quick(cx);
         if let Some(dir) = found {
             this.watch(dir);
         } else {
@@ -257,11 +295,7 @@ impl DesktopApp {
         this.tasks.push(Self::refresh_loop(cx));
         this.tasks.push(Self::update_loop(cx));
         this.tasks.push(Self::heartbeat_loop(cx));
-        if this.config.token.is_empty() {
-            this.page = Page::Settings;
-        } else {
-            this.connect(cx);
-        }
+        this.start(cx);
         if open_overlay {
             this.open_overlay(cx);
         }
@@ -270,6 +304,7 @@ impl DesktopApp {
 
     fn subscribe(
         chatlog_dir: &Entity<InputState>,
+        type_search: &Entity<InputState>,
         sigs: &Entity<Sigs>,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
@@ -295,6 +330,15 @@ impl DesktopApp {
                     this.use_chatlog_dir(cx);
                 }
             }),
+            cx.subscribe_in(
+                type_search,
+                window,
+                |this, _, event: &InputEvent, _, cx| match event {
+                    InputEvent::Change => cx.notify(),
+                    InputEvent::PressEnter { .. } => this.pick_first_type(cx),
+                    _ => {}
+                },
+            ),
             cx.observe(sigs, |_, _, cx| cx.notify()),
             cx.subscribe(sigs, |this, _, command: &Command, cx| {
                 this.command(command.clone(), cx);
@@ -354,6 +398,14 @@ impl DesktopApp {
         self.client.clone()
     }
 
+    /// The id everything on the map is read and written under: the tab being worked on,
+    /// else the map itself.
+    fn target(&self) -> Option<i64> {
+        self.config
+            .map_id
+            .map(|map| self.config.tab_id.unwrap_or(map))
+    }
+
     /// A map that came back from a change: newer than any refresh still out.
     fn show_changed(&mut self, snapshot: MapSnapshot, cx: &mut Context<'_, Self>) {
         self.fresh.changed();
@@ -361,6 +413,46 @@ impl DesktopApp {
             sigs.snapshot = Some(Arc::new(snapshot));
             cx.notify();
         });
+        self.look_up_unplaced(cx);
+    }
+
+    /// Where you are has no node on the tab in view: ask the map about the system anyway,
+    /// so its signatures can be read and pasted. Asked once per system, found or not: a
+    /// refresh does not ask again until you move.
+    fn look_up_unplaced(&mut self, cx: &mut Context<'_, Self>) {
+        let (Some(client), Some(map_id)) = (self.client(), self.target()) else {
+            return;
+        };
+        let name = {
+            let sigs = self.sigs.read(cx);
+            let (Some(here), Some(snapshot)) = (&sigs.here, &sigs.snapshot) else {
+                return;
+            };
+            if snapshot.system_named(&here.system).is_some()
+                || sigs.asked.as_deref() == Some(here.system.as_str())
+            {
+                return;
+            }
+            here.system.clone()
+        };
+        self.sigs
+            .update(cx, |sigs, _| sigs.asked = Some(name.clone()));
+        let asked = name.clone();
+        let work = cx.background_spawn(async move { client.unplaced_system(map_id, &asked) });
+        cx.spawn(async move |this, cx| {
+            let found = work.await;
+            this.update(cx, |this, cx| {
+                this.sigs.update(cx, |sigs, cx| {
+                    // Moved on meanwhile: the answer is for somewhere else.
+                    if sigs.here.as_ref().is_some_and(|h| h.system == name) {
+                        sigs.unplaced = found;
+                        cx.notify();
+                    }
+                });
+            })
+            .ok();
+        })
+        .detach();
     }
 
     fn copy(&mut self, text: &str) -> bool {
@@ -397,19 +489,20 @@ impl DesktopApp {
             let maps = client.maps()?;
             let catalog = client.catalog()?;
             let grid = client.grid()?;
-            let stargates = client.stargates()?;
-            anyhow::Ok((me, maps, catalog, grid, stargates))
+            let routing = client.routing()?;
+            anyhow::Ok((me, maps, catalog, grid, routing))
         });
         cx.spawn(async move |this, cx| {
             let result = fetch.await;
             this.update(cx, |this, cx| {
                 this.connecting = false;
                 match result {
-                    Ok((me, maps, catalog, grid, stargates)) => {
+                    Ok((me, maps, catalog, grid, (stargates, atlas))) => {
                         this.note(Level::Done, format!("Signed in as {}", me.name));
                         this.account = Some(me.name);
                         this.grid = grid;
                         this.stargates = Arc::new(stargates);
+                        this.atlas = Arc::new(atlas);
                         this.catalog = Arc::new(catalog);
                         let catalog = Arc::clone(&this.catalog);
                         this.sigs.update(cx, |sigs, cx| {
@@ -422,9 +515,11 @@ impl DesktopApp {
                             .is_none_or(|id| !maps.iter().any(|m| m.id == id))
                         {
                             this.config.map_id = maps.first().map(|m| m.id);
+                            this.config.tab_id = None;
                             this.save();
                         }
                         this.maps = maps;
+                        this.sync_quick(cx);
                         this.heartbeat(cx);
                         if this.page == Page::Settings && this.config.map_id.is_some() {
                             this.page = Page::Signatures;
@@ -454,6 +549,7 @@ impl DesktopApp {
         self.clear_map(cx);
         self.drop_jumps(cx);
         self.heartbeat(cx);
+        self.sync_quick(cx);
         cx.notify();
     }
 
@@ -469,9 +565,15 @@ impl DesktopApp {
     }
 
     fn pick_map(&mut self, id: i64, cx: &mut Context<'_, Self>) {
+        if self.config.map_id == Some(id) {
+            return;
+        }
         self.config.map_id = Some(id);
+        self.config.tab_id = None;
+        self.tab = TabChoice::Follow;
         self.last = None;
         self.save();
+        self.sync_quick(cx);
         self.clear_map(cx);
         self.drop_jumps(cx);
         self.heartbeat(cx);
@@ -480,21 +582,71 @@ impl DesktopApp {
         cx.notify();
     }
 
-    /// Fetch the map and its signatures now.
+    /// Work on another tab of the map.
+    fn pick_tab(&mut self, id: i64, cx: &mut Context<'_, Self>) {
+        if self.target() == Some(id) {
+            return;
+        }
+        // Picked by hand, it stays until you move.
+        self.tab = TabChoice::Keep;
+        self.set_tab(id);
+        self.clear_map(cx);
+        self.drop_jumps(cx);
+        self.refresh(cx);
+        cx.notify();
+    }
+
+    fn set_tab(&mut self, id: i64) {
+        self.config.tab_id = Some(id).filter(|id| Some(*id) != self.config.map_id);
+        self.save();
+    }
+
+    /// No jump is being looked into, asked about or waiting: the tab can change under it.
+    fn settled(&self, cx: &App) -> bool {
+        !self.thinking && self.queued.is_empty() && self.sigs.read(cx).ask.is_none()
+    }
+
+    /// Fetch the map and its signatures now. After a move, from the tab that draws where
+    /// you are.
     fn refresh(&mut self, cx: &mut Context<'_, Self>) {
-        let (Some(client), Some(map_id)) = (self.client(), self.config.map_id) else {
+        let (Some(client), Some(root), Some(tab)) =
+            (self.client(), self.config.map_id, self.target())
+        else {
             return;
         };
         if self.account.is_none() {
             return;
         }
+        let here = self
+            .sigs
+            .read(cx)
+            .here
+            .as_ref()
+            .filter(|_| self.tab == TabChoice::Follow && self.settled(cx))
+            .map(|here| here.system.clone());
+        let following = here.is_some();
         let n = self.fresh.start();
-        let fetch = cx.background_spawn(async move { client.snapshot(map_id) });
+        let fetch = cx.background_spawn(async move { client.follow(root, tab, here.as_deref()) });
         cx.spawn(async move |this, cx| match fetch.await {
-            Ok(snapshot) => {
+            Ok((shown, snapshot)) => {
                 this.update(cx, |this, cx| {
                     if !this.fresh.show(n) {
                         return;
+                    }
+                    if shown != tab {
+                        // A jump came in meanwhile, or the tab was changed by hand: this
+                        // answer is for a question no longer asked.
+                        if this.target() != Some(tab) || !this.settled(cx) {
+                            return;
+                        }
+                        this.set_tab(shown);
+                        this.sigs.update(cx, |sigs, _| sigs.review = None);
+                        if let Some(name) = snapshot.tab_name() {
+                            this.note(Level::Info, format!("Now on the tab {name}"));
+                        }
+                    }
+                    if following {
+                        this.tab = TabChoice::Keep;
                     }
                     let snapshot = Arc::new(snapshot);
                     this.mapped_elsewhere(&snapshot, cx);
@@ -502,6 +654,7 @@ impl DesktopApp {
                         sigs.snapshot = Some(snapshot);
                         cx.notify();
                     });
+                    this.look_up_unplaced(cx);
                 })
                 .ok();
             }
@@ -533,7 +686,10 @@ impl DesktopApp {
             let result = fetch.await;
             this.update(cx, |this, cx| match result {
                 Ok(settings) => {
-                    this.suggest_alias = settings.suggest_alias;
+                    this.mapping = Mapping {
+                        suggest_alias: settings.suggest_alias,
+                        track_capsules: settings.track_capsules,
+                    };
                     this.sigs.update(cx, |sigs, cx| {
                         sigs.statics_first = settings.show_statics_first;
                         cx.notify();
@@ -602,7 +758,14 @@ impl DesktopApp {
         cx.spawn(async move |this, cx| {
             loop {
                 cx.background_executor().timer(HEARTBEAT).await;
-                if this.update(cx, DesktopApp::heartbeat).is_err() {
+                let beat = this.update(cx, |this, cx| {
+                    this.heartbeat(cx);
+                    // A setting changed on the website is followed without a restart.
+                    if this.account.is_some() {
+                        this.load_map_settings(cx);
+                    }
+                });
+                if beat.is_err() {
                     return;
                 }
             }
@@ -682,6 +845,7 @@ impl DesktopApp {
                             this.characters = seen;
                             if joined {
                                 this.heartbeat(cx);
+                                this.sync_quick(cx);
                             }
                             this.fetch_portraits(cx);
                             cx.notify();
@@ -741,6 +905,7 @@ impl DesktopApp {
         }
         self.config.tracked = character.clone();
         self.save();
+        self.sync_quick(cx);
         if character.is_some() {
             self.active = character;
         }
@@ -748,6 +913,126 @@ impl DesktopApp {
         self.locate(cx);
         self.refresh(cx);
         cx.notify();
+    }
+
+    /// Everyone the logs know, and the tracked one even while logged out.
+    fn trackable(&self) -> Vec<String> {
+        let mut names: Vec<String> = self.characters.iter().map(|(c, _, _)| c.clone()).collect();
+        if let Some(tracked) = &self.config.tracked
+            && !names.contains(tracked)
+        {
+            names.push(tracked.clone());
+            names.sort();
+        }
+        names
+    }
+
+    /// Take a main window opened around the app while it was running in the tray. What
+    /// listens through a window listened through the one that closed, so it is set up
+    /// again on this one.
+    pub(crate) fn adopt(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let Some(type_search) = self.sigs.read(cx).search.clone() else {
+            return;
+        };
+        self.subscriptions =
+            Self::subscribe(&self.chatlog_dir, &type_search, &self.sigs, window, cx);
+    }
+
+    /// Where the window opens: on the settings with nobody signed in, and otherwise
+    /// signed in and on the signatures.
+    fn start(&mut self, cx: &mut Context<'_, Self>) {
+        if self.config.token.is_empty() {
+            self.page = Page::Settings;
+        } else {
+            self.connect(cx);
+        }
+    }
+
+    pub(crate) fn appearance(&self) -> Appearance {
+        self.config.appearance
+    }
+
+    /// Open the setup guide at its first step, or bring it to the front.
+    pub(crate) fn open_guide(&mut self, cx: &mut Context<'_, Self>) {
+        if let Some(guide) = self.guide
+            && guide
+                .update(cx, |_, window, _| window.activate_window())
+                .is_ok()
+        {
+            return;
+        }
+        self.guide_step = 0;
+        // Once this is done with: the guide draws the app, so it cannot open inside it.
+        let app = cx.entity();
+        cx.defer(move |cx| match crate::guide::open(app.clone(), cx) {
+            Ok(guide) => app.update(cx, |app, _| app.guide = Some(guide)),
+            Err(err) => app.update(cx, |app, cx| {
+                app.note(
+                    Level::Problem,
+                    format!("Could not open the setup guide: {err}"),
+                );
+                cx.notify();
+            }),
+        });
+    }
+
+    /// The guide is done with, or put away: close it, and on to the main window.
+    fn finish_guide(&mut self, cx: &mut Context<'_, Self>) {
+        self.config.onboarded = true;
+        self.save();
+        if let Some(guide) = self.guide.take() {
+            let _ = guide.update(cx, |_, window, _| window.remove_window());
+        }
+        if self.account.is_some() && self.config.map_id.is_some() {
+            self.page = Page::Signatures;
+        }
+        cx.notify();
+        cx.defer(crate::open_main);
+    }
+
+    /// Go `by` steps on in the guide, or back.
+    fn guide_go(&mut self, by: isize, cx: &mut Context<'_, Self>) {
+        self.guide_step = self
+            .guide_step
+            .saturating_add_signed(by)
+            .min(pages::GUIDE_STEPS - 1);
+        self.capturing = None;
+        cx.notify();
+    }
+
+    fn toggle_start_minimized(&mut self, cx: &mut Context<'_, Self>) {
+        self.config.start_minimized = !self.config.start_minimized;
+        self.save();
+        cx.notify();
+    }
+
+    fn toggle_copy_on_jump(&mut self, cx: &mut Context<'_, Self>) {
+        self.config.copy_on_jump = !self.config.copy_on_jump;
+        self.save();
+        self.sync_quick(cx);
+        cx.notify();
+    }
+
+    /// Hand the overlay's quick settings what they show.
+    fn sync_quick(&mut self, cx: &mut Context<'_, Self>) {
+        let quick = Quick {
+            characters: self.trackable(),
+            tracked: self.config.tracked.clone(),
+            maps: self.maps.iter().map(|m| (m.id, m.name.clone())).collect(),
+            map_id: self.config.map_id,
+            copy_on_jump: self.config.copy_on_jump,
+            open: false,
+        };
+        self.sigs.update(cx, |sigs, cx| {
+            let quick = Quick {
+                open: sigs.quick.open,
+                ..quick
+            };
+            if sigs.quick != quick {
+                sigs.quick = quick;
+                cx.notify();
+            }
+        });
     }
 
     /// Tell the signatures where you are now.
@@ -761,13 +1046,18 @@ impl DesktopApp {
                     system: system.clone(),
                 })
         });
-        self.sigs.update(cx, |sigs, cx| {
-            if sigs.here != here {
+        let moved = self.sigs.update(cx, |sigs, cx| {
+            let moved = sigs.here != here;
+            if moved {
                 sigs.here = here;
                 sigs.notice = None;
                 cx.notify();
             }
+            moved
         });
+        if moved {
+            self.tab = TabChoice::Follow;
+        }
     }
 
     // Jumps.
@@ -792,7 +1082,7 @@ impl DesktopApp {
         to: String,
         cx: &mut Context<'_, Self>,
     ) {
-        let (Some(client), Some(map_id)) = (self.client(), self.config.map_id) else {
+        let (Some(client), Some(map_id)) = (self.client(), self.target()) else {
             return;
         };
         if self.account.is_none() {
@@ -815,7 +1105,9 @@ impl DesktopApp {
                         this.landed(jump, bookmark, Some(what), cx);
                     }
                     Ok(Plan::Ask(ask)) => return this.ask(*ask, cx),
-                    Err(err) => this.note(Level::Problem, format!("Could not map the jump: {err}")),
+                    Err(err) => {
+                        this.tell(Tone::Problem, format!("Could not map the jump: {err}"), cx);
+                    }
                 }
                 this.refresh_changed(cx);
                 this.next_jump(cx);
@@ -831,7 +1123,8 @@ impl DesktopApp {
             catalog: Arc::clone(&self.catalog),
             grid: self.grid,
             stargates: Arc::clone(&self.stargates),
-            suggest_alias: self.suggest_alias,
+            suggest_alias: self.mapping.suggest_alias,
+            track_capsules: self.mapping.track_capsules,
         }
     }
 
@@ -907,11 +1200,14 @@ impl DesktopApp {
                         let what = format!("Mapped {} from {}", jump.here, jump.back_to);
                         this.landed(jump, bookmark, Some(what), cx);
                     }
-                    Ok(None) => this.note(
-                        Level::Problem,
+                    Ok(None) => this.tell(
+                        Tone::Problem,
                         "Mapped, but the hole is not on the map now".into(),
+                        cx,
                     ),
-                    Err(err) => this.note(Level::Problem, format!("Could not map the jump: {err}")),
+                    Err(err) => {
+                        this.tell(Tone::Problem, format!("Could not map the jump: {err}"), cx);
+                    }
                 }
                 this.refresh_changed(cx);
                 this.next_jump(cx);
@@ -1132,12 +1428,14 @@ impl DesktopApp {
         })
     }
 
-    fn run(&mut self, action: Action, cx: &mut Context<'_, Self>) {
+    /// Do what a shortcut does: from the key itself, or from a start with `--run`.
+    pub(crate) fn run(&mut self, action: Action, cx: &mut Context<'_, Self>) {
         match action {
             Action::PasteScan => return self.paste(cx),
             Action::DeleteMissing => return self.delete_missing(cx),
             Action::ToggleOverlay => return self.toggle_overlay(cx),
             Action::SetAlias => return self.open_alias(cx),
+            Action::Destination => return self.open_destination(cx),
             _ => {}
         }
         if self.sigs.read(cx).ask.is_some() {
@@ -1152,12 +1450,11 @@ impl DesktopApp {
             );
         }
         let (Some(client), Some(last)) = (self.client(), self.last.clone()) else {
-            self.note(
-                Level::Problem,
+            return self.tell(
+                Tone::Problem,
                 format!("{}: no jump to act on yet", action.label()),
+                cx,
             );
-            cx.notify();
-            return;
         };
         let change = action.change();
         let work = cx.background_spawn(async move {
@@ -1181,9 +1478,11 @@ impl DesktopApp {
                         if let Some(b) = bookmark {
                             this.last_bookmark = Some(b);
                         }
-                        this.note(Level::Done, what);
+                        this.tell(Tone::Done, what, cx);
                     }
-                    Err(err) => this.note(Level::Problem, format!("{}: {err}", action.label())),
+                    Err(err) => {
+                        this.tell(Tone::Problem, format!("{}: {err}", action.label()), cx);
+                    }
                 }
                 this.refresh_changed(cx);
                 cx.notify();
@@ -1268,6 +1567,17 @@ impl DesktopApp {
             Command::HideOverlay => self.close_overlay(cx),
             Command::Pick(index) => self.pick(index, cx),
             Command::SkipJump => self.skip_jump(cx),
+            Command::Popover {
+                popup,
+                x,
+                y,
+                display,
+            } => self.open_popover(popup, (x, y), display, cx),
+            Command::Track(character) => self.track(character, cx),
+            Command::PickMap(id) => self.pick_map(id, cx),
+            Command::PickTab(id) => self.pick_tab(id, cx),
+            Command::ToggleCopyOnJump => self.toggle_copy_on_jump(cx),
+            Command::Overlay(setting) => self.tune_overlay(setting, cx),
             Command::PlaceOverlay {
                 x,
                 y,
@@ -1284,7 +1594,7 @@ impl DesktopApp {
         }
     }
 
-    /// Show the outcome in the panels and the log.
+    /// Show the outcome in the panels' status line and the log.
     fn tell(&mut self, tone: Tone, text: String, cx: &mut Context<'_, Self>) {
         let level = match tone {
             Tone::Info => Level::Info,
@@ -1356,7 +1666,7 @@ impl DesktopApp {
         if self.config.overlay.show_on_paste && self.overlay.is_none() {
             self.open_overlay(cx);
         }
-        let (Some(client), Some(map_id)) = (self.client(), self.config.map_id) else {
+        let (Some(client), Some(map_id)) = (self.client(), self.target()) else {
             return self.tell(Tone::Problem, "Sign in and pick a map first".into(), cx);
         };
         let sigs = self.sigs.read(cx);
@@ -1373,7 +1683,7 @@ impl DesktopApp {
         let Some(system) = sigs.system().cloned() else {
             return self.tell(
                 Tone::Problem,
-                format!("{} is not on the map, so it has nowhere to go", here.system),
+                format!("{} is not known to the map yet", here.system),
                 cx,
             );
         };
@@ -1455,7 +1765,7 @@ impl DesktopApp {
     }
 
     fn delete(&mut self, keys: Vec<i64>, done: String, cx: &mut Context<'_, Self>) {
-        let (Some(client), Some(map_id)) = (self.client(), self.config.map_id) else {
+        let (Some(client), Some(map_id)) = (self.client(), self.target()) else {
             return;
         };
         if self.sigs.read(cx).busy {
@@ -1485,7 +1795,7 @@ impl DesktopApp {
 
     /// Change one signature the way the website's row does, then show the map as it is now.
     fn edit_signature(&mut self, key: i64, edit: SignatureEdit, cx: &mut Context<'_, Self>) {
-        let (Some(client), Some(map_id)) = (self.client(), self.config.map_id) else {
+        let (Some(client), Some(map_id)) = (self.client(), self.target()) else {
             return;
         };
         if self.sigs.read(cx).busy {
@@ -1523,12 +1833,61 @@ impl DesktopApp {
         .detach();
     }
 
+    /// Enter in the main window's type search: the first type listed is the one.
+    fn pick_first_type(&mut self, cx: &mut Context<'_, Self>) {
+        let first = {
+            let sigs = self.sigs.read(cx);
+            let Some(picker) = sigs
+                .picker
+                .filter(|p| p.kind == PickerKind::Type && !p.overlay)
+            else {
+                return;
+            };
+            let query = sigs.search.as_ref().map_or_default(|s| s.read(cx).value());
+            sigs.signature(picker.sig)
+                .and_then(|sig| sigs.type_choices(sig, &query).first())
+                .map(|first| (picker.sig, first))
+        };
+        let Some((key, first)) = first else { return };
+        self.sigs.update(cx, |sigs, cx| {
+            sigs.picker = None;
+            cx.notify();
+        });
+        self.edit_signature(key, SignatureEdit::Type(Some(first)), cx);
+    }
+
+    /// Open one of the overlay's popups in a window of its own. Where that cannot be done,
+    /// the overlay draws them itself from here on.
+    fn open_popover(
+        &mut self,
+        popup: Popup,
+        at: (f32, f32),
+        display: Option<DisplayId>,
+        cx: &mut Context<'_, Self>,
+    ) {
+        // macOS has neither a layer shell nor a window made for this, and asks for none.
+        #[cfg(any(target_os = "linux", windows))]
+        let opened = popover::open(self.sigs.clone(), popup, at, display, cx).is_ok();
+        #[cfg(not(any(target_os = "linux", windows)))]
+        let opened = {
+            let _ = (popup, at, display);
+            false
+        };
+        if !opened {
+            self.sigs.update(cx, |sigs, cx| {
+                sigs.popups = Popups::Inline;
+                cx.notify();
+            });
+        }
+    }
+
     /// Copy the bookmark for where a signature's hole goes, the way the website's copy
     /// button does, named by the map's naming strategy. A hole with no name yet gets the
     /// next one in the chain, which the server writes onto its far end.
     fn copy_signature_bookmark(&mut self, key: i64, cx: &mut Context<'_, Self>) {
         let sigs = self.sigs.read(cx);
-        let (Some(snapshot), Some(here)) = (sigs.snapshot.as_ref(), sigs.system()) else {
+        // Named from the node, so only where the map draws the system.
+        let (Some(snapshot), Some(here)) = (sigs.snapshot.as_ref(), sigs.placed()) else {
             return;
         };
         let Some(sig) = snapshot.signatures.iter().find(|s| s.id == key).cloned() else {
@@ -1546,7 +1905,7 @@ impl DesktopApp {
                     c.from_system
                 }
             });
-        let (Some(client), Some(map_id)) = (self.client(), self.config.map_id) else {
+        let (Some(client), Some(map_id)) = (self.client(), self.target()) else {
             return;
         };
         let cmd = NameBookmark {
@@ -1599,6 +1958,139 @@ impl DesktopApp {
         .detach();
     }
 
+    // Destinations.
+
+    /// Open the dialog that searches for somewhere to fly to.
+    fn open_destination(&mut self, cx: &mut Context<'_, Self>) {
+        if self.destination_window.is_some() {
+            return;
+        }
+        let Some(client) = self.client() else {
+            return self.tell(
+                Tone::Problem,
+                "Sign in before setting a destination".into(),
+                cx,
+            );
+        };
+        // Whose autopilot it is, settled while the game still has the keyboard: the dialog
+        // takes it next.
+        let first = self.flying();
+        let this = cx.entity().downgrade();
+        let done: destination::Done = Box::new(move |choice, cx| {
+            this.update(cx, |this, cx| {
+                this.destination_window = None;
+                if let Some(choice) = choice {
+                    this.set_destination(choice, cx);
+                }
+            })
+            .ok();
+        });
+        let find_home = self.find_home(&client, cx);
+        // That one first, then everyone else the chat logs know, for Tab.
+        let others = self
+            .characters
+            .iter()
+            .map(|(name, _, _)| name.clone())
+            .filter(|name| Some(name) != first.as_ref());
+        let pilots = first
+            .clone()
+            .into_iter()
+            .chain(others)
+            .map(|name| destination::Pilot {
+                portrait: self.portraits.get(&name).cloned().flatten(),
+                name,
+            })
+            .collect();
+        match destination::open(client, self.config.map_id, pilots, find_home, done, cx) {
+            Ok(handle) => self.destination_window = Some(handle),
+            Err(err) => self.note(
+                Level::Problem,
+                format!("Could not open the destination search: {err}"),
+            ),
+        }
+    }
+
+    /// The character a destination is for: the one whose game window has the keyboard,
+    /// where the desktop can tell, else the one the app follows. `None` while the chat logs
+    /// have named nobody either, and then it goes to everyone online.
+    fn flying(&self) -> Option<String> {
+        match &self.focus {
+            Focus::Eve(Some(name)) => Some(name.clone()),
+            _ => self.active.clone(),
+        }
+    }
+
+    /// What works out the ways the search offers, from where the chat logs last put each
+    /// pilot.
+    fn find_home(&self, client: &Client, cx: &App) -> Arc<Ways> {
+        let places: HashMap<String, String> = self
+            .characters
+            .iter()
+            .map(|(name, system, _)| (name.clone(), system.clone()))
+            .collect();
+        let snapshot = self.sigs.read(cx).snapshot.clone();
+        Arc::new(Ways::new(
+            client.clone(),
+            snapshot,
+            places,
+            Arc::clone(&self.stargates),
+            Arc::clone(&self.atlas),
+        ))
+    }
+
+    /// Point the autopilot of the character the dialog was on at what was picked.
+    fn set_destination(&mut self, choice: Choice, cx: &mut Context<'_, Self>) {
+        let Choice {
+            target,
+            stops,
+            route,
+            pilot: character,
+        } = choice;
+        let Some(client) = self.client() else {
+            return;
+        };
+        let name = match stops.first() {
+            Some((_, first)) => format!("{} by way of {first}", target.name()),
+            None => target.name().to_string(),
+        };
+        // The stops first, then where it goes: after each hole the route goes on from there.
+        let stops = stops.iter().map(|(id, _)| *id);
+        let ids: Vec<i64> = stops.chain([target.id()]).collect();
+        let work = cx.background_spawn({
+            let character = character.clone();
+            async move {
+                for (index, id) in ids.into_iter().enumerate() {
+                    let route = if index == 0 { route } else { Route::Add };
+                    client.set_destination(character.as_deref(), id, route)?;
+                }
+                anyhow::Ok(())
+            }
+        });
+        cx.spawn(async move |this, cx| {
+            let result = work.await;
+            this.update(cx, |this, cx| {
+                let who = character.unwrap_or_else(|| "everyone online".into());
+                match result {
+                    Ok(()) if route == Route::Add => {
+                        this.tell(
+                            Tone::Done,
+                            format!("Added {name} to the route of {who}"),
+                            cx,
+                        );
+                    }
+                    Ok(()) => this.tell(Tone::Done, format!("{who} is headed for {name}"), cx),
+                    Err(err) => this.tell(
+                        Tone::Problem,
+                        format!("Could not set {name} as the destination: {err}"),
+                        cx,
+                    ),
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     // Aliases.
 
     /// Open the dialog that names the system you are in.
@@ -1607,7 +2099,7 @@ impl DesktopApp {
             return;
         }
         let sigs = self.sigs.read(cx);
-        let Some(system) = sigs.system().cloned() else {
+        let Some(system) = sigs.placed().cloned() else {
             let why = match &sigs.here {
                 Some(here) => format!("{} is not on the map, so it cannot be named", here.system),
                 None => "No idea where you are yet: the chat logs have no character".into(),
@@ -1623,7 +2115,7 @@ impl DesktopApp {
             .filter(|l| l.here == system.name)
             .map(|l| l.back_to_node);
         let (None, Some(origin), Some(client), Some(map_id)) =
-            (&current, origin, self.client(), self.config.map_id)
+            (&current, origin, self.client(), self.target())
         else {
             return self.show_alias(system.id, system.name, current.unwrap_or_default(), cx);
         };
@@ -1678,7 +2170,7 @@ impl DesktopApp {
         alias: String,
         cx: &mut Context<'_, Self>,
     ) {
-        let (Some(client), Some(map_id)) = (self.client(), self.config.map_id) else {
+        let (Some(client), Some(map_id)) = (self.client(), self.target()) else {
             return;
         };
         let work = cx.background_spawn({
@@ -1736,6 +2228,10 @@ impl DesktopApp {
             cx.spawn(async move |this, cx| {
                 if let Some(portrait) = fetch.await {
                     this.update(cx, |this, cx| {
+                        this.sigs.update(cx, |sigs, cx| {
+                            sigs.portraits.insert(name.clone(), Arc::clone(&portrait));
+                            cx.notify();
+                        });
                         this.portraits.insert(name, Some(portrait));
                         cx.notify();
                     })
@@ -1795,11 +2291,33 @@ impl DesktopApp {
     }
 
     fn remove_overlay(&mut self, cx: &mut Context<'_, Self>) {
+        // Whatever hung open in it goes with it.
+        self.sigs.update(cx, |sigs, cx| {
+            sigs.quick.open = false;
+            if sigs.picker.is_some_and(|p| p.overlay) {
+                sigs.picker = None;
+            }
+            cx.notify();
+        });
         if let Some(handle) = self.overlay.take() {
             handle
                 .update(cx, |_, window, _| window.remove_window())
                 .ok();
         }
+    }
+
+    /// Change an overlay setting from the overlay itself. These are read on every draw, so
+    /// it stays open.
+    fn tune_overlay(&mut self, setting: OverlaySetting, cx: &mut Context<'_, Self>) {
+        self.config.overlay.set(setting);
+        let settings = self.config.overlay.clone();
+        self.sigs.update(cx, |sigs, cx| {
+            sigs.overlay = settings;
+            cx.notify();
+        });
+        self.apply_focus(cx);
+        self.save();
+        cx.notify();
     }
 
     /// Change an overlay setting; an open overlay is reopened to take it.

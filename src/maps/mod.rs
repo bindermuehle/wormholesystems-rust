@@ -20,12 +20,14 @@ pub mod naming;
 pub mod personal_watchlist;
 pub mod presence;
 mod removal;
+pub mod removed;
 pub mod restore;
 pub mod search;
 pub mod signatures;
 pub mod solar_system;
 mod store;
 pub mod structures;
+pub mod tabs;
 pub mod tracking;
 pub mod transfer;
 pub mod user_settings;
@@ -186,8 +188,7 @@ text_enum! {
 text_enum! {
     /// A wormhole's remaining mass, worst last. Variant order is the severity order the
     /// [reconcile-on-link merge](../../docs/database/mapping.md) relies on: `max` is the
-    /// worst (= "massed"). Kept in lock-step across a connection and its signatures by the
-    /// `map_*_sync` DB triggers (migration 0009).
+    /// worst (= "massed"). A connection and its signatures share it: it is their hole's.
     pub enum MassStatus as "mass_status" {
         Stable => "stable",
         Reduced => "reduced",
@@ -243,7 +244,7 @@ impl Default for SignatureGroup {
 }
 
 text_enum! {
-    /// A placed system's intel status (`map_solar_system_details.status`), set by users.
+    /// A placed system's intel status (`map_systems.status`), set by users.
     /// Matches the legacy vocabulary: `active` = recent activity seen, `empty` = scanned
     /// and found empty.
     pub enum SystemStatus as "system_status" {
@@ -309,6 +310,14 @@ pub struct MapView {
     pub character_has_access: bool,
     pub systems: Vec<MapSystemView>,
     pub connections: Vec<MapConnection>,
+    /// The map this is a tab of: its own id when it is the map itself. Grants, sharing and
+    /// the viewer's settings are read and written under this one.
+    pub root_id: i64,
+    /// The map's tabs in bar order, this one among them. Never empty.
+    pub tabs: Vec<tabs::MapTab>,
+    /// What the other tabs draw, for the routes that run across them and for marking the
+    /// systems this tab shares with another.
+    pub elsewhere: Vec<tabs::TabNetwork>,
 }
 
 /// Map canvas geometry. Server-owned (built from env in `crate::config`), fetched by the

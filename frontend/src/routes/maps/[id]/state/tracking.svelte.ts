@@ -70,15 +70,20 @@ function statusFromSignature(signature: Signature | null) {
  */
 export interface TrackerHost {
 	mapId(): number;
+	/** The map this is a tab of, which is what a desktop app says it maps onto. */
+	rootId(): number;
 	myCharacters(): CharacterRef[];
 	systems(): MapSystemView[];
 	connections(): MapConnection[];
 	sigs(): Signature[];
 	grid(): GridConfig;
-	settings(): Pick<
-		MapUserSettings,
-		'tracking_allowed' | 'prompt_for_signature' | 'suggest_alias' | 'tracked_character_ids'
-	> | null;
+	settings():
+		| (Pick<
+				MapUserSettings,
+				'tracking_allowed' | 'prompt_for_signature' | 'suggest_alias' | 'tracked_character_ids'
+		  > &
+				Partial<Pick<MapUserSettings, 'track_capsules'>>)
+		| null;
 	/**
 	 * The alias the map's naming strategy gives a system reached from `origin`, through the
 	 * hole scanned as `signature` when that is known.
@@ -133,8 +138,11 @@ export class JumpTracker {
 			seen.set(characterId, next.systemId);
 			const jump = detectJump(prev, next);
 			// A desktop app watching this pilot maps their jumps the moment they happen;
-			// mapping them here too only races it.
-			if (pilot.desktop_map_id === this.map.mapId()) continue;
+			// mapping them here too only races it. It works on whichever tab draws the
+			// system the pilot is in, so that holds on every tab of the map.
+			if (pilot.desktop_map_id === this.map.rootId()) continue;
+			// A pod that changes system has as likely woken up in a clone as taken a hole.
+			if (pilot.in_capsule && !this.map.settings()?.track_capsules) continue;
 			if (jump) jumps.push({ ...jump, pilot: pilot.name });
 		}
 		// A pilot dropped from the set starts over when brought back, rather than arriving

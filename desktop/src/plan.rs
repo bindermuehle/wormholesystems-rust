@@ -16,6 +16,7 @@ pub(crate) trait MapApi {
     fn snapshot(&self, map_id: i64) -> anyhow::Result<MapSnapshot>;
     fn find_system(&self, name: &str) -> anyhow::Result<Option<SystemHit>>;
     fn ignored(&self, map_id: i64) -> anyhow::Result<Vec<i64>>;
+    fn in_capsule(&self, character: &str) -> anyhow::Result<bool>;
     fn track_jump(&self, cmd: &TrackJump) -> anyhow::Result<()>;
     fn resolve_ghost(&self, cmd: &ResolveGhost) -> anyhow::Result<()>;
     fn suggest_alias(
@@ -42,6 +43,10 @@ impl MapApi for Client {
 
     fn ignored(&self, map_id: i64) -> anyhow::Result<Vec<i64>> {
         Client::ignored(self, map_id)
+    }
+
+    fn in_capsule(&self, character: &str) -> anyhow::Result<bool> {
+        Client::in_capsule(self, character)
     }
 
     fn track_jump(&self, cmd: &TrackJump) -> anyhow::Result<()> {
@@ -89,6 +94,8 @@ pub(crate) struct JumpContext {
     pub(crate) grid: Grid,
     pub(crate) stargates: Arc<HashMap<i64, Vec<i64>>>,
     pub(crate) suggest_alias: bool,
+    /// Map jumps made in a capsule too.
+    pub(crate) track_capsules: bool,
 }
 
 /// What a jump means for the map.
@@ -157,6 +164,11 @@ pub(crate) fn plan_jump(
     let Some(origin) = snapshot.system_named(from).cloned() else {
         return Ok(Plan::Skip(format!("{from} is not on the map")));
     };
+    // A pod that changes system has as likely woken up in a clone as taken a hole. Not
+    // knowing is no reason to drop a jump.
+    if !context.track_capsules && client.in_capsule(character).unwrap_or(false) {
+        return Ok(Plan::Skip(format!("{character} is in a pod")));
+    }
     let existing = snapshot.system_named(to).cloned();
     let Some(target) = target_of(client, existing.as_ref(), to)? else {
         return Ok(Plan::Skip(format!("No system called {to}")));
@@ -390,6 +402,7 @@ mod tests {
             position_x: 0.0,
             position_y: 0.0,
             statics: Vec::new(),
+            is_home: false,
         }
     }
 
@@ -405,6 +418,7 @@ mod tests {
             kind: ConnectionKind::Wormhole,
             mass_status: None,
             time_status: None,
+            size: None,
             preserve_mass: false,
             created_at: None,
         }
@@ -424,12 +438,15 @@ mod tests {
     fn snapshot() -> MapSnapshot {
         MapSnapshot {
             map: MapInfo {
+                id: MAP,
                 name: "Chain".into(),
             },
             systems: vec![system(10, AMARR, "Amarr", 7, "Domain")],
             ghosts: Vec::new(),
             connections: Vec::new(),
             signatures: Vec::new(),
+            tabs: Vec::new(),
+            elsewhere: Vec::new(),
         }
     }
 
@@ -439,6 +456,7 @@ mod tests {
             grid: Grid::default(),
             stargates: Arc::default(),
             suggest_alias: false,
+            track_capsules: false,
         }
     }
 
@@ -448,6 +466,8 @@ mod tests {
         /// The class the server gives J100001.
         class: i64,
         ignored: Vec<i64>,
+        /// The characters the server says fly a capsule.
+        pods: Vec<String>,
         tracked: RefCell<Vec<TrackJump>>,
         resolved: RefCell<Vec<ResolveGhost>>,
     }
@@ -458,6 +478,7 @@ mod tests {
                 snapshot: RefCell::new(snapshot),
                 class: 3,
                 ignored: Vec::new(),
+                pods: Vec::new(),
                 tracked: RefCell::default(),
                 resolved: RefCell::default(),
             }
@@ -475,11 +496,17 @@ mod tests {
                 name: "J100001".into(),
                 security: -1.0,
                 wormhole_class_id: Some(self.class),
+                region: String::new(),
+                sovereignty: None,
             }))
         }
 
         fn ignored(&self, _: i64) -> anyhow::Result<Vec<i64>> {
             Ok(self.ignored.clone())
+        }
+
+        fn in_capsule(&self, character: &str) -> anyhow::Result<bool> {
+            Ok(self.pods.iter().any(|pod| pod == character))
         }
 
         fn track_jump(&self, cmd: &TrackJump) -> anyhow::Result<()> {
@@ -547,6 +574,22 @@ mod tests {
         let plan = plan(&map, "Amarr", "J100001");
         assert!(matches!(plan, Plan::Skip(why) if why.contains("abyssal")));
         assert!(map.tracked.borrow().is_empty());
+    }
+
+    #[test]
+    fn a_jump_in_a_pod_is_mapped_only_when_asked_for() {
+        let mut map = FakeMap::new(snapshot());
+        map.pods = vec!["Pilot".into()];
+        let skipped = plan(&map, "Amarr", "J100001");
+        assert!(matches!(skipped, Plan::Skip(why) if why.contains("pod")));
+        assert!(map.tracked.borrow().is_empty());
+
+        let context = JumpContext {
+            track_capsules: true,
+            ..context()
+        };
+        let mapped = plan_jump(&map, &context, MAP, "Pilot", "Amarr", "J100001").unwrap();
+        assert!(matches!(mapped, Plan::Mapped(..)));
     }
 
     #[test]
@@ -625,6 +668,7 @@ mod tests {
         let map = FakeMap::new(snapshot);
         let context = JumpContext {
             suggest_alias: true,
+            track_capsules: false,
             ..context()
         };
         let Ok(Plan::Ask(ask)) = plan_jump(&map, &context, MAP, "Pilot", "Amarr", "J100001") else {
@@ -685,6 +729,9 @@ mod tests {
             }
             fn ignored(&self, id: i64) -> anyhow::Result<Vec<i64>> {
                 self.0.ignored(id)
+            }
+            fn in_capsule(&self, character: &str) -> anyhow::Result<bool> {
+                self.0.in_capsule(character)
             }
             fn track_jump(&self, _: &TrackJump) -> anyhow::Result<()> {
                 anyhow::bail!("that connection is already on the map")

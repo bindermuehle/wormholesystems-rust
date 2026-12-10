@@ -90,7 +90,27 @@ pub(crate) struct EndBookmark {
 
 #[derive(Debug, Clone, Deserialize)]
 pub(crate) struct MapInfo {
+    /// The id this was read under: the map's, or one of its tabs'.
+    #[serde(skip)]
+    pub id: i64,
     pub name: String,
+}
+
+/// One of the canvases a map is split over. Its id is a map id like any other: its systems,
+/// connections and signatures are read and written under it.
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct Tab {
+    pub id: i64,
+    pub name: String,
+}
+
+/// What another tab draws.
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct TabNetwork {
+    pub tab_id: i64,
+    /// Solar system ids.
+    #[serde(default)]
+    pub systems: Vec<i64>,
 }
 
 /// A placed system. Ghosts (holes nobody has flown yet) are kept apart as [`Ghost`]s:
@@ -114,6 +134,9 @@ pub(crate) struct PlacedSystem {
     pub position_y: f64,
     #[serde(default)]
     pub statics: Vec<Static>,
+    /// One of the map's homes.
+    #[serde(default)]
+    pub is_home: bool,
 }
 
 /// A wormhole a system always has.
@@ -141,6 +164,9 @@ pub(crate) struct Connection {
     pub kind: ConnectionKind,
     pub mass_status: Option<MassStatus>,
     pub time_status: Option<TimeStatus>,
+    /// The biggest ship class it takes, once anyone has said.
+    #[serde(default)]
+    pub size: Option<WormholeSize>,
     /// Rolling it is off: the hole is kept for the way home.
     #[serde(default)]
     pub preserve_mass: bool,
@@ -256,9 +282,38 @@ pub(crate) struct MapSnapshot {
     pub ghosts: Vec<Ghost>,
     pub connections: Vec<Connection>,
     pub signatures: Vec<Signature>,
+    /// The map's tabs in bar order, this one among them; one or none for a map nobody split.
+    pub tabs: Vec<Tab>,
+    /// What the other tabs draw.
+    pub elsewhere: Vec<TabNetwork>,
 }
 
 impl MapSnapshot {
+    /// The map's name, with this tab's when the map has more than one.
+    pub(crate) fn label(&self) -> String {
+        match self.tab_name() {
+            Some(tab) => format!("{} / {tab}", self.map.name),
+            None => self.map.name.clone(),
+        }
+    }
+
+    /// This tab's name, when the map has more than one.
+    pub(crate) fn tab_name(&self) -> Option<&str> {
+        (self.tabs.len() > 1)
+            .then(|| self.tabs.iter().find(|t| t.id == self.map.id))
+            .flatten()
+            .map(|t| t.name.as_str())
+    }
+
+    /// The first other tab in bar order that draws a solar system.
+    pub(crate) fn tab_drawing(&self, solar_system_id: i64) -> Option<i64> {
+        self.tabs.iter().map(|t| t.id).find(|id| {
+            self.elsewhere
+                .iter()
+                .any(|n| n.tab_id == *id && n.systems.contains(&solar_system_id))
+        })
+    }
+
     /// The placed system called `name`. The game writes names the way the SDE has them, but
     /// compare without case anyway.
     pub(crate) fn system_named(&self, name: &str) -> Option<&PlacedSystem> {
@@ -298,12 +353,96 @@ pub(crate) struct StatusChange {
 }
 
 /// A system looked up by name, for one the map does not have yet.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 pub(crate) struct SystemHit {
     pub id: i64,
     pub name: String,
     pub security: f64,
     pub wormhole_class_id: Option<i64>,
+    #[serde(default)]
+    pub region: String,
+    /// Who holds the system, where anyone does.
+    #[serde(default)]
+    pub sovereignty: Option<Sovereignty>,
+}
+
+/// Who holds sovereignty in a system.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub(crate) enum Sovereignty {
+    Alliance { id: i64, name: String },
+    Corporation { id: i64, name: String },
+    Faction { id: i64, name: String },
+}
+
+impl Sovereignty {
+    pub(crate) fn name(&self) -> &str {
+        match self {
+            Sovereignty::Alliance { name, .. }
+            | Sovereignty::Corporation { name, .. }
+            | Sovereignty::Faction { name, .. } => name,
+        }
+    }
+
+    /// The holder's logo at CCP's image server. A faction's is kept with the corporations.
+    pub(crate) fn logo(&self) -> String {
+        match self {
+            Sovereignty::Alliance { id, .. } => {
+                format!("https://images.evetech.net/alliances/{id}/logo?size=64")
+            }
+            Sovereignty::Corporation { id, .. } | Sovereignty::Faction { id, .. } => {
+                format!("https://images.evetech.net/corporations/{id}/logo?size=64")
+            }
+        }
+    }
+}
+
+/// A station found by name, with the system it is in.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub(crate) struct StationHit {
+    pub id: i64,
+    pub name: String,
+    /// The kind of station, for its icon. Absent from a server that does not say yet.
+    #[serde(default)]
+    pub type_id: Option<i64>,
+    /// The system it is in. Absent from a server that does not say yet.
+    #[serde(default)]
+    pub solar_system_id: Option<i64>,
+    pub system_name: String,
+    pub security: f64,
+    #[serde(default)]
+    pub is_trade_hub: bool,
+}
+
+/// A pilot the map follows who is online, and the system they are in.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct PilotHit {
+    pub character_id: i64,
+    pub name: String,
+    pub ticker: String,
+    pub system: SystemHit,
+    /// The station or structure they are docked in, where the map can name it.
+    pub docked_at: Option<String>,
+}
+
+/// A pilot as the map lists them: where they are is only an id.
+#[derive(Debug, Deserialize)]
+struct MapCharacter {
+    character_id: i64,
+    name: String,
+    corporation_ticker: String,
+    solar_system_id: Option<i64>,
+    docked_at: Option<String>,
+}
+
+/// One of the account's characters, as the server lists them.
+#[derive(Debug, Clone, Deserialize)]
+struct CharacterRef {
+    character_id: i64,
+    name: String,
+    /// Not said by a server from before it looked.
+    #[serde(default)]
+    in_capsule: bool,
 }
 
 /// The per-user map settings the app follows.
@@ -311,9 +450,109 @@ pub(crate) struct SystemHit {
 pub(crate) struct UserSettings {
     #[serde(default)]
     pub suggest_alias: bool,
+    /// Map jumps made in a capsule too.
+    #[serde(default)]
+    pub track_capsules: bool,
     /// List a system's statics first when picking a wormhole's type.
     #[serde(default)]
     pub show_statics_first: bool,
+    /// How routes are chosen, as the website's route settings have it.
+    #[serde(flatten)]
+    pub routing: Routing,
+}
+
+/// Which of two ways is the better one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum RoutePreference {
+    Shorter,
+    Safer,
+    LessSecure,
+}
+
+/// A user's route settings for a map. What a server from before one of them leaves out is
+/// what the website starts everyone with.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub(crate) struct Routing {
+    #[serde(default = "Routing::shorter", rename = "route_preference")]
+    pub preference: RoutePreference,
+    /// 0 to 100: how hard the safer and less secure preferences lean.
+    #[serde(default = "Routing::half", rename = "security_penalty")]
+    pub penalty: i32,
+    /// The worst lifetime and mass of a hole still taken.
+    #[serde(default = "Routing::critical", rename = "route_allow_time_status")]
+    pub worst_time: TimeStatus,
+    #[serde(default = "Routing::reduced", rename = "route_allow_mass_status")]
+    pub worst_mass: MassStatus,
+    /// Whether the map's holes are taken at all.
+    #[serde(default = "Routing::yes", rename = "route_use_wormholes")]
+    pub holes: bool,
+    /// The smallest hole still taken. One nobody has sized is taken whatever this says.
+    #[serde(default = "Routing::small", rename = "route_min_size")]
+    pub min_size: WormholeSize,
+    /// Whether EVE Scout's public holes out of Thera and Turnur are taken too.
+    #[serde(default, rename = "route_use_evescout")]
+    pub eve_scout: bool,
+}
+
+/// A public hole out of Thera or Turnur, as EVE Scout's scouts have it.
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct ScoutedHole {
+    pub hub_solar_system_id: i64,
+    pub solar_system_id: i64,
+    pub mass_status: MassStatus,
+    pub time_status: TimeStatus,
+    /// `frigate`, `medium`, `large` or `capital`.
+    #[serde(default)]
+    pub max_ship_size: Option<String>,
+}
+
+impl ScoutedHole {
+    /// Its size in the map's own words, where EVE Scout says one of them.
+    pub(crate) fn size(&self) -> Option<WormholeSize> {
+        match self.max_ship_size.as_deref()? {
+            "frigate" => Some(WormholeSize::Small),
+            "medium" => Some(WormholeSize::Medium),
+            "large" => Some(WormholeSize::Large),
+            "capital" => Some(WormholeSize::Xl),
+            _ => None,
+        }
+    }
+}
+
+impl Routing {
+    fn shorter() -> RoutePreference {
+        RoutePreference::Shorter
+    }
+    fn half() -> i32 {
+        50
+    }
+    fn critical() -> TimeStatus {
+        TimeStatus::Critical
+    }
+    fn reduced() -> MassStatus {
+        MassStatus::Reduced
+    }
+    fn yes() -> bool {
+        true
+    }
+    fn small() -> WormholeSize {
+        WormholeSize::Small
+    }
+}
+
+impl Default for Routing {
+    fn default() -> Self {
+        Routing {
+            preference: Routing::shorter(),
+            penalty: Routing::half(),
+            worst_time: Routing::critical(),
+            worst_mass: Routing::reduced(),
+            holes: true,
+            min_size: Routing::small(),
+            eve_scout: false,
+        }
+    }
 }
 
 /// One change to a signature, as the website's row makes it.
@@ -374,6 +613,14 @@ pub(crate) struct ResolveGhost {
 #[derive(Deserialize)]
 struct RoutingGraph {
     adjacency: std::collections::HashMap<String, Vec<i64>>,
+    #[serde(default)]
+    security: std::collections::HashMap<String, f64>,
+    #[serde(default)]
+    jove: Vec<i64>,
+    #[serde(default)]
+    services: Vec<crate::near::Group>,
+    #[serde(default)]
+    corporations: Vec<crate::near::Group>,
 }
 
 #[derive(Deserialize)]
@@ -386,6 +633,11 @@ struct MapView {
     map: MapInfo,
     systems: Vec<serde_json::Value>,
     connections: Vec<Connection>,
+    // A server from before tabs sends neither.
+    #[serde(default)]
+    tabs: Vec<Tab>,
+    #[serde(default)]
+    elsewhere: Vec<TabNetwork>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -532,12 +784,55 @@ impl Client {
         }
         let signatures = self.get(&format!("/api/maps/{map_id}/signatures"))?;
         Ok(MapSnapshot {
-            map: view.map,
+            map: MapInfo {
+                id: map_id,
+                ..view.map
+            },
             systems,
             ghosts,
             connections: view.connections,
             signatures,
+            tabs: view.tabs,
+            elsewhere: view.elsewhere,
         })
+    }
+
+    /// The snapshot to work on, and the tab it is of. That is `tab`, unless `tab` is gone
+    /// (then the map itself, `root`), or `here` names a system `tab` does not draw and
+    /// another tab does: signatures and jumps belong on the tab the system is on.
+    pub(crate) fn follow(
+        &self,
+        root: i64,
+        tab: i64,
+        here: Option<&str>,
+    ) -> Result<(i64, MapSnapshot)> {
+        let snapshot = match self.snapshot(tab) {
+            Ok(snapshot) => snapshot,
+            Err(err) if tab == root => return Err(err),
+            Err(err) => {
+                return match self.snapshot(root) {
+                    Ok(map) if !map.tabs.iter().any(|t| t.id == tab) => Ok((root, map)),
+                    _ => Err(err),
+                };
+            }
+        };
+        let elsewhere = here
+            .filter(|here| snapshot.system_named(here).is_none() && !snapshot.elsewhere.is_empty())
+            // Not finding the system only means staying put.
+            .and_then(|here| self.find_system(here).ok().flatten())
+            .and_then(|hit| snapshot.tab_drawing(hit.id));
+        match elsewhere {
+            Some(other) => Ok((other, self.snapshot(other)?)),
+            None => Ok((tab, snapshot)),
+        }
+    }
+
+    /// The system called `name` as the map knows it without drawing it, for its signatures.
+    /// `None` when there is no such system, or the server is too old to say.
+    pub(crate) fn unplaced_system(&self, map_id: i64, name: &str) -> Option<PlacedSystem> {
+        let hit = self.find_system(name).ok().flatten()?;
+        self.get(&format!("/api/maps/{map_id}/systems/unplaced/{}", hit.id))
+            .ok()
     }
 
     /// Upsert a scan into a system's signatures. Never deletes: what the scan no longer sees
@@ -573,15 +868,48 @@ impl Client {
         self.get("/api/grid-config")
     }
 
-    /// Which systems each system has a stargate to. A jump along one is travel, never a
-    /// new hole.
-    pub(crate) fn stargates(&self) -> Result<std::collections::HashMap<i64, Vec<i64>>> {
+    /// Which systems each system has a stargate to (a jump along one is travel, never a
+    /// new hole), and the tables a nearest search reads.
+    pub(crate) fn routing(
+        &self,
+    ) -> Result<(std::collections::HashMap<i64, Vec<i64>>, crate::near::Atlas)> {
         let graph: RoutingGraph = self.get("/api/routing-graph")?;
-        Ok(graph
+        let gates = graph
             .adjacency
             .into_iter()
             .filter_map(|(k, v)| Some((k.parse().ok()?, v)))
-            .collect())
+            .collect();
+        let atlas = crate::near::Atlas {
+            jove: graph.jove.into_iter().collect(),
+            security: graph
+                .security
+                .into_iter()
+                .filter_map(|(k, v)| Some((k.parse().ok()?, v)))
+                .collect(),
+            services: graph.services,
+            owners: graph.corporations,
+        };
+        Ok((gates, atlas))
+    }
+
+    /// The systems with these ids, as a search would list them.
+    pub(crate) fn resolve_systems(&self, ids: &[i64]) -> Result<Vec<SystemHit>> {
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let ids: Vec<String> = ids.iter().map(ToString::to_string).collect();
+        self.get(&format!("/api/systems/resolve?ids={}", ids.join(",")))
+    }
+
+    /// EVE Scout's public holes, as the server last read them.
+    pub(crate) fn eve_scout(&self) -> Result<Vec<ScoutedHole>> {
+        self.get("/api/evescout")
+    }
+
+    /// Change some of the user's settings for a map: what is left out stays as it is.
+    pub(crate) fn save_user_settings(&self, map_id: i64, change: &serde_json::Value) -> Result<()> {
+        self.post::<serde_json::Value>(&format!("/api/maps/{map_id}/settings/user"), change)?;
+        Ok(())
     }
 
     pub(crate) fn user_settings(&self, map_id: i64) -> Result<UserSettings> {
@@ -594,17 +922,95 @@ impl Client {
         Ok(list.into_iter().map(|i| i.solar_system_id).collect())
     }
 
-    /// The system called exactly `name`, ignoring case.
-    pub(crate) fn find_system(&self, name: &str) -> Result<Option<SystemHit>> {
-        let hits: Vec<SystemHit> = self
-            .agent
-            .get(&self.url("/api/systems/search"))
-            .query("q", name)
+    fn search<T: serde::de::DeserializeOwned>(&self, path: &str, q: &str) -> Result<T> {
+        self.agent
+            .get(&self.url(path))
+            .query("q", q)
             .header("Authorization", &format!("Bearer {}", self.token))
             .call()
             .with_context(|| format!("could not reach {}", self.base))
-            .and_then(|r| Self::read("/api/systems/search", r))?;
+            .and_then(|r| Self::read(path, r))
+    }
+
+    /// The systems named like `q`, best match first.
+    pub(crate) fn search_systems(&self, q: &str) -> Result<Vec<SystemHit>> {
+        self.search("/api/systems/search", q)
+    }
+
+    /// The stations whose name holds every word of `q`.
+    pub(crate) fn search_stations(&self, q: &str) -> Result<Vec<StationHit>> {
+        self.search("/api/stations/search", q)
+    }
+
+    /// The pilots the map follows who are online somewhere, with the system each is in.
+    /// Members only, as on the website.
+    pub(crate) fn pilots(&self, map_id: i64) -> Result<Vec<PilotHit>> {
+        let listed: Vec<MapCharacter> = self.get(&format!("/api/maps/{map_id}/characters"))?;
+        let mut ids: Vec<i64> = listed.iter().filter_map(|c| c.solar_system_id).collect();
+        ids.sort_unstable();
+        ids.dedup();
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let ids: Vec<String> = ids.iter().map(ToString::to_string).collect();
+        let systems: Vec<SystemHit> =
+            self.get(&format!("/api/systems/resolve?ids={}", ids.join(",")))?;
+        Ok(listed
+            .into_iter()
+            .filter_map(|c| {
+                let system = systems.iter().find(|s| Some(s.id) == c.solar_system_id)?;
+                Some(PilotHit {
+                    character_id: c.character_id,
+                    name: c.name,
+                    ticker: c.corporation_ticker,
+                    system: system.clone(),
+                    docked_at: c.docked_at,
+                })
+            })
+            .collect())
+    }
+
+    /// The system called exactly `name`, ignoring case.
+    pub(crate) fn find_system(&self, name: &str) -> Result<Option<SystemHit>> {
+        let hits = self.search_systems(name)?;
         Ok(hits.into_iter().find(|h| h.name.eq_ignore_ascii_case(name)))
+    }
+
+    /// Point the autopilot of `character` at a system or station, or of every character
+    /// that is online when there is no telling which one is flying.
+    pub(crate) fn set_destination(
+        &self,
+        character: Option<&str>,
+        destination_id: i64,
+        route: crate::destination::Route,
+    ) -> Result<()> {
+        let mut body = serde_json::json!({
+            "destination_id": destination_id,
+            "clear_other_waypoints": route == crate::destination::Route::Replace,
+        });
+        let path = match character {
+            Some(name) => {
+                let mine: Vec<CharacterRef> = self.get("/api/me/characters")?;
+                let id = mine
+                    .iter()
+                    .find(|c| c.name.eq_ignore_ascii_case(name))
+                    .map(|c| c.character_id)
+                    .ok_or_else(|| anyhow!("{name} is not on this account"))?;
+                body["character_id"] = id.into();
+                "/api/waypoints"
+            }
+            None => "/api/waypoints/all",
+        };
+        self.post::<serde_json::Value>(path, &body)?;
+        Ok(())
+    }
+
+    /// Whether the server last saw `character` flying a capsule.
+    pub(crate) fn in_capsule(&self, character: &str) -> Result<bool> {
+        let mine: Vec<CharacterRef> = self.get("/api/me/characters")?;
+        Ok(mine
+            .iter()
+            .any(|c| c.in_capsule && c.name.eq_ignore_ascii_case(character)))
     }
 
     /// Tell the server which characters' jumps this app maps onto `map_id`, so the website
@@ -768,6 +1174,7 @@ mod tests {
             position_x: 0.0,
             position_y: 0.0,
             statics: Vec::new(),
+            is_home: false,
         }
     }
 

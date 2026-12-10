@@ -39,16 +39,36 @@ you just flew and name the system you are in.
 - Ctrl+Alt+A opens a small window to name the system you are in. It takes the keyboard
   (on Wayland as a layer-shell surface, so it shows over the game): Enter saves, Esc
   closes.
+- Ctrl+Alt+F opens a search for somewhere to fly to: type a system or a station, pick
+  with the arrow keys, and Enter makes it the destination in the game. It goes to the
+  character whose game window has the keyboard, where the desktop can tell, else to the
+  one the app follows; the dialog names them, and Tab goes on to the next character the
+  chat logs know. Shift+Enter sets it for everyone online, and
+  Ctrl+Enter adds it to the route as a waypoint instead. Typing `home` offers the way home: the autopilot only flies gates, so
+  the destination is the system where the shortest route to the map's home leaves them
+  for the chain. The character needs the waypoint scope, granted on the website.
 - Hole keys act on the last hole jumped and copy the updated bookmark afterwards, so a
   `{mass}` or `{life}` token in your format stays right.
+- On a map split over tabs, the app works on the tab that draws the system you are in:
+  pastes, signatures and jumps go there. When you move to a system only another tab draws,
+  it goes to that tab. A tab picked by hand (the overlay's quick settings, or Settings)
+  holds until you move. The website leaves a watched character's jumps to the app on every
+  tab of the map.
+- The gear in the overlay's header opens its quick settings: which character is mapped
+  from, the map and tab, whether jumps copy their bookmark, and how the overlay shows.
+- A signature's type is picked with a search, like the website's (`matches_query` in
+  `sigs.rs` ports `matchesTypeQuery`; change both together). Enter picks the first match.
+- The overlay cannot be typed into and only hears clicks that land on it, so on Wayland
+  its popups (the pickers and the quick settings) open in a surface of their own over the
+  screen: a click anywhere else or Esc closes them.
 - The overlay sits in a screen corner and takes clicks, never the keyboard. With more than
   one monitor, Settings picks the one it is on. On Wayland it
   is a layer-shell surface, which compositors keep above everything (GNOME has no layer
   shell and gets a pop-up window); elsewhere it is a pop-up window.
 
 Default keys: Ctrl+Alt+V pastes the scan, Ctrl+Alt+D deletes what it no longer sees,
-Ctrl+Alt+O shows or hides the overlay, Ctrl+Alt+A names the system, Ctrl+Alt+B copies the
-bookmark again, and Ctrl+Alt+R, C and E mark the hole reduced, critical or end of life.
+Ctrl+Alt+O shows or hides the overlay, Ctrl+Alt+A names the system, Ctrl+Alt+F searches
+for a destination, Ctrl+Alt+B copies the bookmark again, and Ctrl+Alt+R, C and E mark the hole reduced, critical or end of life.
 The hole keys wait until a jump's signature is picked.
 
 Closing the window keeps the app running in the tray, overlay and keys included. Click the
@@ -63,6 +83,10 @@ parse is moved to `desktop.toml.broken` instead of being overwritten.
 
 On Linux, global shortcuts go through X11. Under Wayland they fire while an X11 window has
 focus, which EVE under Proton is.
+To have them everywhere, bind a key in the compositor to
+`wormholesystems --run <action>`, which asks the running app to do what a shortcut does:
+`paste_scan`, `delete_missing`, `toggle_overlay`, `set_alias`, `destination`,
+`copy_bookmark`, `mass_reduced`, `mass_critical`, `mass_stable`, `eol` or `life_stable`.
 
 ## Look
 

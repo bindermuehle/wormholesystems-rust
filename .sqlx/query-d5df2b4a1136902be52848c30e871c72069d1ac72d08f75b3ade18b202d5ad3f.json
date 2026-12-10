@@ -1,0 +1,44 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into map_connections\n             (id, map_id, from_system, to_system, type, created_at, created_by)\n         overriding system value\n         values ($1, $2, $3, $4, $5, coalesce($6, now()), $7)\n         on conflict (id) do nothing\n         returning id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "map_connections",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int8",
+        {
+          "Custom": {
+            "name": "connection_type",
+            "kind": {
+              "Enum": [
+                "wormhole",
+                "stargate"
+              ]
+            }
+          }
+        },
+        "Timestamptz",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "d5df2b4a1136902be52848c30e871c72069d1ac72d08f75b3ade18b202d5ad3f"
+}

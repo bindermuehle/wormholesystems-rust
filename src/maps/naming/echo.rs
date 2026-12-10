@@ -311,9 +311,13 @@ pub(super) async fn load_facts(pool: &PgPool, map_id: i64, map: &NamingMap) -> R
             .push(row.wormhole_code);
     }
     let scans = sqlx::query!(
-        r#"select s.id, s.solar_system_id, s.signature_id, st.signature as "code?",
-                  st.target_class as "target_class?", s.connection_id, s.created_at
-           from signatures s
+        // `tab_signatures`: the scans are the map's, shared by every tab, but the edge a hole
+        // leads through is the tab's own, and naming walks the tab's graph.
+        r#"select s.id as "id!", s.solar_system_id as "solar_system_id!",
+                  s.signature_id as "signature_id!", st.signature as "code?",
+                  st.target_class as "target_class?", s.connection_id,
+                  s.created_at as "created_at!"
+           from tab_signatures s
            left join signature_types st on st.id = s.signature_type_id
            where s.map_id = $1 and s."group" = 'wormhole'"#,
         map_id,

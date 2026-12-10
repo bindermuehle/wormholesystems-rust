@@ -208,8 +208,9 @@ export async function setThreat(
 export async function ageStaleConnections(mapId: number) {
 	await withDb(async (db) => {
 		await db.query(
-			`update map_connections set time_status_updated_at = now() - interval '2 hours'
-			 where map_id = $1 and time_status = 'critical'`,
+			`update wormholes set time_status_updated_at = now() - interval '2 hours'
+			 where time_status = 'critical'
+			   and id in (select wormhole_id from map_connections where map_id = $1)`,
 			[mapId],
 		);
 	});
@@ -380,6 +381,8 @@ export async function seedKillmail(kill: {
 	isSolo?: boolean;
 	isNpc?: boolean;
 	victimCharacterId?: number;
+	victimCorporationId?: number;
+	victimAllianceId?: number;
 	finalBlowShipTypeId?: number;
 	/** The aggressor, for the columns the card shows when it has the room. */
 	finalBlowCharacterId?: number;
@@ -392,10 +395,11 @@ export async function seedKillmail(kill: {
 				 id, hash, solar_system_id, time, orgs,
 				 victim_character_id, victim_ship_type_id, total_value, attacker_count,
 				 is_solo, is_npc, final_blow_ship_type_id,
-				 final_blow_character_id, final_blow_corporation_id, final_blow_alliance_id
+				 final_blow_character_id, final_blow_corporation_id, final_blow_alliance_id,
+				 victim_corporation_id, victim_alliance_id
 			 )
 			 values ($1, 'e2e-hash', $2, now() - make_interval(mins => $3), '[]'::jsonb,
-			         $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+			         $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
 			 on conflict (id) do update set
 			     solar_system_id = excluded.solar_system_id,
 			     time = excluded.time,
@@ -406,7 +410,10 @@ export async function seedKillmail(kill: {
 			     is_npc = excluded.is_npc,
 			     final_blow_character_id = excluded.final_blow_character_id,
 			     final_blow_corporation_id = excluded.final_blow_corporation_id,
-			     final_blow_alliance_id = excluded.final_blow_alliance_id`,
+			     final_blow_alliance_id = excluded.final_blow_alliance_id,
+			     victim_character_id = excluded.victim_character_id,
+			     victim_corporation_id = excluded.victim_corporation_id,
+			     victim_alliance_id = excluded.victim_alliance_id`,
 			[
 				kill.id,
 				kill.solarSystemId,
@@ -421,6 +428,8 @@ export async function seedKillmail(kill: {
 				kill.finalBlowCharacterId ?? null,
 				kill.finalBlowCorporationId ?? null,
 				kill.finalBlowAllianceId ?? null,
+				kill.victimCorporationId ?? null,
+				kill.victimAllianceId ?? null,
 			],
 		),
 	);
