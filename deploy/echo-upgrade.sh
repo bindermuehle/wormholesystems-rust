@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# One-off: move the live box from echo-prod-2026-11-23 to the November upstream merge
-# (several homes, structure alerts, the cheat sheet). Ours, not upstream's; delete it once
-# the box has been through it. The November 6 version of this script is in git history.
+# One-off: move the live box from echo-prod-2026-11-26 to the December upstream merge
+# (tabs, signatures and hole state stored once per map, restoring a removed chain). Ours,
+# not upstream's; delete it once the box has been through it. Earlier versions of this
+# script are in git history.
 #
 # Run from a checkout, on the box over ssh:
 #
@@ -11,10 +12,12 @@
 #
 # Why it is not just `git pull && docker compose up`:
 #
-# - Upstream's new migrations are numbered 0046-0048, which were ours; ours are now
-#   0049-0051. The database records ours as 46-48, so those rows are renumbered before the
-#   new API starts, or the API refuses to boot. Once renumbered, the old API refuses to
+# - Upstream's new migrations are numbered 0049-0056, three of which were ours; ours are
+#   now 0057-0059. The database records ours as 49-51, so those rows are renumbered before
+#   the new API starts, or the API refuses to boot. Once renumbered, the old API refuses to
 #   boot instead, so the old API is stopped first and the new one started straight after.
+# - Upstream's 0050-0052 rewrite every signature and connection on boot (one row per hole,
+#   signatures on the map rather than on a node). The dump below is the way back.
 # - Going back means restoring the dump taken here: the old API will not start on a
 #   database that has migrations it does not know.
 set -Eeuo pipefail
@@ -22,14 +25,14 @@ set -Eeuo pipefail
 # Overridable for a rehearsal on a copy of the stack.
 cd "${WS_DIR:-$HOME/wormholesystems}"
 
-ROLLBACK_TAG=echo-prod-2026-11-23
+ROLLBACK_TAG=echo-prod-2026-11-26
 SITE=${WS_SITE:-https://wormhole.3cho.space}
 BACKUPS=${WS_BACKUPS:-$HOME/backups}
 # Our migrations by description, with the version prod has them at and the one they move to.
 RENUMBER=(
-	"echo maps use echo strategy:48:51"
-	"naming strategy echo:47:50"
-	"alias scheme echo:46:49"
+	"echo maps use echo strategy:51:59"
+	"naming strategy echo:50:58"
+	"alias scheme echo:49:57"
 )
 
 # Set once the old API can no longer start on this database; every stop after that says
@@ -85,7 +88,7 @@ deploy() {
 	case "$state" in
 	old) ;;
 	new) echo "our migration rows are already renumbered: an earlier run got that far" ;;
-	*) die "our migration rows are neither all at 46-48 nor all at 49-51" ;;
+	*) die "our migration rows are neither all at 49-51 nor all at 57-59" ;;
 	esac
 	local echo_maps
 	echo_maps=$(psql_db "select count(*) from maps where naming_strategy = 'echo'")
@@ -131,7 +134,7 @@ deploy() {
 		psql_db "$sql" >/dev/null
 		if [ "$(migration_state)" != new ]; then
 			docker compose start api
-			die "the renumbering did not leave all three rows at 49-51; the old API is started again"
+			die "the renumbering did not leave all three rows at 57-59; the old API is started again"
 		fi
 	fi
 
@@ -143,7 +146,7 @@ deploy() {
 	say "Check"
 	local max
 	max=$(psql_db "select max(version) from _sqlx_migrations")
-	[ "$max" -ge 51 ] || die "migrations stop at $max, not 51"
+	[ "$max" -ge 59 ] || die "migrations stop at $max, not 59"
 	local now_echo
 	now_echo=$(psql_db "select count(*) from maps where naming_strategy = 'echo'")
 	[ "$now_echo" = "$echo_maps" ] || die "$now_echo maps on the echo strategy, expected $echo_maps"
