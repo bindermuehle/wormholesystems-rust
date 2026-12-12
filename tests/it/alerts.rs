@@ -809,3 +809,176 @@ async fn the_subscriber_hands_messages_to_the_delivery_worker() {
         sent[0]
     );
 }
+
+/// An activity alert on a test channel, speaking about `events` (none is the usual set).
+async fn activity_alert(pool: &PgPool, map_id: i64, inbox: &Inbox, events: &[&str]) -> i64 {
+    let webhook = make_webhook(pool, map_id, &inbox.url).await;
+    let events: Option<Vec<String>> =
+        (!events.is_empty()).then(|| events.iter().map(ToString::to_string).collect());
+    sqlx::query_scalar(
+        "insert into map_alerts (map_id, name, kind, delivery, map_webhook_id, activity_events)
+         values ($1, 'Activity', 'activity', 'webhook', $2, $3)
+         returning id",
+    )
+    .bind(map_id)
+    .bind(webhook)
+    .bind(events)
+    .fetch_one(pool)
+    .await
+    .expect("insert map_alerts")
+}
+
+/// What the subscriber does when a system's details change.
+async fn tell(pool: &PgPool, runtime: &Runtime, map_id: i64) {
+    let since = std::time::Duration::from_secs(30);
+    for out in runtime.activity(pool, map_id, since).await {
+        runtime.send(pool, out).await;
+    }
+}
+
+fn titles(inbox: &Inbox) -> Vec<String> {
+    inbox
+        .messages
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|m| m["embeds"][0]["title"].as_str().unwrap_or("").to_string())
+        .collect()
+}
+
+/// A callout going up and one coming down are two events, so one alert can ping for the
+/// first and another only say the second. Undo and redo move through the history without
+/// writing to it, and say nothing.
+#[tokio::test]
+async fn a_callout_set_and_a_callout_cleared_go_to_the_alerts_that_asked() {
+    use wormholesystems::maps::solar_system::{SetCallout, set_callout};
+
+    let (pool, _db) = common::db::fresh().await;
+    let w = world(&pool).await;
+    let (up, down) = (Inbox::start().await, Inbox::start().await);
+    activity_alert(&pool, w.map_id, &up, &["callout_set"]).await;
+    // A second destination on the same map needs a name of its own.
+    let webhook: i64 = sqlx::query_scalar(
+        "insert into map_webhooks (map_id, name, url) values ($1, 'Quiet channel', $2)
+         returning id",
+    )
+    .bind(w.map_id)
+    .bind(&down.url)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "insert into map_alerts (map_id, name, kind, delivery, map_webhook_id, activity_events)
+         values ($1, 'Gone', 'activity', 'webhook', $2, '{callout_cleared}')",
+    )
+    .bind(w.map_id)
+    .bind(webhook)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let runtime = Runtime::load(&pool, None, PUBLIC_URL.into()).await.unwrap();
+    let id = common::map::place(&pool, w.owner, w.map_id, SYS_A).await;
+    let call = |text: Option<&str>| SetCallout {
+        map_id: w.map_id,
+        map_solar_system_id: id,
+        callout: text.map(Into::into),
+        expires_in_minutes: Some(60),
+    };
+
+    set_callout(
+        &pool,
+        w.owner,
+        call(Some("9 docked, [1](https://x.example) scout")),
+    )
+    .await
+    .unwrap();
+    tell(&pool, &runtime, w.map_id).await;
+    // The same change announced again, as it is once per tab that draws the system.
+    tell(&pool, &runtime, w.map_id).await;
+    assert_eq!(titles(&up).len(), 1, "{:?}", titles(&up));
+    assert!(titles(&up)[0].starts_with("Callout on "));
+    // What somebody typed is text in the channel, not a link.
+    assert!(
+        up.descriptions()[0].starts_with(r"**9 docked, \[1\]\(https://x.example\) scout**"),
+        "{:?}",
+        up.descriptions()
+    );
+    assert!(up.fields("Stands until")[0].is_some());
+    let sent = up.messages.lock().unwrap().clone();
+    assert_eq!(
+        sent[0]["embeds"][0]["url"],
+        format!("{PUBLIC_URL}/maps/{}?system={SYS_A}", w.map_id)
+    );
+    assert_eq!(titles(&down), Vec::<String>::new());
+
+    // Taking it back is not clearing it, and putting it back is not setting it.
+    let body = MapIdBody { map_id: w.map_id };
+    undo(&pool, w.owner, body.clone()).await.unwrap();
+    tell(&pool, &runtime, w.map_id).await;
+    wormholesystems::maps::history::redo(&pool, w.owner, body)
+        .await
+        .unwrap();
+    tell(&pool, &runtime, w.map_id).await;
+    assert_eq!(titles(&up).len(), 1);
+    assert_eq!(titles(&down), Vec::<String>::new());
+
+    set_callout(&pool, w.owner, call(None)).await.unwrap();
+    tell(&pool, &runtime, w.map_id).await;
+    assert_eq!(titles(&up).len(), 1);
+    assert_eq!(titles(&down).len(), 1);
+    assert!(titles(&down)[0].starts_with("Callout cleared on "));
+    assert!(down.descriptions()[0].contains("9 docked"));
+
+    // Clearing what is not there is not news.
+    set_callout(&pool, w.owner, call(None)).await.unwrap();
+    tell(&pool, &runtime, w.map_id).await;
+    assert_eq!(titles(&down).len(), 1);
+}
+
+/// Left to itself an activity alert speaks about a rally point and a system marked
+/// hostile, and not about one marked anything else or a rally point taken away.
+#[tokio::test]
+async fn the_usual_activity_is_a_rally_point_and_a_hostile_system() {
+    use wormholesystems::maps::SystemStatus;
+    use wormholesystems::maps::solar_system::{SetRally, SetStatus, set_rally, set_status};
+
+    let (pool, _db) = common::db::fresh().await;
+    let w = world(&pool).await;
+    let inbox = Inbox::start().await;
+    activity_alert(&pool, w.map_id, &inbox, &[]).await;
+    let runtime = Runtime::load(&pool, None, PUBLIC_URL.into()).await.unwrap();
+    let id = common::map::place(&pool, w.owner, w.map_id, SYS_A).await;
+    let mark = |status: SystemStatus| SetStatus {
+        map_id: w.map_id,
+        map_solar_system_id: id,
+        status,
+    };
+    let rally = |value: bool| SetRally {
+        map_id: w.map_id,
+        map_solar_system_id: id,
+        value,
+    };
+
+    set_status(&pool, w.owner, mark(SystemStatus::Friendly))
+        .await
+        .unwrap();
+    tell(&pool, &runtime, w.map_id).await;
+    assert!(titles(&inbox).is_empty(), "{:?}", titles(&inbox));
+
+    set_status(&pool, w.owner, mark(SystemStatus::Hostile))
+        .await
+        .unwrap();
+    tell(&pool, &runtime, w.map_id).await;
+    assert_eq!(titles(&inbox).len(), 1);
+    assert!(titles(&inbox)[0].ends_with(" marked hostile"));
+    assert!(inbox.descriptions()[0].ends_with("It was friendly."));
+
+    set_rally(&pool, w.owner, rally(true)).await.unwrap();
+    tell(&pool, &runtime, w.map_id).await;
+    assert_eq!(titles(&inbox).len(), 2);
+    assert!(titles(&inbox)[1].starts_with("Rally point on "));
+
+    set_rally(&pool, w.owner, rally(false)).await.unwrap();
+    tell(&pool, &runtime, w.map_id).await;
+    assert_eq!(titles(&inbox).len(), 2);
+}

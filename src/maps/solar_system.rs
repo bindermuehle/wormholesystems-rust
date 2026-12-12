@@ -539,6 +539,215 @@ pub(super) async fn apply_set_notes(tx: &mut Tx<'_>, cmd: SetNotes) -> Result<Ef
     .emit_all(elsewhere))
 }
 
+/// The longest a callout may be: it is read off a node at a glance.
+pub const MAX_CALLOUT_CHARS: usize = 100;
+
+/// The longest a callout may be asked to stand before it lapses: a week.
+const MAX_CALLOUT_MINUTES: i32 = 7 * 24 * 60;
+
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS, utoipa::ToSchema)]
+#[ts(export)]
+pub struct SetCallout {
+    pub map_id: i64,
+    pub map_solar_system_id: i64,
+    /// The line to show on the node, at most 100 characters. `null` or blank clears it.
+    pub callout: Option<String>,
+    /// Minutes until it lapses on its own, a week at most. `null` or left out, it stands
+    /// until somebody clears it.
+    #[serde(default)]
+    pub expires_in_minutes: Option<i32>,
+}
+
+/// A callout as its row holds it, so that putting one back says who set it and when, and
+/// not that whoever pressed undo just did.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StoredCallout {
+    pub text: String,
+    pub set_at: DateTime<Utc>,
+    pub set_by: Option<i64>,
+    pub expires_at: Option<DateTime<Utc>>,
+}
+
+/// Put a system's callout back exactly as it was, or take it away again. Internal, the
+/// inverse of [`SetCallout`] and of itself.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RestoreCallout {
+    pub map_id: i64,
+    pub map_solar_system_id: i64,
+    pub callout: Option<StoredCallout>,
+}
+
+/// Set or clear the callout on a placed system: one short line shown on the node, for what
+/// is true right now. Member+ only, like every other intel write. It is the acting
+/// character's, as of now, and replaces whatever stood there.
+pub async fn set_callout(pool: &PgPool, actor: Actor, cmd: SetCallout) -> Result<()> {
+    run(pool, actor, cmd).await
+}
+
+pub(super) async fn apply_set_callout(tx: &mut Tx<'_>, cmd: SetCallout) -> Result<Effect> {
+    let text = cmd
+        .callout
+        .as_deref()
+        .map(str::trim)
+        .filter(|text| !text.is_empty());
+    if text.is_some_and(|text| text.chars().count() > MAX_CALLOUT_CHARS) {
+        return Err(MapError::Validation(format!(
+            "a callout is at most {MAX_CALLOUT_CHARS} characters"
+        )));
+    }
+    if cmd
+        .expires_in_minutes
+        .is_some_and(|minutes| !(1..=MAX_CALLOUT_MINUTES).contains(&minutes))
+    {
+        return Err(MapError::Validation(
+            "a callout lapses after a minute at the least and a week at the most".into(),
+        ));
+    }
+    let before = callout_of(tx, cmd.map_id, cmd.map_solar_system_id).await?;
+    let callout = match text {
+        Some(text) => {
+            let stamp = sqlx::query!(r#"select now() as "now!", acting_character() as set_by"#)
+                .fetch_one(&mut **tx)
+                .await?;
+            Some(StoredCallout {
+                text: text.to_string(),
+                set_at: stamp.now,
+                set_by: stamp.set_by,
+                expires_at: cmd
+                    .expires_in_minutes
+                    .map(|minutes| stamp.now + chrono::Duration::minutes(i64::from(minutes))),
+            })
+        }
+        None => None,
+    };
+    let elsewhere =
+        write_callout(tx, cmd.map_id, cmd.map_solar_system_id, callout.as_ref()).await?;
+    // Two kinds, so the journal says which without anyone reading the label: the activity
+    // alerts post a callout going up and one coming down as different things.
+    let (kind, label) = match &callout {
+        Some(callout) => ("systems.callout", format!("called out: {}", callout.text)),
+        None => ("systems.callout_cleared", "cleared a callout".to_string()),
+    };
+    Ok(
+        callout_changed(kind, label, cmd.map_id, cmd.map_solar_system_id, before)
+            .emit_all(elsewhere),
+    )
+}
+
+pub(super) async fn apply_restore_callout(tx: &mut Tx<'_>, cmd: RestoreCallout) -> Result<Effect> {
+    let before = callout_of(tx, cmd.map_id, cmd.map_solar_system_id).await?;
+    let elsewhere = write_callout(
+        tx,
+        cmd.map_id,
+        cmd.map_solar_system_id,
+        cmd.callout.as_ref(),
+    )
+    .await?;
+    let label = match &cmd.callout {
+        Some(callout) => format!("put back a callout: {}", callout.text),
+        None => "took a callout back".to_string(),
+    };
+    Ok(callout_changed(
+        "systems.callout_restored",
+        label,
+        cmd.map_id,
+        cmd.map_solar_system_id,
+        before,
+    )
+    .emit_all(elsewhere))
+}
+
+/// The callout standing on a placement's system, if one is. One that has lapsed is none:
+/// nobody sees it any more, so there is nothing an undo should bring back. Refuses a
+/// ghost as the rest of the intel does.
+async fn callout_of(
+    tx: &mut Tx<'_>,
+    map_id: i64,
+    map_solar_system_id: i64,
+) -> Result<Option<StoredCallout>> {
+    let row = sqlx::query!(
+        r#"select mss.solar_system_id, co.text as "text?", co.set_at as "set_at?",
+                  co.set_by_id as "set_by?", co.expires_at as "expires_at?"
+           from map_solar_systems mss
+           left join map_system_callouts co
+               on co.map_id = map_root($2) and co.solar_system_id = mss.solar_system_id
+           where mss.id = $1 and mss.map_id = $2"#,
+        map_solar_system_id,
+        map_id,
+    )
+    .fetch_optional(&mut **tx)
+    .await?
+    .ok_or(MapError::NotFound)?;
+    if row.solar_system_id.is_none() {
+        return Err(MapError::Validation(
+            "assign a system to that hole before recording intel on it".into(),
+        ));
+    }
+    Ok(row
+        .text
+        .zip(row.set_at)
+        .map(|(text, set_at)| StoredCallout {
+            text,
+            set_at,
+            set_by: row.set_by,
+            expires_at: row.expires_at,
+        }))
+}
+
+/// Write the callout of the system behind a placement, or clear it with `None`. The row
+/// is the map's, as in [`write_intel`], and the other tabs' events come back the same way.
+async fn write_callout(
+    tx: &mut Tx<'_>,
+    map_id: i64,
+    map_solar_system_id: i64,
+    callout: Option<&StoredCallout>,
+) -> Result<Vec<MapEvent>> {
+    sqlx::query!(
+        "insert into map_systems
+             (map_id, solar_system_id, callout, callout_at, callout_by, callout_expires_at)
+         -- A character deleted since the callout was set cannot be named by one put back.
+         select map_root($1), solar_system_id, $3, $4,
+                (select id from characters where id = $5), $6
+         from map_solar_systems where id = $2 and map_id = $1
+         on conflict (map_id, solar_system_id) do update set
+             callout = excluded.callout,
+             callout_at = excluded.callout_at,
+             callout_by = excluded.callout_by,
+             callout_expires_at = excluded.callout_expires_at,
+             updated_at = now()",
+        map_id,
+        map_solar_system_id,
+        callout.map(|c| c.text.as_str()),
+        callout.map(|c| c.set_at),
+        callout.and_then(|c| c.set_by),
+        callout.and_then(|c| c.expires_at),
+    )
+    .execute(&mut **tx)
+    .await?;
+    super::tabs::drawn_elsewhere(tx, map_id, map_solar_system_id).await
+}
+
+/// The effect of a callout write: undone by putting back what stood there before.
+fn callout_changed(
+    kind: &'static str,
+    label: String,
+    map_id: i64,
+    map_solar_system_id: i64,
+    before: Option<StoredCallout>,
+) -> Effect {
+    intel_changed(
+        kind,
+        label,
+        map_id,
+        map_solar_system_id,
+        MapCommand::RestoreCallout(RestoreCallout {
+            map_id,
+            map_solar_system_id,
+            callout: before,
+        }),
+    )
+}
+
 /// The intel recorded against a placement's system, as it stands.
 struct Intel {
     status: super::SystemStatus,

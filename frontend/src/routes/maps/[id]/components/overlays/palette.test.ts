@@ -11,6 +11,7 @@ const hit = (over: Partial<MapSearchHit>): MapSearchHit =>
 		note_excerpt: null,
 		alias: null,
 		occupying_group: null,
+		callout: null,
 		...over,
 	}) as MapSearchHit;
 
@@ -56,6 +57,7 @@ describe('matchHint', () => {
 		);
 		expect(matchHint(hit({ matched: 'alias', alias: '1a' }))).toBe('1a');
 		expect(matchHint(hit({ matched: 'occupier', occupying_group: 'HK' }))).toBe('HK');
+		expect(matchHint(hit({ matched: 'callout', callout: 'POS trap' }))).toBe('POS trap');
 		expect(matchHint(hit({}))).toBeNull();
 	});
 });

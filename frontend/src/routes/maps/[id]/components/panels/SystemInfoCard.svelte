@@ -11,6 +11,9 @@
 	import MapPanelHeader from '$lib/components/map-panel/MapPanelHeader.svelte';
 	import StaticDetails from '$lib/components/StaticDetails.svelte';
 	import ClassBadge from '$lib/components/ClassBadge.svelte';
+	import { timeAgo } from '$lib/format';
+	import { standingCallout, timeLeft } from '$lib/map/callout';
+	import { tickingMs } from '$lib/now.svelte';
 	import { destClassMeta, effectTextColor, isWormholeClass } from '$lib/map/classes';
 	import {
 		dotlanRegionMapUrl,
@@ -22,6 +25,9 @@
 
 	// Everything past the node's own name is looked up from a system it may not be yet.
 	const mapped = $derived(system.kind === 'system' ? system : null);
+
+	const clock = tickingMs(30_000);
+	const callout = $derived(standingCallout(system, clock.current));
 
 	const isWormhole = $derived(isWormholeClass(mapped?.wormhole_class_id ?? null));
 
@@ -71,6 +77,20 @@
 			{#if mapped?.occupying_group}
 				<div class="mt-1 text-[11px] break-words text-muted-foreground">
 					Occupied by <span class="font-medium text-foreground">{mapped.occupying_group}</span>
+				</div>
+			{/if}
+			{#if callout}
+				<div
+					class="mt-2 border-l-2 border-sky-500 bg-sky-500/10 px-2 py-1 text-[11px]"
+					data-testid="info-callout"
+				>
+					<div class="font-medium break-words text-foreground">{callout.text}</div>
+					<div class="text-muted-foreground">
+						{callout.set_by ? `${callout.set_by}, ` : ''}{timeAgo(
+							callout.set_at,
+							new Date(clock.current),
+						)}{callout.expires_at ? ` · ${timeLeft(callout.expires_at, clock.current)} left` : ''}
+					</div>
 				</div>
 			{/if}
 			{#if !mapped}

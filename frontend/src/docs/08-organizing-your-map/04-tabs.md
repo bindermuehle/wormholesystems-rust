@@ -22,7 +22,7 @@ The tab you are on is part of the address, so a reload or a shared link opens on
 
 - **Access and settings.** Whoever can see the map sees all its tabs, with the same role. Your own settings, the watchlist and the ignore list are per map, not per tab.
 - **Routes.** [Routing](/documentation/autopilot-and-routing/how-routing-works) uses the connections of every tab, so a route can run through a hole that is drawn on another one.
-- **Intel.** A system's status, occupier and notes are the same on every tab: set them on one and they show on the others.
+- **Intel.** A system's status, occupier, callout and notes are the same on every tab: set them on one and they show on the others.
 
 ## Seeing where tabs meet
 

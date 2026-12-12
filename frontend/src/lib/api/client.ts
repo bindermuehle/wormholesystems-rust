@@ -66,6 +66,7 @@ import type { SetAlertActive } from './types/SetAlertActive';
 import type { SetAlias } from './types/SetAlias';
 import type { SetConnectionStatus } from './types/SetConnectionStatus';
 import type { SetHome } from './types/SetHome';
+import type { SetCallout } from './types/SetCallout';
 import type { SetNotes } from './types/SetNotes';
 import type { SetOccupier } from './types/SetOccupier';
 import type { SetPinned } from './types/SetPinned';
@@ -298,6 +299,7 @@ export function createApi(
 		setStatus: (cmd: SetStatus) => post<null>(`/api/maps/${cmd.map_id}/systems/set-status`, cmd),
 		setOccupier: (cmd: SetOccupier) =>
 			post<null>(`/api/maps/${cmd.map_id}/systems/set-occupier`, cmd),
+		setCallout: (cmd: SetCallout) => post<null>(`/api/maps/${cmd.map_id}/systems/set-callout`, cmd),
 		setHome: (cmd: SetHome) => post<null>(`/api/maps/${cmd.map_id}/systems/set-home`, cmd),
 		setNotes: (cmd: SetNotes) => post<null>(`/api/maps/${cmd.map_id}/systems/set-notes`, cmd),
 		systemDetails: (mapId: number, mss: number, signal?: AbortSignal) =>

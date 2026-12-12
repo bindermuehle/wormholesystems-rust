@@ -272,7 +272,7 @@ Live updates go over WebSockets, which this document cannot describe: see \
     tags(
         (name = "maps", description = "The maps themselves: list yours, create one, read a whole map in one call, rename or reconfigure it, and who is on it right now. Everything else hangs off a map id from here."),
         (name = "access", description = "Who may see and edit a map. Roles are granted to a character, corporation or alliance, ownership can be handed over, and a share token gives read-only access without an account."),
-        (name = "systems", description = "The nodes on the map: placing and removing solar systems, moving them, and everything written on a node such as its alias, status, notes, occupier, and the home and rally markers. Also the unresolved hole placeholders and clearing a map."),
+        (name = "systems", description = "The nodes on the map: placing and removing solar systems, moving them, and everything written on a node such as its alias, status, notes, occupier, callout, and the home and rally markers. Also the unresolved hole placeholders and clearing a map."),
         (name = "tabs", description = "A map split over several canvases. Each tab is a map id of its own with its own systems, connections and history, read and edited through the same routes as any map. Access, sharing and viewer settings are the map's. Routes run across every tab, and what is known about a system (its signatures and intel) is the same on each tab that draws it."),
         (name = "connections", description = "The wormholes between two placed systems: adding and removing them, setting mass and lifetime status, the jump log that feeds the mass estimate, and pruning connections nobody has used in a while."),
         (name = "signatures", description = "Scan results per system: pasting the probe scanner, editing single signatures, and linking a wormhole signature to the connection it turned out to be. The type catalogue for the pickers lives here too."),
@@ -285,7 +285,7 @@ Live updates go over WebSockets, which this document cannot describe: see \
         (name = "alerts", description = "What a map watches for and where it tells people: proximity, killmail, jump-range and structure alerts, their delivery to Discord channels or DMs, the roles that can be mentioned, and the webhooks a map posts to."),
         (name = "killmails", description = "Recent kills in and around the chain, as the map's killmail feed shows them."),
         (name = "structures", description = "The structures a map's members share with it: attacks and fuel warnings from their in-game notifications, and the fuel timers of their corporations' Upwell structures."),
-        (name = "search", description = "Searching within one map: systems, aliases, signatures and notes in one query."),
+        (name = "search", description = "Searching within one map: systems, aliases, signatures, callouts and notes in one query."),
         (name = "transfer", description = "Moving a map between instances: export to a file, import into an existing map, or create a new map from a file. The format is the one the legacy app reads and writes."),
         (name = "user settings", description = "One person's preferences on one map: routing tolerances, what the tracker does for them, which panels are shown and where. Nothing here affects other viewers."),
         (name = "background image", description = "A picture behind one viewer's map: upload, fetch and remove, with the layout mode set through user settings."),

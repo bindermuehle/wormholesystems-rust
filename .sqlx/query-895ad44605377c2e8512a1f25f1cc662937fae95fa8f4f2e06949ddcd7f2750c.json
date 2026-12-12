@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "insert into map_alerts\n             (map_id, created_by_user_id, name, kind, delivery, map_webhook_id,\n              discord_guild_id, discord_channel_id, map_webhook_role_id, mention,\n              target_solar_system_id, origin_solar_system_id, max_jumps, ship_type, jdc_level,\n              filters, filter_match, fuel_days, structure_events, route)\n         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17,\n                 $18, $19, $20)\n         returning id",
+  "query": "insert into map_alerts\n             (map_id, created_by_user_id, name, kind, delivery, map_webhook_id,\n              discord_guild_id, discord_channel_id, map_webhook_role_id, mention,\n              target_solar_system_id, origin_solar_system_id, max_jumps, ship_type, jdc_level,\n              filters, filter_match, fuel_days, structure_events, route, activity_events)\n         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17,\n                 $18, $19, $20, $21)\n         returning id",
   "describe": {
     "columns": [
       {
@@ -36,12 +36,13 @@
         "Text",
         "Int4",
         "TextArray",
-        "Jsonb"
+        "Jsonb",
+        "TextArray"
       ]
     },
     "nullable": [
       false
     ]
   },
-  "hash": "24cee52a6baea1c83c31a98431615ff74af0a505cdb253c6964e1b735924fd4c"
+  "hash": "895ad44605377c2e8512a1f25f1cc662937fae95fa8f4f2e06949ddcd7f2750c"
 }

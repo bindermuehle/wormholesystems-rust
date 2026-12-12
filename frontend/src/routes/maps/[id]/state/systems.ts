@@ -172,6 +172,18 @@ export class SystemsApi {
 		return outcome;
 	}
 
+	/** Put a callout on a system, or clear it with `null`. `minutes` is how long it stands. */
+	setCallout(mapSolarSystemId: number, callout: string | null, minutes: number | null) {
+		this.host.run('setCallout', () =>
+			api.setCallout({
+				map_id: this.host.mapId,
+				map_solar_system_id: mapSolarSystemId,
+				callout,
+				expires_in_minutes: callout === null ? null : minutes,
+			}),
+		);
+	}
+
 	setStatus(mapSolarSystemId: number, status: SystemStatus) {
 		this.host.run('setStatus', () =>
 			api.setStatus({ map_id: this.host.mapId, map_solar_system_id: mapSolarSystemId, status }),

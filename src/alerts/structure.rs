@@ -305,6 +305,7 @@ mod tests {
             jdc_level: None,
             fuel_days: None,
             structure_events: events.to_vec(),
+            activity_events: Vec::new(),
             filters: Vec::new(),
             filter_match: crate::alerts::filters::Match::Any,
             is_active: true,

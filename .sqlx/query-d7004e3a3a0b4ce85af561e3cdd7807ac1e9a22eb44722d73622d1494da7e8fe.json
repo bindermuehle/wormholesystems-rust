@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select\n               mss.id, mss.map_id, mss.solar_system_id, mss.position_x, mss.position_y,\n               mss.alias, mss.is_home, mss.is_rally, mss.is_pinned, d.signatures_pasted_at,\n               coalesce(d.status, 'unknown') as \"status!: super::SystemStatus\",\n               d.occupying_group,\n               ss.name as \"name?\", ss.security_status as \"security_status?\",\n               ss.wormhole_class_id,\n               r.name as \"region?\", ss.region_id as \"region_id?\",\n               ss.constellation_id as \"constellation_id?\", c.name as \"constellation?\",\n               ws.effect_name,\n               coalesce(ws.is_shattered, false) as \"is_shattered!\",\n               ws.threat_level as \"threat_level?: super::ThreatLevel\",\n               sov.kind as \"sov_kind?\", sov.entity_id as \"sov_id?\",\n               sov.name as \"sov_name?\", sov.ticker as \"sov_ticker?\"\n           from map_solar_systems mss\n           -- Left joins throughout: a ghost placement has no system to join to.\n           left join solar_systems ss on ss.id = mss.solar_system_id\n           left join regions r on r.id = ss.region_id\n           left join constellations c on c.id = ss.constellation_id\n           left join map_systems d\n               on d.map_id = map_root($1) and d.solar_system_id = mss.solar_system_id\n           left join wormhole_systems ws on ws.solar_system_id = ss.id\n           left join system_sovereignty_resolved sov on sov.solar_system_id = ss.id\n           where mss.map_id = $1\n           order by mss.id",
+  "query": "select\n               mss.id, mss.map_id, mss.solar_system_id, mss.position_x, mss.position_y,\n               mss.alias, mss.is_home, mss.is_rally, mss.is_pinned, d.signatures_pasted_at,\n               coalesce(d.status, 'unknown') as \"status!: super::SystemStatus\",\n               d.occupying_group,\n               coalesce($2 and d.notes <> '', false) as \"has_notes!\",\n               co.text as \"callout?\", co.set_at as \"callout_at?\",\n               co.set_by as \"callout_by?\", co.expires_at as \"callout_expires_at?\",\n               ss.name as \"name?\", ss.security_status as \"security_status?\",\n               ss.wormhole_class_id,\n               r.name as \"region?\", ss.region_id as \"region_id?\",\n               ss.constellation_id as \"constellation_id?\", c.name as \"constellation?\",\n               ws.effect_name,\n               coalesce(ws.is_shattered, false) as \"is_shattered!\",\n               ws.threat_level as \"threat_level?: super::ThreatLevel\",\n               sov.kind as \"sov_kind?\", sov.entity_id as \"sov_id?\",\n               sov.name as \"sov_name?\", sov.ticker as \"sov_ticker?\"\n           from map_solar_systems mss\n           -- Left joins throughout: a ghost placement has no system to join to.\n           left join solar_systems ss on ss.id = mss.solar_system_id\n           left join regions r on r.id = ss.region_id\n           left join constellations c on c.id = ss.constellation_id\n           left join map_systems d\n               on d.map_id = map_root($1) and d.solar_system_id = mss.solar_system_id\n           left join map_system_callouts co\n               on co.map_id = d.map_id and co.solar_system_id = d.solar_system_id\n           left join wormhole_systems ws on ws.solar_system_id = ss.id\n           left join system_sovereignty_resolved sov on sov.solar_system_id = ss.id\n           where mss.map_id = $1\n           order by mss.id",
   "describe": {
     "columns": [
       {
@@ -146,6 +146,56 @@
       },
       {
         "ordinal": 12,
+        "name": "has_notes!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 13,
+        "name": "callout?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "map_system_callouts",
+            "name": "text"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "callout_at?",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "map_system_callouts",
+            "name": "set_at"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "callout_by?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "map_system_callouts",
+            "name": "set_by"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "callout_expires_at?",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "map_system_callouts",
+            "name": "expires_at"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
         "name": "name?",
         "type_info": "Text",
         "origin": {
@@ -156,7 +206,7 @@
         }
       },
       {
-        "ordinal": 13,
+        "ordinal": 18,
         "name": "security_status?",
         "type_info": "Float8",
         "origin": {
@@ -167,7 +217,7 @@
         }
       },
       {
-        "ordinal": 14,
+        "ordinal": 19,
         "name": "wormhole_class_id",
         "type_info": "Int4",
         "origin": {
@@ -178,7 +228,7 @@
         }
       },
       {
-        "ordinal": 15,
+        "ordinal": 20,
         "name": "region?",
         "type_info": "Text",
         "origin": {
@@ -189,7 +239,7 @@
         }
       },
       {
-        "ordinal": 16,
+        "ordinal": 21,
         "name": "region_id?",
         "type_info": "Int8",
         "origin": {
@@ -200,7 +250,7 @@
         }
       },
       {
-        "ordinal": 17,
+        "ordinal": 22,
         "name": "constellation_id?",
         "type_info": "Int8",
         "origin": {
@@ -211,7 +261,7 @@
         }
       },
       {
-        "ordinal": 18,
+        "ordinal": 23,
         "name": "constellation?",
         "type_info": "Text",
         "origin": {
@@ -222,7 +272,7 @@
         }
       },
       {
-        "ordinal": 19,
+        "ordinal": 24,
         "name": "effect_name",
         "type_info": "Text",
         "origin": {
@@ -233,13 +283,13 @@
         }
       },
       {
-        "ordinal": 20,
+        "ordinal": 25,
         "name": "is_shattered!",
         "type_info": "Bool",
         "origin": "Expression"
       },
       {
-        "ordinal": 21,
+        "ordinal": 26,
         "name": "threat_level?: super::ThreatLevel",
         "type_info": {
           "Custom": {
@@ -261,7 +311,7 @@
         }
       },
       {
-        "ordinal": 22,
+        "ordinal": 27,
         "name": "sov_kind?",
         "type_info": "Text",
         "origin": {
@@ -272,7 +322,7 @@
         }
       },
       {
-        "ordinal": 23,
+        "ordinal": 28,
         "name": "sov_id?",
         "type_info": "Int8",
         "origin": {
@@ -283,7 +333,7 @@
         }
       },
       {
-        "ordinal": 24,
+        "ordinal": 29,
         "name": "sov_name?",
         "type_info": "Text",
         "origin": {
@@ -294,7 +344,7 @@
         }
       },
       {
-        "ordinal": 25,
+        "ordinal": 30,
         "name": "sov_ticker?",
         "type_info": "Text",
         "origin": {
@@ -307,7 +357,8 @@
     ],
     "parameters": {
       "Left": [
-        "Int8"
+        "Int8",
+        "Bool"
       ]
     },
     "nullable": [
@@ -322,6 +373,11 @@
       false,
       true,
       null,
+      true,
+      null,
+      true,
+      true,
+      true,
       true,
       false,
       false,
@@ -339,5 +395,5 @@
       true
     ]
   },
-  "hash": "98f1f4e603756babd5d4e97962b2afea25c03838e0907813f46c911476bb62b6"
+  "hash": "d7004e3a3a0b4ce85af561e3cdd7807ac1e9a22eb44722d73622d1494da7e8fe"
 }

@@ -25,6 +25,7 @@ export const MAP_ACTIONS = {
 	setHome: { failed: 'Could not set the home system' },
 	setRally: { failed: 'Could not set the rally point' },
 	setNotes: { failed: 'Could not save the notes' },
+	setCallout: { failed: 'Could not save the callout' },
 	assignSystem: { failed: 'Could not assign the system' },
 	// The hub may be anywhere on the map, and a list already mapped adds nothing visible.
 	addEveScout: { failed: 'Could not add the EVE Scout holes', done: 'EVE Scout holes added' },

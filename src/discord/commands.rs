@@ -8,6 +8,7 @@ use std::fmt::Write as _;
 
 use serde_json::{Value, json};
 
+use crate::alerts::activity::ActivityEvent;
 use crate::alerts::route::AlertRoute;
 use crate::alerts::ships::JumpShip;
 use crate::alerts::{AlertDelivery, AlertKind, AlertMention, filters};
@@ -160,6 +161,18 @@ fn route_options() -> Vec<Value> {
     ]
 }
 
+/// What an activity alert posts about. An option takes one value, so these are the
+/// presets; any other mix of events is made on the alerts page.
+fn about_option() -> Value {
+    json!({
+        "type": 3, "name": "about", "description": "What members do on the map to post about",
+        "required": true,
+        "choices": crate::alerts::activity::PRESETS.iter()
+            .map(|(label, value, _)| json!({ "name": label, "value": value }))
+            .collect::<Vec<_>>()
+    })
+}
+
 /// One destination's worth of alert subcommands. Discord nests a command at most two deep,
 /// so the destination is a group and each kind is a subcommand under it; the channel group
 /// carries the mention options, which a direct message has no use for.
@@ -192,6 +205,7 @@ fn alert_group(name: &str, description: &str, delivery: AlertDelivery) -> Value 
         "type": 4, "name": "days", "description": "This many days before the fuel runs out",
         "required": true, "min_value": 1, "max_value": 30
     });
+    let about = about_option();
     let from = json!({
         "type": 3, "name": "from", "description": "Measure from this system through the chain",
         "required": false, "autocomplete": true
@@ -253,7 +267,12 @@ fn alert_group(name: &str, description: &str, delivery: AlertDelivery) -> Value 
             {
                 "type": 1, "name": "structure-fuel",
                 "description": "A structure a member shares with the map is running out of fuel",
-                "options": options(vec![map, days], vec![])
+                "options": options(vec![map.clone(), days], vec![])
+            },
+            {
+                "type": 1, "name": "activity",
+                "description": "A member sets or clears a callout, sets a rally point or marks a system",
+                "options": options(vec![map, about], vec![])
             }
         ]
     })
@@ -362,6 +381,8 @@ struct AlertRequest {
     ship: Option<JumpShip>,
     jdc: Option<i64>,
     days: Option<i64>,
+    /// An activity alert's events, by the preset picked. Empty where nothing was said.
+    about: Vec<ActivityEvent>,
     /// How a proximity alert picks its route; the defaults where nothing was said.
     route: AlertRoute,
     /// Absent for a direct message, which pings nobody.
@@ -379,6 +400,7 @@ fn parse_alert(group: &CommandOption, delivery: AlertDelivery) -> Action<'_> {
         "killmail" => AlertKind::Killmail,
         "structure-attack" => AlertKind::StructureAttack,
         "structure-fuel" => AlertKind::StructureFuel,
+        "activity" => AlertKind::Activity,
         other => return Action::Unknown(other),
     };
     let integer = |name: &str| option(&variant.options, name).and_then(CommandOption::integer);
@@ -415,6 +437,10 @@ fn parse_alert(group: &CommandOption, delivery: AlertDelivery) -> Action<'_> {
         ship: string("ship").and_then(JumpShip::from_db),
         jdc: integer("jdc"),
         days: integer("days"),
+        about: string("about")
+            .and_then(crate::alerts::activity::preset)
+            .map(<[ActivityEvent]>::to_vec)
+            .unwrap_or_default(),
         route,
         mention: string("mention").and_then(AlertMention::from_db),
         role: string("role").map(str::to_string),
@@ -517,6 +543,19 @@ fn alert_name(body: &SaveAlert, target: Option<&str>, origin: Option<&str>) -> S
             "Structures with {} days of fuel left",
             body.fuel_days.unwrap_or(0)
         ),
+        AlertKind::Activity => activity_name(&body.activity_events).into(),
+    }
+}
+
+/// What an activity alert is called, from the events it speaks about.
+fn activity_name(events: &[ActivityEvent]) -> &'static str {
+    match events {
+        [] => "Callouts, rally points and hostile systems",
+        [ActivityEvent::CalloutSet] => "Callouts set",
+        [ActivityEvent::CalloutCleared] => "Callouts cleared",
+        [ActivityEvent::RallySet] => "Rally points set",
+        [ActivityEvent::StatusHostile] => "Systems marked hostile",
+        _ => "System status changes",
     }
 }
 
@@ -614,7 +653,7 @@ async fn create_alert(
     };
 
     let target = match (request.kind, request.system) {
-        (AlertKind::Killmail | AlertKind::StructureAttack | AlertKind::StructureFuel, _) => None,
+        (kind, _) if !matches!(kind, AlertKind::Proximity | AlertKind::JumpRange) => None,
         (_, None) => return "Pick a system from the suggestions.".into(),
         (_, Some(id)) => match system_name(state, id).await {
             Some(name) => Some((id, name)),
@@ -641,7 +680,7 @@ async fn create_alert(
     };
 
     let jumps = match (request.kind, request.jumps) {
-        (AlertKind::JumpRange | AlertKind::StructureAttack | AlertKind::StructureFuel, _) => 0,
+        (kind, _) if !matches!(kind, AlertKind::Proximity | AlertKind::Killmail) => 0,
         (_, Some(jumps)) => match i32::try_from(jumps) {
             Ok(jumps) => jumps,
             Err(_) => return "That is too many jumps.".into(),
@@ -671,6 +710,7 @@ async fn create_alert(
         jdc_level,
         fuel_days,
         structure_events: Vec::new(),
+        activity_events: request.about,
         filters: Vec::new(),
         filter_match: filters::Match::Any,
     };
@@ -768,6 +808,10 @@ fn created_reply(
         (AlertKind::StructureFuel, _) => format!(
             "Alert created for structures shared with **{map_name}** with {} days of fuel left.",
             body.fuel_days.unwrap_or(0)
+        ),
+        (AlertKind::Activity, _) => format!(
+            "Alert created on **{map_name}**: {}. Pick any other mix of events on the map's alerts page.",
+            activity_name(&body.activity_events).to_lowercase()
         ),
     }
 }
@@ -1160,7 +1204,8 @@ mod tests {
                     "jump-range",
                     "killmail",
                     "structure-attack",
-                    "structure-fuel"
+                    "structure-fuel",
+                    "activity"
                 ]
             );
             let variant = |name: &str| {
@@ -1215,6 +1260,10 @@ mod tests {
                 names(&variant("structure-fuel")["options"]),
                 expected(&["map", "days"], &[])
             );
+            assert_eq!(
+                names(&variant("activity")["options"]),
+                expected(&["map", "about"], &[])
+            );
             for variant in group["options"].as_array().unwrap() {
                 let mut seen_optional = false;
                 for option in variant["options"].as_array().unwrap() {
@@ -1264,6 +1313,7 @@ mod tests {
                 ship: None,
                 jdc: None,
                 days: None,
+                about: Vec::new(),
                 route: AlertRoute {
                     preference: RoutePreference::Safer,
                     security_penalty: 80,
@@ -1296,6 +1346,7 @@ mod tests {
                 ship: Some(JumpShip::Carrier),
                 jdc: Some(4),
                 days: None,
+                about: Vec::new(),
                 route: AlertRoute::default(),
                 mention: None,
                 role: None,
@@ -1327,6 +1378,7 @@ mod tests {
             jdc_level: Some(5),
             fuel_days: None,
             structure_events: Vec::new(),
+            activity_events: Vec::new(),
             filters: Vec::new(),
             filter_match: filters::Match::Any,
         }

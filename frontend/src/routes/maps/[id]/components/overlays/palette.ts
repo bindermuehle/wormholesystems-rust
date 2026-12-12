@@ -21,7 +21,7 @@ export interface PartitionedHits {
 	threatGroups: ThreatGroup[];
 	onMap: MapSearchHit[];
 	offMap: MapSearchHit[];
-	/** Occupier and notes matches, below every system named like the query. */
+	/** Occupier, callout and notes matches, below every system named like the query. */
 	intel: MapSearchHit[];
 }
 
@@ -55,5 +55,6 @@ export function matchHint(hit: MapSearchHit): string | null {
 	if (hit.note_excerpt) return hit.note_excerpt;
 	if (hit.matched === 'alias') return hit.alias;
 	if (hit.matched === 'occupier') return hit.occupying_group;
+	if (hit.matched === 'callout') return hit.callout;
 	return null;
 }

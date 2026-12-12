@@ -1,5 +1,5 @@
 //! Systems on a map: placing, moving, removing, and the per-system details (alias,
-//! status, occupier, home, rally, pinned, notes) that are all the same shape.
+//! status, occupier, callout, home, rally, pinned, notes) that are all the same shape.
 
 use super::extract::Credentials;
 use axum::Json;
@@ -12,8 +12,8 @@ use super::extract::{acting_on, require_actor};
 use crate::app::AppState;
 use crate::maps::MapSolarSystem;
 use crate::maps::solar_system::{
-    AddSystem, ClearMap, MoveSystem, MoveSystems, RemoveSystem, RemoveSystems, SetAlias, SetHome,
-    SetNotes, SetOccupier, SetPinned, SetRally, SetStatus, SystemDetails,
+    AddSystem, ClearMap, MoveSystem, MoveSystems, RemoveSystem, RemoveSystems, SetAlias,
+    SetCallout, SetHome, SetNotes, SetOccupier, SetPinned, SetRally, SetStatus, SystemDetails,
 };
 
 pub fn routes() -> OpenApiRouter<AppState> {
@@ -28,6 +28,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(set_alias))
         .routes(routes!(set_status))
         .routes(routes!(set_occupier))
+        .routes(routes!(set_callout))
         .routes(routes!(set_home))
         .routes(routes!(set_rally))
         .routes(routes!(set_pinned))
@@ -238,6 +239,13 @@ detail_handler!(
     "/api/maps/{id}/systems/set-occupier",
     SetOccupier,
     crate::maps::solar_system::set_occupier
+);
+
+detail_handler!(
+    set_callout,
+    "/api/maps/{id}/systems/set-callout",
+    SetCallout,
+    crate::maps::solar_system::set_callout
 );
 
 detail_handler!(

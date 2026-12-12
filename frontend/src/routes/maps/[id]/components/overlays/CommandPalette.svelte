@@ -2,7 +2,7 @@
 	// Cmd+K over one map: jump to a placed system, or add one that is not on the map yet.
 	// Also the map's only system search, so add/connect/assign from the canvas open this with
 	// an anchor for where the result should land.
-	// Matching happens server-side (name, alias, occupier, and notes for members), so the
+	// Matching happens server-side (name, alias, occupier, callout, and notes for members), so the
 	// Command's own filtering is off and the rows arrive already ranked.
 	import PlusIcon from '@lucide/svelte/icons/plus';
 

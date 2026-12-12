@@ -4339,6 +4339,64 @@
         ]
       }
     },
+    "/api/maps/{id}/systems/set-callout": {
+      "post": {
+        "tags": [
+          "systems"
+        ],
+        "operationId": "set_callout",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The map",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetCallout"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Done; the body is `null`"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/maps/{id}/systems/set-home": {
       "post": {
         "tags": [
@@ -7174,6 +7232,21 @@
           }
         }
       },
+      "ActivityEvent": {
+        "type": "string",
+        "description": "Something a member did on the map that an activity alert can speak about.",
+        "enum": [
+          "callout_set",
+          "callout_cleared",
+          "rally_set",
+          "status_hostile",
+          "status_active",
+          "status_friendly",
+          "status_unscanned",
+          "status_empty",
+          "status_unknown"
+        ]
+      },
       "AddConnection": {
         "type": "object",
         "required": [
@@ -7444,7 +7517,8 @@
           "proximity",
           "jump_range",
           "structure_attack",
-          "structure_fuel"
+          "structure_fuel",
+          "activity"
         ]
       },
       "AlertMention": {
@@ -7680,6 +7754,38 @@
               "null"
             ],
             "description": "The alias the strategy suggested for a destination that had none."
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "Callout": {
+        "type": "object",
+        "description": "One short line on a system for everyone looking at the map: what is true there right\nnow, as against the notes, which are for what stays true.",
+        "required": [
+          "text",
+          "set_at"
+        ],
+        "properties": {
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When it lapses on its own; `None` stands until somebody clears it."
+          },
+          "set_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "set_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The character who set it. `None` for a guest with a link, who is not told who\nflies on the map, and when that character is gone."
           },
           "text": {
             "type": "string"
@@ -8748,12 +8854,20 @@
           "route",
           "max_jumps",
           "structure_events",
+          "activity_events",
           "filters",
           "filter_match",
           "is_active",
           "created_at"
         ],
         "properties": {
+          "activity_events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ActivityEvent"
+            },
+            "description": "Activity alerts only: what it speaks about. Empty is the usual set."
+          },
           "created_at": {
             "type": "string",
             "format": "date-time"
@@ -9778,6 +9892,13 @@
               "null"
             ]
           },
+          "callout": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The callout standing on the system, when that is what the query hit."
+          },
           "map_solar_system_id": {
             "type": [
               "integer",
@@ -9787,7 +9908,7 @@
           },
           "matched": {
             "type": "string",
-            "description": "Why this row matched: `name`, `alias`, `occupier`, `notes`, or `threat`."
+            "description": "Why this row matched: `name`, `alias`, `occupier`, `callout`, `notes`, or `threat`."
           },
           "note_excerpt": {
             "type": [
@@ -10025,6 +10146,7 @@
               "is_rally",
               "is_pinned",
               "status",
+              "has_notes",
               "name",
               "security_status",
               "region",
@@ -10042,6 +10164,17 @@
                   "null"
                 ]
               },
+              "callout": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Callout",
+                    "description": "The callout standing on the system, if one is and it has not lapsed."
+                  }
+                ]
+              },
               "constellation": {
                 "type": "string"
               },
@@ -10054,6 +10187,10 @@
                   "string",
                   "null"
                 ]
+              },
+              "has_notes": {
+                "type": "boolean",
+                "description": "Whether anything is written in the system's notes. Always `false` for a viewer,\nwho may not read them and is not told they are there either."
               },
               "id": {
                 "type": "integer",
@@ -11417,6 +11554,13 @@
           "filter_match"
         ],
         "properties": {
+          "activity_events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ActivityEvent"
+            },
+            "description": "Activity alerts only: which of the things members do on the map to speak about.\nLeft out or empty, the alert takes the usual set: a callout set, a rally point\nset, a system marked hostile."
+          },
           "delivery": {
             "$ref": "#/components/schemas/AlertDelivery"
           },
@@ -11755,6 +11899,38 @@
               "string",
               "null"
             ]
+          },
+          "map_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "map_solar_system_id": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "SetCallout": {
+        "type": "object",
+        "required": [
+          "map_id",
+          "map_solar_system_id"
+        ],
+        "properties": {
+          "callout": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The line to show on the node, at most 100 characters. `null` or blank clears it."
+          },
+          "expires_in_minutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Minutes until it lapses on its own, a week at most. `null` or left out, it stands\nuntil somebody clears it."
           },
           "map_id": {
             "type": "integer",
@@ -14243,7 +14419,7 @@
     },
     {
       "name": "systems",
-      "description": "The nodes on the map: placing and removing solar systems, moving them, and everything written on a node such as its alias, status, notes, occupier, and the home and rally markers. Also the unresolved hole placeholders and clearing a map."
+      "description": "The nodes on the map: placing and removing solar systems, moving them, and everything written on a node such as its alias, status, notes, occupier, callout, and the home and rally markers. Also the unresolved hole placeholders and clearing a map."
     },
     {
       "name": "tabs",
@@ -14295,7 +14471,7 @@
     },
     {
       "name": "search",
-      "description": "Searching within one map: systems, aliases, signatures and notes in one query."
+      "description": "Searching within one map: systems, aliases, signatures, callouts and notes in one query."
     },
     {
       "name": "transfer",

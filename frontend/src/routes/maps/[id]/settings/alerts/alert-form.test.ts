@@ -24,6 +24,7 @@ const draft = (over: Partial<AlertDraft> = {}): AlertDraft => ({
 	jdcLevel: 5,
 	fuelDays: 3,
 	structureEvents: [],
+	activityEvents: [],
 	filters: [],
 	filterMatch: 'any',
 	...over,
@@ -150,5 +151,24 @@ describe('structure alerts', () => {
 		expect(toSaveAlert(draft({ structureEvents: ['lost_armor'] })).structure_events).toEqual([]);
 		expect(attack.fuel_days).toBeUndefined();
 		expect(attack.max_jumps).toBe(0);
+	});
+});
+
+describe('an activity alert', () => {
+	it('needs something to speak about, and sends only its own events', () => {
+		expect(isValidAlert(draft({ kind: 'activity' }))).toBe(false);
+		const chosen = draft({
+			kind: 'activity',
+			activityEvents: ['callout_cleared'],
+			structureEvents: ['lost_armor'],
+			maxJumps: 7,
+		});
+		expect(isValidAlert(chosen)).toBe(true);
+		const body = toSaveAlert(chosen);
+		expect(body.activity_events).toEqual(['callout_cleared']);
+		expect(body.structure_events).toEqual([]);
+		expect(body.max_jumps).toBe(0);
+		// Another kind carries none, whatever the buffer still holds.
+		expect(toSaveAlert(draft({ activityEvents: ['callout_set'] })).activity_events).toEqual([]);
 	});
 });

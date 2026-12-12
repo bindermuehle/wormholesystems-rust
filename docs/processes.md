@@ -270,6 +270,13 @@ costs messages and never holds up anything else (`src/alerts/mod.rs`).
   out and the message can name what is wrong with the ones it crossed. Gate jumps are
   what it counts and what the security preference weighs; a wormhole is free. EVE Scout's
   holes are read, from the feed's one-minute cache, only when such an alert asks for them.
+- An activity alert (`alerts::activity`) reads the map's journal. A change to a system's
+  details makes the subscriber read the `map_events` rows of the last 30 seconds for the
+  kinds it knows (`systems.callout`, `systems.callout_cleared`, `systems.rally`,
+  `systems.status`) and post the ones an alert chose (`map_alerts.activity_events`, null
+  for the usual set). The claim is the journal row's id. Undo and redo move the history's
+  cursor without writing a row, so they post nothing. What was set is read off the system
+  as it stands; what was there before comes from the row's stored inverse.
 - The active alerts are cached in memory. Any change logged to `map_alert_events` (which
   every write to an alert or its destination is) invalidates the copy at once, and it is
   reloaded at least every minute regardless.
@@ -278,8 +285,9 @@ costs messages and never holds up anything else (`src/alerts/mod.rs`).
   Discord is down or throttling, and news that old is not worth sending late.
 - The event subscriber can still fall behind the 128-event channel. It logs that and
   replays every placement and wormhole made since the last event it took (with 30 s of
-  slack, at most 10 minutes) on maps with a proximity or jump-range alert. The claims
-  make the replay harmless for what was already handled.
+  slack, at most 10 minutes) on maps with a proximity or jump-range alert, and reads the
+  journal that far back on maps with an activity alert. The claims make the replay
+  harmless for what was already handled.
 
 ## Retention sweep
 

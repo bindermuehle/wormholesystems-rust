@@ -8,6 +8,10 @@ import type { ThreatMatch } from "./ThreatMatch";
  */
 export type MapSearchHit = { system: SystemSearchResult, map_solar_system_id: number | null, alias: string | null, occupying_group: string | null, 
 /**
+ * The callout standing on the system, when that is what the query hit.
+ */
+callout: string | null, 
+/**
  * The matching slice of the system's notes, when the query hit the notes. Member+ only.
  */
 note_excerpt: string | null, 
@@ -16,6 +20,6 @@ note_excerpt: string | null,
  */
 threat?: ThreatMatch, 
 /**
- * Why this row matched: `name`, `alias`, `occupier`, `notes`, or `threat`.
+ * Why this row matched: `name`, `alias`, `occupier`, `callout`, `notes`, or `threat`.
  */
 matched: string, };

@@ -439,8 +439,8 @@ What the tabs of one map share:
 - **Routes.** `get_map` on a tab returns `elsewhere`: the solar system ids the other
   tabs draw and their connections, by solar system id. The client adds those connections
   to its route graph, and marks a system that another tab draws too.
-- **What is known.** Intel (`set_status`, `set_occupier`, `set_notes`), signatures and
-  the state of wormholes are stored once on the map. A scan pasted on one tab shows on
+- **What is known.** Intel (`set_status`, `set_occupier`, `set_callout`, `set_notes`),
+  signatures and the state of wormholes are stored once on the map. A scan pasted on one tab shows on
   every tab, a hole marked EOL on one is EOL on all that draw it, and each tab that draws
   a system draws the ghosts of its unmapped holes. Commands tell the other tabs.
   Where a hole leads is learned once too: resolving a ghost, tracking a jump through a

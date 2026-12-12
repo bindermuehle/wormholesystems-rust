@@ -1,5 +1,6 @@
 // The alert form's pure half: what the fields amount to, and whether they are enough.
 
+import type { ActivityEvent } from '$lib/api/types/ActivityEvent';
 import type { AlertDelivery } from '$lib/api/types/AlertDelivery';
 import type { AlertKind } from '$lib/api/types/AlertKind';
 import type { AlertMention } from '$lib/api/types/AlertMention';
@@ -54,6 +55,8 @@ export interface AlertDraft {
 	fuelDays: number;
 	/** Structure alerts only: the events to speak about, of the alert's own kind. */
 	structureEvents: StructureEventKind[];
+	/** Activity alerts only: what members do on the map that it speaks about. */
+	activityEvents: ActivityEvent[];
 	filters: Rule[];
 	filterMatch: Match;
 }
@@ -76,6 +79,7 @@ export function isValidAlert(draft: AlertDraft): boolean {
 		// The fuel alert always has its days to go on; an attack alert with nothing ticked
 		// would never speak.
 		(draft.kind !== 'structure_attack' || draft.structureEvents.length > 0) &&
+		(draft.kind !== 'activity' || draft.activityEvents.length > 0) &&
 		(draft.delivery !== 'webhook' || draft.webhookId !== null) &&
 		(draft.mention !== 'role' || draft.roleRef !== null)
 	);
@@ -93,12 +97,14 @@ export function toSaveAlert(draft: AlertDraft): SaveAlert {
 		target_solar_system_id: needsTarget(draft.kind) ? (draft.target ?? undefined) : undefined,
 		origin_solar_system_id: draft.kind === 'proximity' ? (draft.origin ?? undefined) : undefined,
 		route: choosesRoute(draft) ? draft.route : DEFAULT_ALERT_ROUTE,
-		// A structure alert measures nothing in jumps; the column still wants a number.
-		max_jumps: isStructureKind(draft.kind) ? 0 : draft.maxJumps,
+		// Neither a structure alert nor an activity alert measures anything in jumps; the
+		// column still wants a number.
+		max_jumps: isStructureKind(draft.kind) || draft.kind === 'activity' ? 0 : draft.maxJumps,
 		ship_type: draft.kind === 'jump_range' ? draft.shipType : undefined,
 		jdc_level: draft.kind === 'jump_range' ? draft.jdcLevel : undefined,
 		fuel_days: draft.kind === 'structure_fuel' ? draft.fuelDays : undefined,
 		structure_events: isStructureKind(draft.kind) ? draft.structureEvents : [],
+		activity_events: draft.kind === 'activity' ? draft.activityEvents : [],
 		filters: draft.kind === 'killmail' ? draft.filters.filter((r) => r.ids.length > 0) : [],
 		filter_match: draft.filterMatch,
 	};

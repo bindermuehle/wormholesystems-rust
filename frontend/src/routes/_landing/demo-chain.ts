@@ -37,6 +37,8 @@ function system(
 		signatures_pasted_at: null,
 		status: 'unknown',
 		occupying_group: null,
+		callout: null,
+		has_notes: false,
 		// What the SDE gives every wormhole; the k-space entries below say otherwise.
 		security_status: -0.99,
 		wormhole_class_id: null,
