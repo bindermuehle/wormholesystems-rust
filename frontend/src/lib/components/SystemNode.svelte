@@ -28,6 +28,7 @@
 		connectionCount,
 		pilots = [],
 		showThreat = true,
+		now = Date.now(),
 		onselect,
 		ondown,
 		onlink,
@@ -50,6 +51,8 @@
 		connectionCount: number;
 		pilots?: MapCharacter[];
 		showThreat?: boolean;
+		/** The clock (epoch ms) a callout's end is read against. */
+		now?: number;
 		onselect: (ev: PointerEvent) => void;
 		ondown: (ev: PointerEvent) => void;
 		onlink: (ev: PointerEvent) => void;
@@ -188,7 +191,7 @@
 			</Hint>
 		{/if}
 
-		<HeaderIcons {node} {sigCounts} {unmapped} />
+		<HeaderIcons {node} {sigCounts} {unmapped} {now} />
 	</div>
 
 	{#if mapped && showStatics}

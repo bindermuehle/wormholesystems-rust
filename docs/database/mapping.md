@@ -156,6 +156,10 @@ always the root (`map_root`), which a trigger enforces, so every tab reads the s
 | `status`           | enum        | `unknown` (default) / `friendly` / `hostile` / `active` / `unscanned` / `empty` |
 | `notes`             | text, null  | member-gated markdown notes (viewers never receive them)  |
 | `occupying_group`  | text, null  | who holds the system (intel)                             |
+| `callout`          | text, null  | one line shown on the node, 1 to 100 characters          |
+| `callout_at`       | timestamptz, null | when it was set; null exactly when `callout` is   |
+| `callout_by`       | fk characters, null | who set it; set null when the character goes    |
+| `callout_expires_at` | timestamptz, null | when it lapses; null stands until cleared       |
 | `signatures_pasted_at` | timestamptz, null | when a scan was last pasted into the system    |
 | `updated_at`       | timestamptz |                                                          |
 
@@ -169,6 +173,9 @@ always the root (`map_root`), which a trigger enforces, so every tab reads the s
 - Round-trip: add system, set status and occupying group, remove, re-add: the status
   and occupying group are still there.
 - Deleting the **map** removes its rows; removing a **system** does not.
+- A callout that has lapsed stays in its row until the next one is written over it.
+  Reads go through the view `map_system_callouts`, which holds only the ones still
+  standing (with the author's name), so none of them has to check the clock.
 
 ---
 

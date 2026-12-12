@@ -42,9 +42,12 @@
 			(details.error.status === 403 || details.error.status === 404),
 	);
 
+	// Derived, so it only changes with the id: the system object itself is replaced whenever
+	// anything on the node changes, its notes mark included, and that must not close the
+	// editor on the notes that changed it.
+	const systemId = $derived(system.id);
 	$effect(() => {
-		// The id is a value, so this fires once per distinct system, not per refetch.
-		void system.id;
+		void systemId;
 		editing = false;
 		conflict = false;
 	});

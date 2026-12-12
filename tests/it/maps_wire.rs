@@ -170,6 +170,13 @@ fn map_view_round_trips() {
                 signatures_pasted_at: Some(ts()),
                 status: SystemStatus::Active,
                 occupying_group: Some("Lazerhawks".into()),
+                callout: Some(wormholesystems::maps::view::Callout {
+                    text: "9 docked, 1 scout".into(),
+                    set_at: ts(),
+                    set_by: Some("Scout One".into()),
+                    expires_at: None,
+                }),
+                has_notes: true,
                 name: "J104809".into(),
                 security_status: -0.99,
                 wormhole_class_id: Some(5),

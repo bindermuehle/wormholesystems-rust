@@ -141,6 +141,20 @@ pub fn sovereignty_of(
     }
 }
 
+/// One short line on a system for everyone looking at the map: what is true there right
+/// now, as against the notes, which are for what stays true.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS, utoipa::ToSchema)]
+#[ts(export)]
+pub struct Callout {
+    pub text: String,
+    pub set_at: DateTime<Utc>,
+    /// The character who set it. `None` for a guest with a link, who is not told who
+    /// flies on the map, and when that character is gone.
+    pub set_by: Option<String>,
+    /// When it lapses on its own; `None` stands until somebody clears it.
+    pub expires_at: Option<DateTime<Utc>>,
+}
+
 /// A placed system enriched with everything a map node displays. Read-only, built by
 /// `get_map` from joins across the SDE + intel + sovereignty tables. Mutations use the lean
 /// [`MapSolarSystem`].
@@ -176,6 +190,11 @@ pub enum MapSystemView {
         // Intel (map_systems; defaults when no row exists yet).
         status: super::SystemStatus,
         occupying_group: Option<String>,
+        /// The callout standing on the system, if one is and it has not lapsed.
+        callout: Option<Callout>,
+        /// Whether anything is written in the system's notes. Always `false` for a viewer,
+        /// who may not read them and is not told they are there either.
+        has_notes: bool,
         // Reference (solar_systems / regions / constellations).
         name: String,
         security_status: f64,

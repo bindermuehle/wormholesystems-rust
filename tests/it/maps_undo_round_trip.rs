@@ -56,7 +56,8 @@ const TABLES: [(&str, &str); 7] = [
         "select coalesce(jsonb_agg(to_jsonb(t) - 'updated_at' order by t.id), '[]')
          from map_systems t
          where map_id = $1 and $2 in (true, false)
-           and (status <> 'unknown' or occupying_group is not null or notes is not null)",
+           and (status <> 'unknown' or occupying_group is not null or notes is not null
+                or callout is not null)",
     ),
     (
         "map_connection_jumps",
@@ -472,6 +473,10 @@ const CASES: &[Case] = &[
     ("set_notes", |s| {
         json!({"command": "set_notes", "map_id": s.map_id, "map_solar_system_id": s.a,
                "notes": "rolled at downtime"})
+    }),
+    ("set_callout", |s| {
+        json!({"command": "set_callout", "map_id": s.map_id, "map_solar_system_id": s.a,
+               "callout": "9 docked, 1 scout", "expires_in_minutes": 240})
     }),
     ("set_home", |s| {
         json!({"command": "set_home", "map_id": s.map_id, "map_solar_system_id": s.a,

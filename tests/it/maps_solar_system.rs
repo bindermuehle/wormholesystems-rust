@@ -5,14 +5,17 @@ use crate::common;
 use common::map::place_at;
 use common::{SYS_A, SYS_B, SYS_C, member_with_role, world};
 use sqlx::PgPool;
+use wormholesystems::maps::access::Reader;
 use wormholesystems::maps::history::{MapIdBody, redo, undo};
+use wormholesystems::maps::map::{GetMap, get_map, read_map};
 use wormholesystems::maps::solar_system::{
-    AddSystem, ClearMap, MoveSystem, MoveSystems, RemoveSystem, RemoveSystems, SetAlias, SetHome,
-    SetNotes, SetOccupier, SetPinned, SetRally, SetStatus, SystemMove, add_system, clear_map,
-    move_system, move_systems, remove_system, remove_systems, set_alias, set_home, set_notes,
-    set_occupier, set_pinned, set_rally, set_status,
+    AddSystem, ClearMap, MoveSystem, MoveSystems, RemoveSystem, RemoveSystems, SetAlias,
+    SetCallout, SetHome, SetNotes, SetOccupier, SetPinned, SetRally, SetStatus, SystemMove,
+    add_system, clear_map, move_system, move_systems, remove_system, remove_systems, set_alias,
+    set_callout, set_home, set_notes, set_occupier, set_pinned, set_rally, set_status,
 };
-use wormholesystems::maps::{MapError, Role, SystemStatus};
+use wormholesystems::maps::view::Callout;
+use wormholesystems::maps::{Actor, MapError, MapSystemView, Role, SystemStatus};
 
 #[tokio::test]
 async fn add_system_returns_fields_and_persists() {
@@ -998,4 +1001,201 @@ async fn a_system_off_the_map_is_found_by_the_occupier_noted_on_it() {
     assert_eq!(hit.matched, "occupier");
     assert_eq!(hit.map_solar_system_id, None);
     assert_eq!(hit.occupying_group.as_deref(), Some("Hard Knocks"));
+}
+
+/// The callout and the notes mark a reader is shown on the map's first system.
+async fn marks_for(pool: &PgPool, reader: Reader, map_id: i64) -> (Option<Callout>, bool) {
+    let view = read_map(pool, reader, GetMap { map_id }).await.unwrap();
+    match &view.systems[0] {
+        MapSystemView::System {
+            callout, has_notes, ..
+        } => (callout.clone(), *has_notes),
+        MapSystemView::Ghost { .. } => panic!("the first system is a ghost"),
+    }
+}
+
+async fn callout_for(pool: &PgPool, actor: Actor, map_id: i64) -> Option<Callout> {
+    let role = get_map(pool, actor, GetMap { map_id }).await.unwrap().role;
+    let reader = Reader {
+        actor: Some(actor),
+        role,
+    };
+    marks_for(pool, reader, map_id).await.0
+}
+
+/// A callout says who set it and when, the next one replaces it, and undo puts the first
+/// back as it was set rather than as if whoever pressed undo had just written it.
+#[tokio::test]
+async fn a_callout_is_its_authors_and_undo_puts_the_old_one_back() {
+    let (pool, _db) = common::db::fresh().await;
+    let w = world(&pool).await;
+    let member = member_with_role(&pool, w.owner, w.map_id, 1002, 2002, Role::Member).await;
+    let viewer = member_with_role(&pool, w.owner, w.map_id, 1003, 2003, Role::Viewer).await;
+    let id = place_at(&pool, w.owner, w.map_id, SYS_A, 0.0).await;
+    let call = |text: Option<&str>, minutes: Option<i32>| SetCallout {
+        map_id: w.map_id,
+        map_solar_system_id: id,
+        callout: text.map(Into::into),
+        expires_in_minutes: minutes,
+    };
+    let name_of = async |character: i64| -> String {
+        sqlx::query_scalar("select name from characters where id = $1")
+            .bind(character)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+    };
+
+    // A viewer reads the map and writes nothing on it.
+    assert!(matches!(
+        set_callout(&pool, viewer, call(Some("POS trap"), None)).await,
+        Err(MapError::Forbidden),
+    ));
+    assert!(matches!(
+        set_callout(&pool, w.owner, call(Some(&"x".repeat(101)), None)).await,
+        Err(MapError::Validation(_)),
+    ));
+    assert!(matches!(
+        set_callout(&pool, w.owner, call(Some("POS trap"), Some(0))).await,
+        Err(MapError::Validation(_)),
+    ));
+    assert_eq!(callout_for(&pool, w.owner, w.map_id).await, None);
+
+    set_callout(&pool, w.owner, call(Some("  POS trap "), None))
+        .await
+        .unwrap();
+    let first = callout_for(&pool, viewer, w.map_id).await.unwrap();
+    assert_eq!(first.text, "POS trap");
+    assert_eq!(first.set_by, Some(name_of(w.owner.character_id).await));
+    assert_eq!(first.expires_at, None);
+
+    set_callout(&pool, member, call(Some("9 docked, 1 scout"), Some(60)))
+        .await
+        .unwrap();
+    let second = callout_for(&pool, w.owner, w.map_id).await.unwrap();
+    assert_eq!(second.text, "9 docked, 1 scout");
+    assert_eq!(second.set_by, Some(name_of(member.character_id).await));
+    assert_eq!(
+        second.expires_at,
+        Some(second.set_at + chrono::Duration::minutes(60))
+    );
+
+    // A guest with a link sees what is called out, not who flies on the map.
+    let guest = Reader {
+        actor: None,
+        role: Role::Viewer,
+    };
+    let (shown, _) = marks_for(&pool, guest, w.map_id).await;
+    assert_eq!(
+        shown,
+        Some(Callout {
+            set_by: None,
+            ..second.clone()
+        })
+    );
+
+    let body = MapIdBody { map_id: w.map_id };
+    undo(&pool, member, body.clone()).await.unwrap();
+    assert_eq!(callout_for(&pool, w.owner, w.map_id).await, Some(first));
+    redo(&pool, member, body).await.unwrap();
+    assert_eq!(callout_for(&pool, w.owner, w.map_id).await, Some(second));
+
+    // Blank clears it, the same as saying nothing.
+    set_callout(&pool, w.owner, call(Some("  "), None))
+        .await
+        .unwrap();
+    assert_eq!(callout_for(&pool, w.owner, w.map_id).await, None);
+}
+
+/// A callout past its time is gone from the node and from search without anybody clearing
+/// it, and one that stands is found by what it says after the system has left the map.
+#[tokio::test]
+async fn a_callout_lapses_on_its_own_and_outlasts_the_node_until_then() {
+    let (pool, _db) = common::db::fresh().await;
+    let w = world(&pool).await;
+    let id = place_at(&pool, w.owner, w.map_id, SYS_A, 0.0).await;
+    set_callout(
+        &pool,
+        w.owner,
+        SetCallout {
+            map_id: w.map_id,
+            map_solar_system_id: id,
+            callout: Some("Astrahus reinforced".into()),
+            expires_in_minutes: Some(60),
+        },
+    )
+    .await
+    .unwrap();
+    let search = async || {
+        wormholesystems::maps::search::search_map(&pool, w.map_id, Role::Viewer, "astrahus")
+            .await
+            .unwrap()
+    };
+    let hits = search().await;
+    assert_eq!(hits[0].matched, "callout");
+    assert_eq!(hits[0].callout.as_deref(), Some("Astrahus reinforced"));
+    assert_eq!(hits[0].map_solar_system_id, Some(id));
+
+    remove_system(
+        &pool,
+        w.owner,
+        RemoveSystem {
+            map_id: w.map_id,
+            map_solar_system_id: id,
+        },
+    )
+    .await
+    .unwrap();
+    let hits = search().await;
+    assert_eq!(hits[0].matched, "callout");
+    assert_eq!(hits[0].map_solar_system_id, None);
+
+    // Back on the map it still says so, until the hour is up.
+    place_at(&pool, w.owner, w.map_id, SYS_A, 0.0).await;
+    assert!(callout_for(&pool, w.owner, w.map_id).await.is_some());
+    sqlx::query(
+        "update map_systems set callout_expires_at = now() - interval '1 minute'
+         where map_id = $1",
+    )
+    .bind(w.map_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(callout_for(&pool, w.owner, w.map_id).await, None);
+    assert!(search().await.is_empty());
+}
+
+/// The node says a system has notes, to the people who may read them. A viewer is refused
+/// the notes and is not told they are there either.
+#[tokio::test]
+async fn only_a_member_is_told_a_system_has_notes() {
+    let (pool, _db) = common::db::fresh().await;
+    let w = world(&pool).await;
+    let viewer = member_with_role(&pool, w.owner, w.map_id, 1002, 2002, Role::Viewer).await;
+    let id = place_at(&pool, w.owner, w.map_id, SYS_A, 0.0).await;
+    let reader = |actor: Actor, role: Role| Reader {
+        actor: Some(actor),
+        role,
+    };
+    let owner = reader(w.owner, Role::Owner);
+    assert!(!marks_for(&pool, owner, w.map_id).await.1);
+
+    let note = |notes: Option<&str>| SetNotes {
+        map_id: w.map_id,
+        map_solar_system_id: id,
+        notes: notes.map(Into::into),
+        expected: None,
+    };
+    set_notes(&pool, w.owner, note(Some("rolled at downtime")))
+        .await
+        .unwrap();
+    assert!(marks_for(&pool, owner, w.map_id).await.1);
+    assert!(
+        !marks_for(&pool, reader(viewer, Role::Viewer), w.map_id)
+            .await
+            .1
+    );
+
+    set_notes(&pool, w.owner, note(None)).await.unwrap();
+    assert!(!marks_for(&pool, owner, w.map_id).await.1);
 }

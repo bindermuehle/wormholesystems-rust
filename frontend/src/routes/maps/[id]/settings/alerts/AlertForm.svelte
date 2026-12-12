@@ -15,6 +15,7 @@
 	import type { Rule } from '$lib/api/types/Rule';
 	import type { SaveAlert } from '$lib/api/types/SaveAlert';
 	import type { Side } from '$lib/api/types/Side';
+	import type { ActivityEvent } from '$lib/api/types/ActivityEvent';
 	import type { StructureEventKind } from '$lib/api/types/StructureEventKind';
 	import type { Subject } from '$lib/api/types/Subject';
 	import { defaultEvents, eventsOf } from '$lib/map/structures';
@@ -25,6 +26,8 @@
 		JUMP_SHIPS,
 		RULE_SIDES,
 		RULE_SUBJECTS,
+		ACTIVITY_EVENTS,
+		USUAL_ACTIVITY_EVENTS,
 		isStructureKind,
 		jumpRangeLy,
 	} from '$lib/alerts/vocabulary';
@@ -94,6 +97,16 @@
 		if (kind === 'structure_attack') attackEvents = next;
 		else fuelEvents = next;
 	}
+	// The same for an activity alert: one that never chose shows the usual set ticked.
+	let activityEvents = $state<ActivityEvent[]>(
+		seed?.kind === 'activity' && seed.activity_events.length > 0
+			? [...seed.activity_events]
+			: [...USUAL_ACTIVITY_EVENTS],
+	);
+
+	function toggleActivity(event: ActivityEvent, on: boolean) {
+		activityEvents = on ? [...activityEvents, event] : activityEvents.filter((e) => e !== event);
+	}
 	let filters = $state<Rule[]>(seed ? structuredClone($state.snapshot(seed.filters)) : []);
 	let filterMatch = $state(seed?.filter_match ?? 'any');
 
@@ -159,6 +172,7 @@
 		jdcLevel,
 		fuelDays,
 		structureEvents,
+		activityEvents,
 		filters,
 		filterMatch,
 	});
@@ -272,6 +286,28 @@
 				{/each}
 			</div>
 			{#if kind === 'structure_attack' && structureEvents.length === 0}
+				<p class="text-xs text-amber-500">Tick at least one, or the alert never speaks.</p>
+			{/if}
+		</fieldset>
+	{:else if kind === 'activity'}
+		<fieldset class="flex flex-col gap-1.5" data-testid="alert-activity-events">
+			<legend class="mb-1.5 text-sm font-medium">Tell me when</legend>
+			<div class="grid gap-x-6 gap-y-1.5 sm:grid-cols-2">
+				{#each ACTIVITY_EVENTS as choice (choice.value)}
+					<label class="flex items-center gap-2 text-sm" for="alert-activity-{choice.value}">
+						<input
+							id="alert-activity-{choice.value}"
+							type="checkbox"
+							class="size-4 accent-primary"
+							checked={activityEvents.includes(choice.value)}
+							onchange={(e) => toggleActivity(choice.value, e.currentTarget.checked)}
+							data-testid="alert-activity-{choice.value}"
+						/>
+						{choice.label}
+					</label>
+				{/each}
+			</div>
+			{#if activityEvents.length === 0}
 				<p class="text-xs text-amber-500">Tick at least one, or the alert never speaks.</p>
 			{/if}
 		</fieldset>

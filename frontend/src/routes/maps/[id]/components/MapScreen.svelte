@@ -34,6 +34,7 @@
 	import CommandPalette from './overlays/CommandPalette.svelte';
 	import LayoutToolbar from './panels/LayoutToolbar.svelte';
 	import PanelGrid from './panels/PanelGrid.svelte';
+	import CalloutDialog from './overlays/CalloutDialog.svelte';
 	import CleanMapDialog from './overlays/CleanMapDialog.svelte';
 	import IntroductionDialog from './overlays/IntroductionDialog.svelte';
 	import TourOverlay from './overlays/TourOverlay.svelte';
@@ -181,6 +182,7 @@
 
 <CommandPalette {map} bind:open={map.paletteOpen} />
 <CleanMapDialog {map} bind:open={map.cleanPrompt} />
+<CalloutDialog {map} />
 <TrackingDialog {map} {tracker} />
 
 {#if map.loadError}
@@ -309,6 +311,7 @@
 					connectionCount={connCounts.get(s.id) ?? 0}
 					pilots={pilots.get(solarSystemId(s) ?? -1) ?? []}
 					showThreat={map.userSettings?.show_threat_level ?? true}
+					now={clock.current}
 					draggable={!map.layoutLocked && canWrite}
 					linkable={canWrite}
 					editable={canWrite}

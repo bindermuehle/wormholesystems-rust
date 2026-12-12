@@ -1,4 +1,4 @@
-//! Searching one map: systems, aliases, notes and recent kills, ranked together, for the
+//! Searching one map: systems, aliases, callouts, notes and recent kills, ranked together, for the
 //! map command palette.
 
 use serde::{Deserialize, Serialize};
@@ -17,12 +17,14 @@ pub struct MapSearchHit {
     pub map_solar_system_id: Option<i64>,
     pub alias: Option<String>,
     pub occupying_group: Option<String>,
+    /// The callout standing on the system, when that is what the query hit.
+    pub callout: Option<String>,
     /// The matching slice of the system's notes, when the query hit the notes. Member+ only.
     pub note_excerpt: Option<String>,
     /// The organisation that made this system a hit, when the query named a threat group.
     #[ts(optional)]
     pub threat: Option<ThreatMatch>,
-    /// Why this row matched: `name`, `alias`, `occupier`, `notes`, or `threat`.
+    /// Why this row matched: `name`, `alias`, `occupier`, `callout`, `notes`, or `threat`.
     pub matched: String,
 }
 
@@ -38,7 +40,7 @@ pub struct ThreatMatch {
     pub kills: i32,
 }
 
-/// Matches placed systems by name, alias, occupier and (for members) notes, then falls back
+/// Matches placed systems by name, alias, occupier, callout and (for members) notes, then falls back
 /// to off-map systems the palette can offer to add. Hits come back ranked by what matched
 /// ([`match_rank`]): a system named like the query always beats one whose intel merely
 /// mentions it. `role` is the reader's, already resolved: it decides whether notes are
@@ -68,7 +70,7 @@ pub async fn search_map(
     Ok(hits)
 }
 
-/// The placed systems whose name, alias, occupier or (for members) notes match, saying
+/// The placed systems whose name, alias, occupier, callout or (for members) notes match, saying
 /// which one did.
 async fn placed_hits(
     pool: &PgPool,
@@ -89,7 +91,7 @@ async fn placed_hits(
                   ss.wormhole_class_id, ws.effect_name,
                   sov.kind as "sov_kind?", sov.entity_id as "sov_id?",
                   sov.name as "sov_name?", sov.ticker as "sov_ticker?",
-                  mss.alias, d.occupying_group, d.notes
+                  mss.alias, d.occupying_group, d.notes, co.text as "callout?"
            from map_solar_systems mss
            join solar_systems ss on ss.id = mss.solar_system_id
            join regions r on r.id = ss.region_id
@@ -97,9 +99,11 @@ async fn placed_hits(
            left join system_sovereignty_resolved sov on sov.solar_system_id = ss.id
            left join map_systems d
              on d.map_id = map_root($1) and d.solar_system_id = mss.solar_system_id
+           left join map_system_callouts co
+             on co.map_id = d.map_id and co.solar_system_id = d.solar_system_id
            where mss.map_id = $1
              and (ss.name ilike $2 or mss.alias ilike $2 or d.occupying_group ilike $2
-                  or ($4 and d.notes ilike $2))
+                  or co.text ilike $2 or ($4 and d.notes ilike $2))
            -- Name matches first, so the limit sheds intel matches rather than systems.
            order by (ss.name ilike $2) desc, (ss.name ilike $3) desc, ss.name
            limit 25"#,
@@ -130,6 +134,8 @@ async fn placed_hits(
                 "alias"
             } else if hit(&r.occupying_group) {
                 "occupier"
+            } else if hit(&r.callout) {
+                "callout"
             } else {
                 "notes"
             };
@@ -154,6 +160,7 @@ async fn placed_hits(
                 map_solar_system_id: Some(r.map_solar_system_id),
                 alias: r.alias,
                 occupying_group: r.occupying_group,
+                callout: r.callout.filter(|_| matched == "callout"),
                 threat: None,
                 note_excerpt: if matched == "notes" {
                     r.notes.map(|n| excerpt(&n, q))
@@ -184,14 +191,18 @@ async fn off_map_hits(
                   ss.wormhole_class_id, ws.effect_name,
                   sov.kind as "sov_kind?", sov.entity_id as "sov_id?",
                   sov.name as "sov_name?", sov.ticker as "sov_ticker?",
-                  d.occupying_group as "occupying_group?", d.notes as "notes?"
+                  d.occupying_group as "occupying_group?", d.notes as "notes?",
+                  co.text as "callout?"
            from solar_systems ss
            join regions r on r.id = ss.region_id
            left join wormhole_systems ws on ws.solar_system_id = ss.id
            left join system_sovereignty_resolved sov on sov.solar_system_id = ss.id
            left join map_systems d
              on d.map_id = map_root($4) and d.solar_system_id = ss.id
-           where (ss.name ilike $1 or d.occupying_group ilike $1 or ($5 and d.notes ilike $1))
+           left join map_system_callouts co
+             on co.map_id = d.map_id and co.solar_system_id = d.solar_system_id
+           where (ss.name ilike $1 or d.occupying_group ilike $1 or co.text ilike $1
+                  or ($5 and d.notes ilike $1))
              and ss.id <> all($2)
              and not exists (select 1 from map_solar_systems p
                              where p.map_id = $4 and p.solar_system_id = ss.id)
@@ -226,6 +237,8 @@ async fn off_map_hits(
                 "name"
             } else if hit(&r.occupying_group) {
                 "occupier"
+            } else if hit(&r.callout) {
+                "callout"
             } else {
                 "notes"
             };
@@ -250,6 +263,7 @@ async fn off_map_hits(
                 map_solar_system_id: None,
                 alias: None,
                 occupying_group: r.occupying_group,
+                callout: r.callout.filter(|_| matched == "callout"),
                 note_excerpt: if matched == "notes" {
                     r.notes.map(|n| excerpt(&n, q))
                 } else {
@@ -264,7 +278,7 @@ async fn off_map_hits(
 
 /// How directly a hit answers the query. A system *named* what was typed comes before one
 /// whose alias matches, and both come before anything matched through intel (occupier,
-/// notes, threat organisations): the legacy behaviour buried the actual system under rows
+/// callout, notes, threat organisations): the legacy behaviour buried the actual system under rows
 /// that merely mentioned it.
 fn match_rank(hit: &MapSearchHit, query_lower: &str) -> u8 {
     match hit.matched.as_str() {
@@ -280,8 +294,9 @@ fn match_rank(hit: &MapSearchHit, query_lower: &str) -> u8 {
         }
         "alias" => 3,
         "occupier" => 4,
-        "notes" => 5,
-        _ => 6,
+        "callout" => 5,
+        "notes" => 6,
+        _ => 7,
     }
 }
 
@@ -363,6 +378,7 @@ async fn threat_hits(
                 system,
                 alias: None,
                 occupying_group: None,
+                callout: None,
                 note_excerpt: None,
                 threat: Some(ThreatMatch {
                     entity_id: r.entity_id,
@@ -426,6 +442,7 @@ mod tests {
             map_solar_system_id: None,
             alias: None,
             occupying_group: None,
+            callout: None,
             note_excerpt: None,
             threat: None,
             matched: matched.into(),

@@ -9,13 +9,14 @@ one up once and it speaks when the answer changes, instead of somebody watching 
 
 ## What you can ask
 
-| Kind                              | Fires when                                                                                                                                 |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Killmail**                      | Something dies in the chain, filtered by who was involved and on which side.                                                               |
-| **Proximity**                     | The chain comes within a set number of jumps of a system you named.                                                                        |
-| **Jump range**                    | A capital of a given hull and jump-drive skill could reach a system you named.                                                             |
-| **Structure attacks and changes** | Something is done to a structure a member [shares with the map](/documentation/intel/structures): shot, reinforced, destroyed, unanchored. |
-| **Structure fuel**                | A shared structure has the number of days of fuel left that you set, or EVE warns that a tower or Metenox is running low.                  |
+| Kind                              | Fires when                                                                                                                                                                        |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Killmail**                      | Something dies in the chain, filtered by who was involved and on which side.                                                                                                      |
+| **Proximity**                     | The chain comes within a set number of jumps of a system you named.                                                                                                               |
+| **Jump range**                    | A capital of a given hull and jump-drive skill could reach a system you named.                                                                                                    |
+| **Structure attacks and changes** | Something is done to a structure a member [shares with the map](/documentation/intel/structures): shot, reinforced, destroyed, unanchored.                                        |
+| **Structure fuel**                | A shared structure has the number of days of fuel left that you set, or EVE warns that a tower or Metenox is running low.                                                         |
+| **Map activity**                  | A member does something on the map others should hear about: a [callout](/documentation/organizing-your-map/callouts) set or cleared, a rally point set, a system marked hostile. |
 
 The two structure alerts watch nothing until a member turns on structure sharing for the
 map. A fuel alert fires once per refuel: topping the structure up arms it again.
@@ -26,6 +27,19 @@ destroyed, unanchoring; EVE's low fuel warning, out of fuel, low reagents). The 
 ones are there if you want them: anchoring started, came online, services offline,
 refuelled after running dry. An alert made from Discord takes the usual set, and can be
 edited on the alerts page afterwards.
+
+### Map activity
+
+A map activity alert lists what it can speak about, and you tick what you want: a callout
+set, a callout cleared, a rally point set, and a system marked with each status. A new one
+starts with a callout set, a rally point set and a system marked hostile.
+
+Each alert has its own destination and its own ping, so two alerts can treat the same
+thing differently. One pings a role when a callout goes up, another only writes into the
+channel when it is cleared.
+
+The message for a callout carries its text, who set it and when it lapses. A callout that
+runs out on its own posts nothing, and neither do undo and redo.
 
 ### Proximity with a starting point
 
@@ -99,11 +113,13 @@ starts with the destination, then the kind, then exactly the options that kind t
 | `/wh alert-dm killmail`              | map, jumps                                         |
 | `/wh alert-dm structure-attack`      | map                                                |
 | `/wh alert-dm structure-fuel`        | map, days                                          |
+| `/wh alert-dm activity`              | map, what to post about                            |
 | `/wh alert-channel proximity`        | the same, plus who to mention and an optional role |
 | `/wh alert-channel jump-range`       | the same, plus who to mention and an optional role |
 | `/wh alert-channel killmail`         | the same, plus who to mention and an optional role |
 | `/wh alert-channel structure-attack` | the same, plus who to mention and an optional role |
 | `/wh alert-channel structure-fuel`   | the same, plus who to mention and an optional role |
+| `/wh alert-channel activity`         | the same, plus who to mention and an optional role |
 
 A direct-message alert needs only access to the map: it reaches nobody but you. A channel
 alert posts into the channel the command was run in, so it takes a **manager** on the map
@@ -116,6 +132,11 @@ or deleted like any other.
 With a starting point, `proximity` also takes the [route choices](#choosing-the-route) as
 optional extras: `prefer`, `weight`, `lifetime`, `mass`, `size`, `chain` and `eve-scout`.
 Leave them out and the alert takes every hole and the fewest jumps.
+
+`activity` asks what to post about and offers one choice at a time: a callout set, a
+callout cleared, a rally point set, a system marked hostile, any status change, or the
+usual three together. Run it twice for two alerts with different pings. Any other mix of
+events is ticked on the alerts page.
 
 Alerts made from Discord get a name from what they watch, such as "Jita within 5 jumps"
 or "Kills within 5 jumps of the chain". `/wh alerts list` shows the ones you created.

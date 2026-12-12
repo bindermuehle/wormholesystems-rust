@@ -3,6 +3,7 @@
 	// remove, and naming a ghost), around the same system items every other menu offers.
 	import HomeIcon from '@lucide/svelte/icons/home';
 	import MapIcon from '@lucide/svelte/icons/map';
+	import MegaphoneIcon from '@lucide/svelte/icons/megaphone';
 	import PinIcon from '@lucide/svelte/icons/pin';
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import Trash2Icon from '@lucide/svelte/icons/trash-2';
@@ -10,6 +11,7 @@
 
 	import type { MapSystemView } from '$lib/api/types/MapSystemView';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
+	import { standingCallout } from '$lib/map/callout';
 	import { STATUS_ICONS, STATUS_OPTIONS, statusColor, statusLabel } from '$lib/map/status';
 	import type { MapState } from '../../state/map-state.svelte';
 	import SystemMenuItems from '../system-menu/SystemMenuItems.svelte';
@@ -68,6 +70,10 @@
 				{/each}
 			</DropdownMenu.SubContent>
 		</DropdownMenu.Sub>
+		<DropdownMenu.Item onSelect={() => (map.calloutFor = s.id)} data-testid="menu-callout">
+			<MegaphoneIcon class="size-4" />
+			{standingCallout(s, Date.now()) ? 'Edit callout' : 'Add callout'}
+		</DropdownMenu.Item>
 		<DropdownMenu.Separator />
 	{/if}
 

@@ -2,6 +2,7 @@
 // alert form (offering the choices). One table per concept, so the two surfaces cannot
 // drift apart.
 
+import type { ActivityEvent } from '$lib/api/types/ActivityEvent';
 import type { AlertDelivery } from '$lib/api/types/AlertDelivery';
 import type { AlertKind } from '$lib/api/types/AlertKind';
 import type { AlertMention } from '$lib/api/types/AlertMention';
@@ -45,7 +46,36 @@ export const ALERT_KINDS: { value: AlertKind; label: string; blurb: string }[] =
 			'Fires a set number of days before a shared structure runs out of fuel, and on the ' +
 			"fuel events you pick, such as EVE's own warning for a tower or a Metenox.",
 	},
+	{
+		value: 'activity',
+		label: 'Map activity',
+		blurb:
+			'Fires when a member does something on the map that others should hear about: a ' +
+			'callout set or cleared, a rally point set, a system marked hostile. You pick which. ' +
+			'Two alerts can treat them differently, one pinging a role for a new callout and ' +
+			'another only saying when it is gone.',
+	},
 ];
+
+/**
+ * What an activity alert can speak about, in the order the form lists them. `usual` marks
+ * what an alert that never chose speaks about, the same set the server falls back to.
+ */
+export const ACTIVITY_EVENTS: { value: ActivityEvent; label: string; usual: boolean }[] = [
+	{ value: 'callout_set', label: 'A callout is set', usual: true },
+	{ value: 'callout_cleared', label: 'A callout is cleared', usual: false },
+	{ value: 'rally_set', label: 'A rally point is set', usual: true },
+	{ value: 'status_hostile', label: 'A system is marked hostile', usual: true },
+	{ value: 'status_active', label: 'A system is marked active', usual: false },
+	{ value: 'status_friendly', label: 'A system is marked friendly', usual: false },
+	{ value: 'status_unscanned', label: 'A system is marked unscanned', usual: false },
+	{ value: 'status_empty', label: 'A system is marked empty', usual: false },
+	{ value: 'status_unknown', label: "A system's status is cleared", usual: false },
+];
+
+export const USUAL_ACTIVITY_EVENTS: ActivityEvent[] = ACTIVITY_EVENTS.filter((e) => e.usual).map(
+	(e) => e.value,
+);
 
 /** The kinds that are about the members' structures rather than the chain. */
 export function isStructureKind(kind: AlertKind): boolean {
@@ -126,6 +156,13 @@ export const DISABLED_REASON = {
 /** One line saying what a saved alert watches for, for its row in the list. */
 export function alertSummary(alert: MapAlert): string {
 	const target = alert.target_system_name ?? 'a system';
+	if (alert.kind === 'activity') {
+		const chosen = alert.activity_events.length > 0 ? alert.activity_events : USUAL_ACTIVITY_EVENTS;
+		const events = ACTIVITY_EVENTS.filter((e) => chosen.includes(e.value)).map((e) =>
+			e.label.toLowerCase(),
+		);
+		return `On the map: ${events.join(', ')}`;
+	}
 	if (alert.kind === 'structure_attack' || alert.kind === 'structure_fuel') {
 		const chosen =
 			alert.structure_events.length > 0 ? alert.structure_events : defaultEvents(alert.kind);

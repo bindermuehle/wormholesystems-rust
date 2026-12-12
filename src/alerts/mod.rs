@@ -4,6 +4,7 @@
 //! never hold up ingesting a killmail or placing a system, and a Discord outage must cost
 //! a message rather than a map change.
 
+pub mod activity;
 pub mod delivery;
 pub mod filters;
 pub mod jump_range;
@@ -38,6 +39,11 @@ const CACHE_TTL: Duration = Duration::from_secs(60);
 /// the last event it took, plus some slack, but never more than the cap.
 const LAG_REPLAY_SLACK: Duration = Duration::from_secs(30);
 const LAG_REPLAY_CAP: Duration = Duration::from_mins(10);
+
+/// How far back the journal is read when a system's details change. The entry that
+/// changed them was committed just before the event went out, so this only has to cover
+/// the subscriber running a little behind; the claims keep an entry from posting twice.
+const ACTIVITY_WINDOW: Duration = Duration::from_secs(30);
 
 /// Bumped by every change to an alert or its destination, so the cache knows to reload.
 static GENERATION: AtomicU64 = AtomicU64::new(0);
@@ -335,6 +341,26 @@ impl Runtime {
         .await
     }
 
+    /// Offer what members just did on a map (a callout, a rally point, a status) to its
+    /// activity alerts, reading the journal back `since` ago.
+    pub async fn activity(&self, pool: &PgPool, map_id: i64, since: Duration) -> Vec<Outgoing> {
+        // Every edit of every system on every map comes through here, and nearly all of
+        // them are on a map with no such alert: that is settled from memory.
+        if !self
+            .alerts(pool)
+            .await
+            .iter()
+            .any(|a| a.kind == AlertKind::Activity)
+        {
+            return Vec::new();
+        }
+        let alerts = self.of_kind(pool, AlertKind::Activity, Some(map_id)).await;
+        let Some(root) = alerts.first().map(|a| a.map_id) else {
+            return Vec::new();
+        };
+        activity::evaluate(pool, &alerts, root, since.as_secs_f64(), &self.public_url).await
+    }
+
     /// Send one message now, waiting for Discord.
     pub async fn send(&self, pool: &PgPool, out: Outgoing) {
         fire(
@@ -379,14 +405,20 @@ impl Runtime {
     /// handled before the gap.
     async fn replay(&self, pool: &PgPool, since: Duration) -> Vec<Outgoing> {
         let alerts = self.alerts(pool).await;
-        let mut maps: Vec<i64> = alerts
-            .iter()
-            .filter(|a| matches!(a.kind, AlertKind::Proximity | AlertKind::JumpRange))
-            .map(|a| a.map_id)
-            .collect();
-        maps.sort_unstable();
-        maps.dedup();
-        if maps.is_empty() {
+        let maps_with = |wanted: fn(AlertKind) -> bool| {
+            let mut maps: Vec<i64> = alerts
+                .iter()
+                .filter(|a| wanted(a.kind))
+                .map(|a| a.map_id)
+                .collect();
+            maps.sort_unstable();
+            maps.dedup();
+            maps
+        };
+        let maps = maps_with(|kind| matches!(kind, AlertKind::Proximity | AlertKind::JumpRange));
+        // What members did in the gap is still in the journal, unclaimed.
+        let active_maps = maps_with(|kind| kind == AlertKind::Activity);
+        if maps.is_empty() && active_maps.is_empty() {
             return Vec::new();
         }
         let secs = since.min(LAG_REPLAY_CAP).as_secs_f64();
@@ -428,6 +460,9 @@ impl Runtime {
         .await
         .unwrap_or_default();
         let mut out = Vec::new();
+        for map_id in active_maps {
+            out.extend(self.activity(pool, map_id, since.min(LAG_REPLAY_CAP)).await);
+        }
         for row in placed {
             out.extend(self.placed(pool, row.map_id, row.id).await);
         }
@@ -524,6 +559,9 @@ pub fn start_on(pool: PgPool, hub: crate::realtime::MapHub, runtime: Arc<Runtime
                         }),
                         None,
                     ) => runtime.connected(&pool, map_id, connection_id).await,
+                    (Ok(crate::realtime::MapEvent::SystemDetailsChanged { map_id, .. }), None) => {
+                        runtime.activity(&pool, map_id, ACTIVITY_WINDOW).await
+                    }
                     _ => Vec::new(),
                 };
                 runtime.enqueue(&pool, out).await;
@@ -546,6 +584,8 @@ crate::maps::text_enum! {
         StructureAttack => "structure_attack",
         /// A structure a member shares is running out of fuel.
         StructureFuel => "structure_fuel",
+        /// A member did something on the map: a callout, a rally point, a status.
+        Activity => "activity",
     }
 }
 
@@ -623,6 +663,8 @@ pub struct Alert {
     pub fuel_days: Option<i32>,
     /// Structure alerts only: the events it speaks about. Empty is the kind's usual set.
     pub structure_events: Vec<crate::maps::structures::StructureEventKind>,
+    /// Activity alerts only: what it speaks about. Empty is the usual set.
+    pub activity_events: Vec<activity::ActivityEvent>,
     pub filters: Vec<filters::Rule>,
     pub filter_match: filters::Match,
     pub is_active: bool,
@@ -643,7 +685,7 @@ async fn fetch_active(pool: &PgPool, kind: Option<AlertKind>) -> sqlx::Result<Ve
                   r.discord_role_id as "discord_role_id?",
                   a.mention, a.target_solar_system_id, a.origin_solar_system_id,
                   a.max_jumps, a.ship_type, a.jdc_level, a.fuel_days,
-                  a.structure_events,
+                  a.structure_events, a.activity_events,
                   a.filters, a.filter_match, a.route, a.is_active
            from map_alerts a
            left join map_webhooks w on w.id = a.map_webhook_id
@@ -705,6 +747,7 @@ async fn fetch_active(pool: &PgPool, kind: Option<AlertKind>) -> sqlx::Result<Ve
                 structure_events: crate::maps::alerts::decode_structure_events(
                     row.structure_events,
                 ),
+                activity_events: activity::decode_events(row.activity_events),
                 filters,
                 filter_match,
                 is_active: row.is_active,

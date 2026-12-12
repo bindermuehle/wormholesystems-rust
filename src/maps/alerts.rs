@@ -5,6 +5,7 @@
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 
+use crate::alerts::activity::ActivityEvent;
 use crate::alerts::route::AlertRoute;
 use crate::alerts::ships::JumpShip;
 use crate::alerts::{AlertDelivery, AlertKind, AlertMention, filters};
@@ -51,6 +52,8 @@ pub struct MapAlert {
     pub fuel_days: Option<i32>,
     /// Structure alerts only: the events it speaks about. Empty is the kind's usual set.
     pub structure_events: Vec<StructureEventKind>,
+    /// Activity alerts only: what it speaks about. Empty is the usual set.
+    pub activity_events: Vec<ActivityEvent>,
     pub filters: Vec<filters::Rule>,
     pub filter_match: filters::Match,
     pub is_active: bool,
@@ -111,6 +114,11 @@ pub struct SaveAlert {
     /// takes its kind's usual set.
     #[serde(default)]
     pub structure_events: Vec<StructureEventKind>,
+    /// Activity alerts only: which of the things members do on the map to speak about.
+    /// Left out or empty, the alert takes the usual set: a callout set, a rally point
+    /// set, a system marked hostile.
+    #[serde(default)]
+    pub activity_events: Vec<ActivityEvent>,
     #[serde(default)]
     pub filters: Vec<filters::Rule>,
     pub filter_match: filters::Match,
@@ -155,6 +163,7 @@ struct AlertRow {
     jdc_level: Option<i32>,
     fuel_days: Option<i32>,
     structure_events: Option<Vec<String>>,
+    activity_events: Option<Vec<String>>,
     filters: serde_json::Value,
     filter_match: String,
     route: serde_json::Value,
@@ -205,6 +214,7 @@ impl AlertRow {
             jdc_level: self.jdc_level,
             fuel_days: self.fuel_days,
             structure_events: decode_structure_events(self.structure_events),
+            activity_events: crate::alerts::activity::decode_events(self.activity_events),
             filters,
             filter_match,
             is_active: self.is_active,
@@ -225,7 +235,7 @@ async fn rows(pool: &PgPool, map_id: i64, alert_id: Option<i64>) -> Result<Vec<M
                   a.mention, a.target_solar_system_id, ss.name as "target_system_name?",
                   a.origin_solar_system_id, os.name as "origin_system_name?",
                   a.max_jumps, a.ship_type, a.jdc_level, a.fuel_days,
-                  a.structure_events,
+                  a.structure_events, a.activity_events,
                   a.filters, a.filter_match, a.route, a.is_active,
                   a.disabled_reason, a.last_fired_at, a.created_at
            from map_alerts a
@@ -311,6 +321,9 @@ pub fn validate(body: &SaveAlert) -> Result<()> {
     );
     if !structure_alert && !body.structure_events.is_empty() {
         return invalid("only a structure alert chooses structure events");
+    }
+    if body.kind != AlertKind::Activity && !body.activity_events.is_empty() {
+        return invalid("only a map activity alert chooses what members do");
     }
     // A fuel event on an attack alert would never fire, and saving it would say it does.
     let fuel_alert = body.kind == AlertKind::StructureFuel;
@@ -458,14 +471,15 @@ pub async fn create(
     body: &SaveAlert,
 ) -> Result<MapAlert> {
     let structure_events = encode_structure_events(&body.structure_events);
+    let activity_events = crate::alerts::activity::encode_events(&body.activity_events);
     let id = sqlx::query_scalar!(
         "insert into map_alerts
              (map_id, created_by_user_id, name, kind, delivery, map_webhook_id,
               discord_guild_id, discord_channel_id, map_webhook_role_id, mention,
               target_solar_system_id, origin_solar_system_id, max_jumps, ship_type, jdc_level,
-              filters, filter_match, fuel_days, structure_events, route)
+              filters, filter_match, fuel_days, structure_events, route, activity_events)
          values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17,
-                 $18, $19, $20)
+                 $18, $19, $20, $21)
          returning id",
         map_id,
         user_id,
@@ -487,6 +501,7 @@ pub async fn create(
         body.fuel_days,
         structure_events.as_deref(),
         stored_route(&body.route),
+        activity_events.as_deref(),
     )
     .fetch_one(pool)
     .await?;
@@ -503,6 +518,7 @@ pub async fn update(
     body: &SaveAlert,
 ) -> Result<MapAlert> {
     let structure_events = encode_structure_events(&body.structure_events);
+    let activity_events = crate::alerts::activity::encode_events(&body.activity_events);
     let updated = sqlx::query!(
         "update map_alerts set
              name = $3, kind = $4, delivery = $5, map_webhook_id = $6,
@@ -510,7 +526,7 @@ pub async fn update(
              mention = $10, target_solar_system_id = $11, origin_solar_system_id = $12,
              max_jumps = $13, ship_type = $14, jdc_level = $15,
              filters = $16, filter_match = $17, fuel_days = $18,
-             structure_events = $19, route = $20, updated_at = now()
+             structure_events = $19, route = $20, activity_events = $21, updated_at = now()
          where id = $1 and map_id = $2",
         alert_id,
         map_id,
@@ -532,6 +548,7 @@ pub async fn update(
         body.fuel_days,
         structure_events.as_deref(),
         stored_route(&body.route),
+        activity_events.as_deref(),
     )
     .execute(pool)
     .await?;

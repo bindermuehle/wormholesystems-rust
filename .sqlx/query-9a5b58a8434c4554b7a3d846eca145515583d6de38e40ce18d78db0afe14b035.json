@@ -1,21 +1,10 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select mss.id as \"map_solar_system_id!\", ss.id as \"solar_system_id!\",\n                  ss.name as \"name!\", r.name as \"region!\",\n                  ss.security_status as \"security!\", ss.region_id, ss.constellation_id,\n                  ss.wormhole_class_id, ws.effect_name,\n                  sov.kind as \"sov_kind?\", sov.entity_id as \"sov_id?\",\n                  sov.name as \"sov_name?\", sov.ticker as \"sov_ticker?\",\n                  mss.alias, d.occupying_group, d.notes\n           from map_solar_systems mss\n           join solar_systems ss on ss.id = mss.solar_system_id\n           join regions r on r.id = ss.region_id\n           left join wormhole_systems ws on ws.solar_system_id = ss.id\n           left join system_sovereignty_resolved sov on sov.solar_system_id = ss.id\n           left join map_systems d\n             on d.map_id = map_root($1) and d.solar_system_id = mss.solar_system_id\n           where mss.map_id = $1\n             and (ss.name ilike $2 or mss.alias ilike $2 or d.occupying_group ilike $2\n                  or ($4 and d.notes ilike $2))\n           -- Name matches first, so the limit sheds intel matches rather than systems.\n           order by (ss.name ilike $2) desc, (ss.name ilike $3) desc, ss.name\n           limit 25",
+  "query": "select ss.id as \"solar_system_id!\", ss.name as \"name!\", r.name as \"region!\",\n                  ss.security_status as \"security!\", ss.region_id, ss.constellation_id,\n                  ss.wormhole_class_id, ws.effect_name,\n                  sov.kind as \"sov_kind?\", sov.entity_id as \"sov_id?\",\n                  sov.name as \"sov_name?\", sov.ticker as \"sov_ticker?\",\n                  d.occupying_group as \"occupying_group?\", d.notes as \"notes?\",\n                  co.text as \"callout?\"\n           from solar_systems ss\n           join regions r on r.id = ss.region_id\n           left join wormhole_systems ws on ws.solar_system_id = ss.id\n           left join system_sovereignty_resolved sov on sov.solar_system_id = ss.id\n           left join map_systems d\n             on d.map_id = map_root($4) and d.solar_system_id = ss.id\n           left join map_system_callouts co\n             on co.map_id = d.map_id and co.solar_system_id = d.solar_system_id\n           where (ss.name ilike $1 or d.occupying_group ilike $1 or co.text ilike $1\n                  or ($5 and d.notes ilike $1))\n             and ss.id <> all($2)\n             and not exists (select 1 from map_solar_systems p\n                             where p.map_id = $4 and p.solar_system_id = ss.id)\n           order by (ss.name ilike $3) desc, (ss.name ilike $1) desc, length(ss.name), ss.name\n           limit 10",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "map_solar_system_id!",
-        "type_info": "Int8",
-        "origin": {
-          "Table": {
-            "table": "map_solar_systems",
-            "name": "id"
-          }
-        }
-      },
-      {
-        "ordinal": 1,
         "name": "solar_system_id!",
         "type_info": "Int8",
         "origin": {
@@ -26,7 +15,7 @@
         }
       },
       {
-        "ordinal": 2,
+        "ordinal": 1,
         "name": "name!",
         "type_info": "Text",
         "origin": {
@@ -37,7 +26,7 @@
         }
       },
       {
-        "ordinal": 3,
+        "ordinal": 2,
         "name": "region!",
         "type_info": "Text",
         "origin": {
@@ -48,7 +37,7 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 3,
         "name": "security!",
         "type_info": "Float8",
         "origin": {
@@ -59,7 +48,7 @@
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 4,
         "name": "region_id",
         "type_info": "Int8",
         "origin": {
@@ -70,7 +59,7 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 5,
         "name": "constellation_id",
         "type_info": "Int8",
         "origin": {
@@ -81,7 +70,7 @@
         }
       },
       {
-        "ordinal": 7,
+        "ordinal": 6,
         "name": "wormhole_class_id",
         "type_info": "Int4",
         "origin": {
@@ -92,7 +81,7 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 7,
         "name": "effect_name",
         "type_info": "Text",
         "origin": {
@@ -103,7 +92,7 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 8,
         "name": "sov_kind?",
         "type_info": "Text",
         "origin": {
@@ -114,7 +103,7 @@
         }
       },
       {
-        "ordinal": 10,
+        "ordinal": 9,
         "name": "sov_id?",
         "type_info": "Int8",
         "origin": {
@@ -125,7 +114,7 @@
         }
       },
       {
-        "ordinal": 11,
+        "ordinal": 10,
         "name": "sov_name?",
         "type_info": "Text",
         "origin": {
@@ -136,7 +125,7 @@
         }
       },
       {
-        "ordinal": 12,
+        "ordinal": 11,
         "name": "sov_ticker?",
         "type_info": "Text",
         "origin": {
@@ -147,19 +136,8 @@
         }
       },
       {
-        "ordinal": 13,
-        "name": "alias",
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "map_solar_systems",
-            "name": "alias"
-          }
-        }
-      },
-      {
-        "ordinal": 14,
-        "name": "occupying_group",
+        "ordinal": 12,
+        "name": "occupying_group?",
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -169,8 +147,8 @@
         }
       },
       {
-        "ordinal": 15,
-        "name": "notes",
+        "ordinal": 13,
+        "name": "notes?",
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -178,18 +156,29 @@
             "name": "notes"
           }
         }
+      },
+      {
+        "ordinal": 14,
+        "name": "callout?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "map_system_callouts",
+            "name": "text"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
+        "Text",
+        "Int8Array",
+        "Text",
         "Int8",
-        "Text",
-        "Text",
         "Bool"
       ]
     },
     "nullable": [
-      false,
       false,
       false,
       false,
@@ -207,5 +196,5 @@
       true
     ]
   },
-  "hash": "2e48f726a6717d786865263954b40e40677b4b6a139dd82807a8af0fe83be7f8"
+  "hash": "9a5b58a8434c4554b7a3d846eca145515583d6de38e40ce18d78db0afe14b035"
 }

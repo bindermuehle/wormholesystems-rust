@@ -1,0 +1,90 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select e.id, e.map_id, e.kind, e.created_at, e.inverse,\n                  ch.name as \"actor?\"\n           from map_events e\n           left join characters ch on ch.id = e.character_id\n           where e.map_id in (select id from maps where coalesce(parent_id, id) = $1)\n             and e.kind = any($2)\n             and e.created_at > now() - make_interval(secs => $3)\n           order by e.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "map_events",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "map_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "map_events",
+            "name": "map_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "map_events",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "map_events",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "inverse",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "map_events",
+            "name": "inverse"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "actor?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "characters",
+            "name": "name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "TextArray",
+        "Float8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "8f6b92c90665a7db196be9f01be83233bb8d75cf22e21d153fd3494acd674f55"
+}

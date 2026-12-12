@@ -240,6 +240,8 @@ export class MapState {
 	// When set, a search pick says which system this ghost placement turned out to be,
 	// instead of placing a new one.
 	assignGhostId = $state<number | null>(null);
+	// The placement whose callout is being written, while the dialog for it is open.
+	calloutFor = $state<number | null>(null);
 	// A row hovered in a side panel: the node it names lights up. Owned here so any card
 	// can point at the map.
 	hoveredSystemId = $state<number | null>(null);

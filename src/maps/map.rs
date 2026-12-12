@@ -514,7 +514,7 @@ pub async fn read_map(
         .ok_or(MapError::NotFound)?
     );
 
-    let systems = system_views(pool, cmd.map_id).await?;
+    let systems = system_views(pool, cmd.map_id, reader).await?;
 
     let mut connections = super::connection::connections_with_stats(pool, cmd.map_id, None).await?;
     // A guest with a link sees the map, not who flies on it.
@@ -568,14 +568,23 @@ pub async fn read_map(
     })
 }
 
-/// Every node on the map as the client draws it, ghosts included.
-async fn system_views(pool: &PgPool, map_id: i64) -> Result<Vec<MapSystemView>> {
+/// Every node on the map as the client draws it, ghosts included. `reader` decides what of
+/// the intel comes along: whether a system has notes is the members', and who set a
+/// callout is not for a guest.
+async fn system_views(
+    pool: &PgPool,
+    map_id: i64,
+    reader: super::access::Reader,
+) -> Result<Vec<MapSystemView>> {
     let rows = sqlx::query!(
         r#"select
                mss.id, mss.map_id, mss.solar_system_id, mss.position_x, mss.position_y,
                mss.alias, mss.is_home, mss.is_rally, mss.is_pinned, d.signatures_pasted_at,
                coalesce(d.status, 'unknown') as "status!: super::SystemStatus",
                d.occupying_group,
+               coalesce($2 and d.notes <> '', false) as "has_notes!",
+               co.text as "callout?", co.set_at as "callout_at?",
+               co.set_by as "callout_by?", co.expires_at as "callout_expires_at?",
                ss.name as "name?", ss.security_status as "security_status?",
                ss.wormhole_class_id,
                r.name as "region?", ss.region_id as "region_id?",
@@ -592,11 +601,14 @@ async fn system_views(pool: &PgPool, map_id: i64) -> Result<Vec<MapSystemView>> 
            left join constellations c on c.id = ss.constellation_id
            left join map_systems d
                on d.map_id = map_root($1) and d.solar_system_id = mss.solar_system_id
+           left join map_system_callouts co
+               on co.map_id = d.map_id and co.solar_system_id = d.solar_system_id
            left join wormhole_systems ws on ws.solar_system_id = ss.id
            left join system_sovereignty_resolved sov on sov.solar_system_id = ss.id
            where mss.map_id = $1
            order by mss.id"#,
         map_id,
+        reader.role >= Role::Member,
     )
     .fetch_all(pool)
     .await?;
@@ -642,6 +654,13 @@ async fn system_views(pool: &PgPool, map_id: i64) -> Result<Vec<MapSystemView>> 
                 signatures_pasted_at: row.signatures_pasted_at,
                 status: row.status,
                 occupying_group: row.occupying_group,
+                callout: callout_of(
+                    row.callout,
+                    row.callout_at,
+                    row.callout_by.filter(|_| reader.actor.is_some()),
+                    row.callout_expires_at,
+                ),
+                has_notes: row.has_notes,
                 name: row.name.unwrap_or_default(),
                 security_status: row.security_status.unwrap_or_default(),
                 wormhole_class_id: row.wormhole_class_id,
@@ -661,6 +680,22 @@ async fn system_views(pool: &PgPool, map_id: i64) -> Result<Vec<MapSystemView>> 
         .collect())
 }
 
+/// A callout off the columns a left join hands back: the text and its time arrive together
+/// or not at all.
+fn callout_of(
+    text: Option<String>,
+    set_at: Option<chrono::DateTime<chrono::Utc>>,
+    set_by: Option<String>,
+    expires_at: Option<chrono::DateTime<chrono::Utc>>,
+) -> Option<super::view::Callout> {
+    Some(super::view::Callout {
+        text: text?,
+        set_at: set_at?,
+        set_by,
+        expires_at,
+    })
+}
+
 /// A system the tab does not draw, as the panels show it: what is known of it on the map,
 /// with no node to speak of (`id` is 0, and nothing on the canvas answers to it). Its
 /// signatures are in the map's list like any other. Viewer+.
@@ -670,12 +705,15 @@ pub async fn unplaced_system(
     map_id: i64,
     solar_system_id: i64,
 ) -> Result<MapSystemView> {
-    require_role(pool, map_id, actor.user_id, Role::Viewer).await?;
+    let role = require_role(pool, map_id, actor.user_id, Role::Viewer).await?;
     let row = sqlx::query!(
         r#"select
                d.signatures_pasted_at as "signatures_pasted_at?",
                coalesce(d.status, 'unknown') as "status!: super::SystemStatus",
                d.occupying_group as "occupying_group?",
+               coalesce($3 and d.notes <> '', false) as "has_notes!",
+               co.text as "callout?", co.set_at as "callout_at?",
+               co.set_by as "callout_by?", co.expires_at as "callout_expires_at?",
                ss.name, ss.security_status, ss.wormhole_class_id,
                r.name as region, ss.region_id, ss.constellation_id, c.name as constellation,
                ws.effect_name as "effect_name?",
@@ -688,11 +726,14 @@ pub async fn unplaced_system(
            join constellations c on c.id = ss.constellation_id
            left join map_systems d
                on d.map_id = map_root($1) and d.solar_system_id = ss.id
+           left join map_system_callouts co
+               on co.map_id = d.map_id and co.solar_system_id = d.solar_system_id
            left join wormhole_systems ws on ws.solar_system_id = ss.id
            left join system_sovereignty_resolved sov on sov.solar_system_id = ss.id
            where ss.id = $2"#,
         map_id,
         solar_system_id,
+        role >= Role::Member,
     )
     .fetch_optional(pool)
     .await?
@@ -711,6 +752,13 @@ pub async fn unplaced_system(
         signatures_pasted_at: row.signatures_pasted_at,
         status: row.status,
         occupying_group: row.occupying_group,
+        callout: callout_of(
+            row.callout,
+            row.callout_at,
+            row.callout_by,
+            row.callout_expires_at,
+        ),
+        has_notes: row.has_notes,
         name: row.name,
         security_status: row.security_status,
         wormhole_class_id: row.wormhole_class_id,

@@ -227,3 +227,42 @@ test('a destination is registered once and shared by its alerts', async ({ page,
 	await expect(page.getByTestId('destination-row')).toContainText('2 alerts');
 	void api;
 });
+
+test('a map activity alert picks what members do, and says so in its row', async ({
+	page,
+	api,
+}) => {
+	const mapId = await createMap(api, 'E2E Activity Alert');
+	await gotoApp(page, `/maps/${mapId}/settings/alerts`);
+	await addDestination(page, 'Ops channel');
+
+	await page.getByTestId('alert-new').click();
+	await page.getByTestId('alert-name').fill('Callouts');
+	await page.getByTestId('alert-kind').click();
+	await page.getByRole('option', { name: 'Map activity' }).click();
+	// Nothing to measure, and the usual three ticked to begin with.
+	await expect(page.getByTestId('alert-jumps')).toHaveCount(0);
+	await expect(page.getByTestId('alert-activity-callout_set')).toBeChecked();
+	await expect(page.getByTestId('alert-activity-rally_set')).toBeChecked();
+	await expect(page.getByTestId('alert-activity-status_hostile')).toBeChecked();
+	await expect(page.getByTestId('alert-activity-callout_cleared')).not.toBeChecked();
+
+	// Down to the one thing this alert is for.
+	await page.getByTestId('alert-activity-callout_set').uncheck();
+	await page.getByTestId('alert-activity-rally_set').uncheck();
+	await page.getByTestId('alert-activity-status_hostile').uncheck();
+	await page.getByTestId('alert-destination').click();
+	await page.getByRole('option', { name: 'Ops channel' }).click();
+	// With nothing ticked it would never speak.
+	await expect(page.getByTestId('alert-save')).toBeDisabled();
+	await page.getByTestId('alert-activity-callout_cleared').check();
+	await page.getByTestId('alert-save').click();
+
+	const row = page.getByTestId('alert-row');
+	await expect(row).toContainText('On the map: a callout is cleared');
+
+	// It comes back as it was saved.
+	const saved = await (await api.get(`/api/maps/${mapId}/alerts`)).json();
+	expect(saved[0].kind).toBe('activity');
+	expect(saved[0].activity_events).toEqual(['callout_cleared']);
+});
