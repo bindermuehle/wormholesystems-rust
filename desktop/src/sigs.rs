@@ -20,8 +20,8 @@ use gpui_kit::{
 };
 
 use crate::api::{
-    Connection, MapSnapshot, MassStatus, PlacedSystem, Signature, SignatureCatalog, SignatureEdit,
-    SignatureType, TimeStatus,
+    Connection, ConnectionKind, MapSnapshot, MassStatus, PlacedSystem, Signature, SignatureCatalog,
+    SignatureEdit, SignatureType, TimeStatus,
 };
 use crate::classes;
 use crate::config::{ListView, Overlay, OverlaySetting, SortColumn};
@@ -656,6 +656,108 @@ impl Sigs {
             .into_iter()
             .partition(|f| !claimed.contains(&f.connection))
     }
+
+    /// The holes an unlinked signature could be the near end of: the system's wormholes to
+    /// mapped systems that no signature here is linked to. After a jump that is the one
+    /// just flown. Aliased ones first, like [`Sigs::link_options`].
+    pub(crate) fn open_holes(&self, sig: &Signature) -> Vec<Far> {
+        let (Some(snapshot), Some(here)) = (&self.snapshot, self.system()) else {
+            return Vec::new();
+        };
+        // One drawn as an unmapped hole is still nobody's: saying where it leads takes it
+        // off that node.
+        let mapped = sig
+            .connection_id
+            .and_then(|c| self.far(c))
+            .is_some_and(|far| far.name.is_some());
+        if mapped || !matches!(sig.group.as_str(), "wormhole" | "unknown") {
+            return Vec::new();
+        }
+        let mut holes: Vec<Far> = open_connections(
+            here,
+            &snapshot.systems,
+            &snapshot.connections,
+            &snapshot.signatures,
+        )
+        .into_iter()
+        .filter_map(|id| self.far(id))
+        .collect();
+        holes.sort_by(|a, b| match (&a.alias, &b.alias) {
+            (Some(x), Some(y)) => x.cmp(y),
+            (Some(_), None) => std::cmp::Ordering::Less,
+            (None, Some(_)) => std::cmp::Ordering::Greater,
+            (None, None) => a.name.cmp(&b.name),
+        });
+        holes
+    }
+
+    /// The signature scanned at the other end of one of the system's connections, as its
+    /// id and wormhole code: `ABC-123 H296`. Two holes can join the same two systems, and
+    /// this is what tells them apart.
+    pub(crate) fn other_end(&self, connection: i64) -> Option<String> {
+        let snapshot = self.snapshot.as_ref()?;
+        let here = self.system()?;
+        let far = snapshot.signatures.iter().find(|s| {
+            s.connection_id == Some(connection) && s.solar_system_id != here.solar_system_id
+        })?;
+        Some(
+            match self.type_of(far).and_then(|t| t.signature.as_deref()) {
+                Some(code) => format!("{} {code}", far.signature_id),
+                None => far.signature_id.clone(),
+            },
+        )
+    }
+
+    /// Whether any signature listed is offered a hole, so the rows have a return button to
+    /// make room for.
+    pub(crate) fn offers_return(&self) -> bool {
+        let (Some(snapshot), Some(here)) = (&self.snapshot, self.system()) else {
+            return false;
+        };
+        snapshot
+            .signatures
+            .iter()
+            .filter(|s| s.solar_system_id == here.solar_system_id)
+            .any(|s| !self.open_holes(s).is_empty())
+    }
+
+    /// How wide the rows' buttons are: a slot each for copy and the menu, and one for the
+    /// return button while some row has it.
+    fn actions_width(&self) -> f32 {
+        if self.offers_return() { 66.0 } else { 44.0 }
+    }
+}
+
+/// The wormhole connections of `here` that lead to a mapped system and that none of its
+/// signatures is linked to. A port of `openHoles` in
+/// `frontend/src/lib/signatures/open-holes.ts`; change both together.
+fn open_connections(
+    here: &PlacedSystem,
+    systems: &[PlacedSystem],
+    connections: &[Connection],
+    signatures: &[Signature],
+) -> Vec<i64> {
+    let claimed: HashSet<i64> = signatures
+        .iter()
+        .filter(|s| s.solar_system_id == here.solar_system_id)
+        .filter_map(|s| s.connection_id)
+        .collect();
+    connections
+        .iter()
+        .filter(|c| c.kind == ConnectionKind::Wormhole && !claimed.contains(&c.id))
+        .filter(|c| {
+            let far = if c.from_system == here.id {
+                c.to_system
+            } else if c.to_system == here.id {
+                c.from_system
+            } else {
+                return false;
+            };
+            // Nobody knows where an unmapped hole leads, and it is drawn for a signature.
+            systems.iter().any(|s| s.id == far)
+        })
+        .map(|c| c.id)
+        .collect()
 }
 
 /// `now`, `47m`, `3h`, `2d`: how old a row is, like the website's age column. Wormholes
@@ -798,10 +900,16 @@ pub(crate) fn panel_with(
         .as_ref()
         .map(|ask| ask_section(entity, sigs, ask, panel.pad, &theme));
     let footer = panel.footer(sigs.missing_in(&all).len());
-    let columns = sigs
-        .system()
-        .is_some()
-        .then(|| column_header(entity, &sigs.list, panel.pad, panel.columns, &theme));
+    let columns = sigs.system().is_some().then(|| {
+        column_header(
+            entity,
+            &sigs.list,
+            panel.pad,
+            panel.columns,
+            sigs.actions_width(),
+            &theme,
+        )
+    });
 
     div()
         .size_full()
@@ -1351,36 +1459,73 @@ impl Panel<'_> {
                         .text_color(theme.muted_foreground),
                 )
         };
+        // The hole just flown is usually the only one without a signature here: one press
+        // says this is it. With several, the menu lists them.
+        let menu_popup = Popup::Picker(Picker {
+            sig: key,
+            kind: PickerKind::Menu,
+            overlay: compact,
+        });
+        let holes = sigs.open_holes(sig);
+        let tip = |text: String| {
+            move |window: &mut Window, cx: &mut App| {
+                gpui_kit::component::tooltip::Tooltip::new(text.clone()).build(window, cx)
+            }
+        };
+        let back = match holes.as_slice() {
+            [] => None,
+            [hole] => {
+                let far = hole.alias.clone().or_else(|| hole.name.clone());
+                Some(
+                    icon_button("sig-return", "icons/corner-down-left.svg")
+                        .tooltip(tip(match sigs.other_end(hole.connection) {
+                            Some(scanned) => format!(
+                                "This is the hole to {} ({scanned})",
+                                far.unwrap_or_default()
+                            ),
+                            None => format!("This is the hole to {}", far.unwrap_or_default()),
+                        }))
+                        .on_click(choose(entity, key, SignatureEdit::Link(hole.connection))),
+                )
+            }
+            _ => Some(
+                icon_button("sig-return", "icons/corner-down-left.svg")
+                    .tooltip(tip("This is the hole to…".into()))
+                    .on_mouse_down(MouseButton::Left, toggle(entity, menu_popup)),
+            ),
+        };
+        // Three slots, each button always in its own, so the icons line up down the list
+        // whichever of them a row has.
+        let slot = || {
+            div()
+                .flex_none()
+                .size(rpx(20.0))
+                .flex()
+                .items_center()
+                .justify_center()
+        };
+        let returns = sigs.offers_return();
         div()
-            .w(rpx(44.0))
+            .w(rpx(sigs.actions_width()))
             .flex_none()
             .flex()
             .items_center()
             .justify_end()
             .gap(rpx(2.0))
-            .when(wormhole, |d| {
+            .when(returns, |d| d.child(slot().children(back)))
+            .child(slot().when(wormhole, |d| {
                 d.child(
                     icon_button("sig-copy", "icons/copy.svg")
                         .on_click(emit(entity, Command::CopyBookmark(key))),
                 )
-            })
+            }))
             .child(
                 icon_button("sig-menu", "icons/ellipsis-vertical.svg")
                     .relative()
                     .when(open == Some(PickerKind::Menu), |d| {
                         d.bg(theme.muted).child(probe(&sigs.anchor))
                     })
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        toggle(
-                            entity,
-                            Popup::Picker(Picker {
-                                sig: key,
-                                kind: PickerKind::Menu,
-                                overlay: compact,
-                            }),
-                        ),
-                    )
+                    .on_mouse_down(MouseButton::Left, toggle(entity, menu_popup))
                     .children(menu),
             )
     }
@@ -1527,12 +1672,14 @@ fn relist(
 }
 
 /// The list's column names, the sortable ones clickable: the same column again flips the
-/// direction, another starts it going up. Widths follow the rows'.
+/// direction, another starts it going up. Widths follow the rows', `actions` being the
+/// width of their buttons.
 fn column_header(
     entity: &Entity<Sigs>,
     list: &ListView,
     pad: Rems,
     columns: Columns,
+    actions: f32,
     theme: &Theme,
 ) -> Div {
     let head = |label: &'static str, column: Option<SortColumn>| {
@@ -1615,7 +1762,7 @@ fn column_header(
                     .justify_end(),
             )
         })
-        .child(div().w(rpx(44.0)).flex_none())
+        .child(div().w(rpx(actions)).flex_none())
 }
 
 /// One toggle per category, lit while it shows, like the website's panel header.
@@ -1959,7 +2106,7 @@ pub(crate) fn picker(
             body.children(search.map(|s| div().p_1().child(Input::new(s))))
                 .child(type_picker(sigs, sig, &query, &pick, theme))
         }
-        PickerKind::Menu => menu_picker(body, entity, sig, connection, theme),
+        PickerKind::Menu => menu_picker(body, entity, sigs, sig, connection, theme),
         PickerKind::Connection => connection_picker(body, entity, sigs, sig, theme),
     }
 }
@@ -2042,11 +2189,12 @@ pub(crate) fn type_picker(
     body
 }
 
-/// The row's menu: a wormhole's mass and lifetime and its connection's preserve mass,
-/// then delete.
+/// The row's menu: a wormhole's mass and lifetime and its connection's preserve mass, the
+/// holes an unlinked signature could be, then delete.
 fn menu_picker(
     mut body: Div,
     entity: &Entity<Sigs>,
+    sigs: &Sigs,
     sig: &Signature,
     connection: Option<&Connection>,
     theme: &Theme,
@@ -2102,6 +2250,33 @@ fn menu_picker(
                         },
                     ))
                     .child("Preserve mass"),
+            );
+        }
+        body = body.child(separator(theme));
+    }
+    // Picking one links it, which makes an unclassified signature a wormhole and, where
+    // the far end is named, a K162.
+    let holes = sigs.open_holes(sig);
+    if !holes.is_empty() {
+        body = body.child(heading("This is the hole to", theme));
+        for far in holes {
+            let id = far.connection;
+            let chip = option(format!("pick-{key}-hole-{id}"), theme).on_click(choose(
+                entity,
+                key,
+                SignatureEdit::Link(id),
+            ));
+            let scanned = sigs.other_end(id);
+            body = body.child(
+                far_label(chip, far, None, theme).when_some(scanned, |d, text| {
+                    d.child(
+                        div()
+                            .flex_none()
+                            .font_family(theme.mono_font_family.clone())
+                            .text_color(theme.muted_foreground)
+                            .child(text),
+                    )
+                }),
             );
         }
         body = body.child(separator(theme));
@@ -2475,8 +2650,8 @@ fn ask_option(
 mod tests {
     // Not a glob: GPUI has a `test` attribute of its own.
     use super::{
-        DateTime, ListView, Signature, SignatureType, Sigs, SortColumn, Utc, classes, leading_to,
-        matches_query,
+        Connection, DateTime, ListView, PlacedSystem, Signature, SignatureType, Sigs, SortColumn,
+        Utc, classes, leading_to, matches_query, open_connections,
     };
 
     fn hole(id: i64, code: &str, target_class: i64) -> SignatureType {
@@ -2525,6 +2700,45 @@ mod tests {
         assert!(matches_query(&frigate, "frig N"));
         assert!(matches_query(&frigate, "  wormhole  "));
         assert!(!matches_query(&frigate, "frig c6"));
+    }
+
+    #[test]
+    fn open_holes_are_the_mapped_wormholes_no_signature_here_claims() {
+        let system = |id: i64| -> PlacedSystem {
+            serde_json::from_value(serde_json::json!({
+                "id": id, "solar_system_id": id * 100, "name": format!("S{id}"),
+                "alias": null, "region": "", "security_status": 0.0,
+            }))
+            .unwrap()
+        };
+        let conn = |id: i64, from: i64, to: i64, kind: &str| -> Connection {
+            serde_json::from_value(serde_json::json!({
+                "id": id, "from_system": from, "to_system": to, "kind": kind,
+                "mass_status": null, "time_status": null,
+            }))
+            .unwrap()
+        };
+        let scanned = |solar_system_id, connection_id| Signature {
+            solar_system_id,
+            connection_id,
+            ..Default::default()
+        };
+        // 5 is a ghost: on no list of systems.
+        let systems = [system(1), system(2), system(3), system(4)];
+        let connections = [
+            conn(10, 2, 1, "wormhole"),
+            conn(11, 1, 3, "stargate"),
+            conn(12, 1, 4, "wormhole"),
+            conn(13, 1, 5, "wormhole"),
+            conn(14, 2, 4, "wormhole"),
+        ];
+        let open = |signatures: &[Signature]| {
+            open_connections(&systems[0], &systems, &connections, signatures)
+        };
+        assert_eq!(open(&[]), [10, 12]);
+        assert_eq!(open(&[scanned(100, Some(10)), scanned(100, None)]), [12]);
+        // The far side having its signature does not close this one.
+        assert_eq!(open(&[scanned(200, Some(10))]), [10, 12]);
     }
 
     fn sig(id: &str, name: Option<&str>) -> Signature {

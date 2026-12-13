@@ -11,10 +11,13 @@
 
 	let {
 		compact = false,
+		returnColumn = false,
 		sort,
 		onsort,
 	}: {
 		compact?: boolean;
+		/** The rows have a return button to make room for. */
+		returnColumn?: boolean;
 		sort?: { column: SortColumn; direction: 'asc' | 'desc' };
 		/** Omitted where the header is not sortable, which leaves the arrows off. */
 		onsort?: (column: SortColumn) => void;
@@ -31,5 +34,5 @@
 	<SortHeader column="type" {sort} {onsort} class="min-w-0 flex-1">Type</SortHeader>
 	<span class="min-w-0 flex-1">Conn</span>
 	<SortHeader column="age" {sort} {onsort} class="w-10 shrink-0 justify-end">Age</SortHeader>
-	<span class="w-12 shrink-0"></span>
+	<span class="shrink-0 {returnColumn ? 'w-18' : 'w-12'}"></span>
 </div>

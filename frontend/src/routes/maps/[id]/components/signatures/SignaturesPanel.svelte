@@ -46,6 +46,7 @@
 	import MismatchDialog from './MismatchDialog.svelte';
 	import { makeSignatureContext } from '$lib/map/signature-context';
 	import { deletedByPaste, pasteStatus } from '$lib/signatures/paste-diff';
+	import { offersReturn } from '$lib/signatures/open-holes';
 	import SignatureColumns, { SORT_COLUMNS } from '$lib/components/SignatureColumns.svelte';
 	import SignatureRow from '$lib/components/SignatureRow.svelte';
 	import PanelNotice from './PanelNotice.svelte';
@@ -74,6 +75,8 @@
 	// paste box that the server would refuse.
 	const systemId = $derived(solarSystemId(system));
 	const canWrite = $derived(map.canWrite && systemId !== null);
+	// The return button's slot is only kept while some row has the button.
+	const returnColumn = $derived(canWrite && system?.kind === 'system' && offersReturn(system, ctx));
 	// Followed into a system this tab does not draw: the node id is nobody's.
 	const unplaced = $derived(system.kind === 'system' && system.id === 0);
 	const compact = $derived(map.userSettings?.compact_signature_list ?? false);
@@ -492,7 +495,7 @@
 			{:else if canWrite && systemId !== null}
 				<RemovedOffer {map} solarSystemId={systemId} label={targetLabel} />
 			{/if}
-			<SignatureColumns {compact} sort={sort.current} onsort={sort.toggle} />
+			<SignatureColumns {compact} {returnColumn} sort={sort.current} onsort={sort.toggle} />
 
 			{#if creating}
 				<div
@@ -535,6 +538,7 @@
 						{compact}
 						{canWrite}
 						{showStaticsFirst}
+						{returnColumn}
 						status={rowStatus(sig)}
 						now={clock.current}
 					/>
