@@ -166,6 +166,64 @@ test('a teammate scanning after your paste is never offered for deletion', async
 	await ctx.close();
 });
 
+test('the return button names an unclassified signature as the hole just flown', async ({
+	browser,
+	api,
+}) => {
+	const mapId = await createMap(api, 'E2E SigReturn');
+	const near = await addSystem(api, mapId, J122515, { x: 200, y: 200 });
+	const far = await addSystem(api, mapId, JITA, { x: 500, y: 200 });
+	await api.post(`/api/maps/${mapId}/connections/add`, {
+		data: { map_id: mapId, from_system: far, to_system: near, kind: 'wormhole' },
+	});
+
+	const { page, ctx } = await openAsMember(browser, mapId, `?system=${J122515}`);
+	await pasteViaEvent(page, 'RET-401\tCosmic Signature\t\t\t0%\t1 AU');
+	const row = page.getByTestId('sig-row');
+	await expect(row.getByTestId('sig-connection')).toHaveCount(0);
+
+	// One hole here has no signature, so the row's return button is that hole.
+	await row.getByRole('button', { name: 'This is the hole to Jita' }).click();
+	// It is a wormhole now, and linked.
+	await expect(row.getByTestId('sig-connection')).toContainText('Jita');
+	const sigs = await (await api.get(`/api/maps/${mapId}/signatures`)).json();
+	expect(sigs[0].group).toBe('wormhole');
+
+	// With the hole taken there is nothing left to offer.
+	await expect(row.getByTestId('sig-return')).toHaveCount(0);
+	await row.getByRole('button', { name: 'Signature menu' }).click();
+	await expect(page.getByTestId('sig-return-hole')).toHaveCount(0);
+	await ctx.close();
+});
+
+test('a signature drawn as an unmapped hole can still be named as the hole just flown', async ({
+	browser,
+	api,
+}) => {
+	const mapId = await createMap(api, 'E2E SigReturnGhost');
+	await api.post(`/api/maps/${mapId}/update`, {
+		data: { map_id: mapId, ghost_unlinked_wormholes: true },
+	});
+	const near = await addSystem(api, mapId, J122515, { x: 200, y: 200 });
+	const far = await addSystem(api, mapId, JITA, { x: 500, y: 200 });
+	await api.post(`/api/maps/${mapId}/connections/add`, {
+		data: { map_id: mapId, from_system: far, to_system: near, kind: 'wormhole' },
+	});
+
+	const { page, ctx } = await openAsMember(browser, mapId, `?system=${J122515}`);
+	await pasteViaEvent(page, 'RET-501\tCosmic Signature\tWormhole\t\t100%\t1 AU');
+	const row = page.getByTestId('sig-row');
+	await expect(row.getByTestId('sig-connection')).toContainText('Unmapped');
+
+	await row.getByRole('button', { name: 'Signature menu' }).click();
+	await page.getByTestId('sig-return-hole').filter({ hasText: 'Jita' }).click();
+	await expect(row.getByTestId('sig-connection')).toContainText('Jita');
+	// The node it was drawn as went with the guess.
+	const map = await (await api.get(`/api/maps/${mapId}`)).json();
+	expect(map.connections).toHaveLength(1);
+	await ctx.close();
+});
+
 test('category change clears the connection link', async ({ browser, api }) => {
 	const mapId = await createMap(api, 'E2E SigRecat');
 	const near = await addSystem(api, mapId, J122515, { x: 200, y: 200 });

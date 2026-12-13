@@ -490,15 +490,26 @@ when nothing matched.
 - **Effect:** update the row. **Changing the group clears the catalog type, the
   connection link, and any wormhole state** (the legacy category-select behavior),
   unless a new type comes in the same call. A state edit is written to the hole, so a
-  linked connection and the signature at its other end show it too.
+  linked connection and the signature at its other end show it too. Giving the row a
+  named type (anything but K162) types an untyped signature at the hole's other end, as
+  under `link_signature`; the row being edited is never retyped by this.
 
 ### `link_signature(actor, map_id, signature_pk, connection_id) -> Signature`
 
 - **Auth:** `Member`.
-- **Validates:** the signature is a `wormhole` (else `Validation`); the connection is on
-  this map and **reaches the signature's system** (one of its endpoints is in that system).
-- **Effect:** the signature's hole and the connection's become one (`wormhole_link`),
-  with the worst state per field. Returns the signature *after* the merge.
+- **Validates:** the signature is a `wormhole` or `unknown` (else `Validation`); the
+  connection is on this map and **reaches the signature's system** (one of its endpoints
+  is in that system).
+- **Effect:** an `unknown` signature becomes a `wormhole`. The signature's hole and the
+  connection's become one (`wormhole_link`), with the worst state per field. Returns the
+  signature *after* the merge.
+- **The return side:** a hole has one named end and a K162 at the other. Once both ends
+  have a signature, one with a named type and one with none, the untyped one becomes the
+  K162 whose `target_class` is the class of the system the named one is in, or the bare
+  K162 where the catalog has none for that class (`type_return_side`). This is what the
+  clients' "This is the hole to" row menu relies on: after a jump, the hole just flown is
+  the one connection of the system with no signature on this side.
+- **Undo:** one step: the link, the group and both types go back.
 
 ### `unlink_signature(actor, map_id, signature_pk) -> Signature`
 

@@ -305,26 +305,43 @@ pub(in crate::maps) async fn apply_update_signature(
     });
     // An edit that took the scan out of the wormhole group let its connection go, which no
     // field of the edit names: the undo links it again once the group is back.
-    let inverse = match current.connection_id {
+    let relink = match current.connection_id {
         Some(old) if sig.connection_id != Some(old) => {
-            MapCommand::Sequence(crate::maps::command::Sequence {
+            Some(MapCommand::LinkSignature(LinkSignature {
                 map_id: cmd.map_id,
-                steps: vec![
-                    restore,
-                    MapCommand::LinkSignature(LinkSignature {
-                        map_id: cmd.map_id,
-                        signature_pk: cmd.signature_pk,
-                        connection_id: old,
-                    }),
-                ],
-            })
+                signature_pk: cmd.signature_pk,
+                connection_id: old,
+            }))
         }
-        _ => restore,
+        _ => None,
+    };
+    // Naming this end says what the other one is. Never this row itself: clearing a type
+    // by hand has to stay cleared.
+    let returned = if sig.signature_type_id.is_some()
+        && sig.signature_type_id != current.signature_type_id
+    {
+        super::type_return_side(tx, cmd.map_id, cmd.signature_pk, Some(cmd.signature_pk)).await?
+    } else {
+        crate::maps::command::Steps::default()
+    };
+    // This row first: with its old type back, taking the other end's away is not answered
+    // by the same rule.
+    let inverse = if relink.is_none() && returned.undo.is_empty() {
+        restore
+    } else {
+        let mut steps = vec![restore];
+        steps.extend(relink);
+        steps.extend(returned.undo);
+        MapCommand::Sequence(crate::maps::command::Sequence {
+            map_id: cmd.map_id,
+            steps,
+        })
     };
     let mut events = vec![MapEvent::SignatureChanged {
         map_id: cmd.map_id,
         solar_system_id: sig.solar_system_id,
     }];
+    events.extend(returned.events);
     if let Some(connection_id) = sig.connection_id {
         events.push(MapEvent::ConnectionChanged {
             map_id: cmd.map_id,

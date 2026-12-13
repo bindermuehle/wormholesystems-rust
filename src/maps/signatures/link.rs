@@ -10,6 +10,7 @@ use crate::maps::error::{MapError, Result};
 use crate::maps::ghost::carry_to_other_tabs;
 use crate::maps::naming::bookmark::{C1_TO_3, C4_TO_5};
 use crate::maps::store;
+use crate::maps::{MassStatus, SignatureGroup, TimeStatus, WormholeSize};
 use crate::realtime::MapEvent;
 
 use super::{Signature, UpdateSignature, fetch_signature_tx, is_wormhole};
@@ -25,8 +26,10 @@ pub struct LinkSignature {
 /// Link a wormhole signature to a connection as one of its ends. The signature's hole and
 /// the connection's become one, with the worst state per field (`wormhole_link`). Returns
 /// the signature *after* the merge. The signature must be a
-/// `wormhole`, and the connection must be on this map and have an endpoint in the
-/// signature's system.
+/// `wormhole`, or an `unknown` one, which this makes a wormhole, and the connection must
+/// be on this map and have an endpoint in the signature's system. Where the signature at
+/// the other end names the hole and this one has no type, or the other way round, the
+/// untyped one becomes the K162 leading back ([`type_return_side`]).
 pub async fn link_signature(pool: &PgPool, actor: Actor, cmd: LinkSignature) -> Result<Signature> {
     run(pool, actor, cmd).await
 }
@@ -55,6 +58,19 @@ async fn check_reaches(tx: &mut Tx<'_>, cmd: &LinkSignature, solar_system_id: i6
             "connection must be on this map and reach the signature's system".into(),
         ))
     }
+}
+
+/// File an unclassified signature under wormholes, which gives it a hole to link.
+async fn make_wormhole(tx: &mut Tx<'_>, cmd: &LinkSignature) -> Result<()> {
+    sqlx::query!(
+        r#"update signatures set "group" = 'wormhole'
+           where id = $1 and map_id = map_root($2)"#,
+        cmd.signature_pk,
+        cmd.map_id,
+    )
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
 }
 
 /// Which signatures to look at for a type the map can now say more exactly.
@@ -132,18 +148,135 @@ pub(in crate::maps) async fn narrow_types(
     Ok(Steps { undo, events })
 }
 
+/// A hole has one named end, and its other end is a K162 that leads back to the system
+/// the named one is in. So where one signature of a hole says which hole it is and the one
+/// at the other end has no type yet, that one is the K162 of that class, or the bare K162
+/// where the catalog has none for it. `signature_pk` is either end; `except` is one the
+/// rule leaves alone, for an edit that must not be answered by a change to its own row.
+/// Returns the undo of each change and what to announce.
+pub(in crate::maps) async fn type_return_side(
+    tx: &mut Tx<'_>,
+    map_id: i64,
+    signature_pk: i64,
+    except: Option<i64>,
+) -> Result<Steps> {
+    let typed = sqlx::query!(
+        r#"update signatures open
+           set signature_type_id = k162.id, updated_at = now()
+           from signatures named
+           join signature_types nt on nt.id = named.signature_type_id
+           join solar_systems far on far.id = named.solar_system_id,
+           lateral (
+               select t.id from signature_types t
+               where t.signature = 'K162'
+                 and t.signature_category_id = nt.signature_category_id
+                 and (t.target_class = far.wormhole_class_id or t.target_class is null)
+               order by t.target_class nulls last
+               limit 1
+           ) k162
+           where open.map_id = map_root($1)
+             and open.wormhole_id = named.wormhole_id and open.id <> named.id
+             and $2 in (open.id, named.id)
+             and ($3::bigint is null or open.id <> $3)
+             and open."group" = 'wormhole' and open.signature_type_id is null
+             and nt.signature is not null and nt.signature <> 'K162'
+           returning open.id, open.solar_system_id"#,
+        map_id,
+        signature_pk,
+        except,
+    )
+    .fetch_all(&mut **tx)
+    .await?;
+
+    let undo = typed
+        .iter()
+        .map(|row| {
+            MapCommand::UpdateSignature(UpdateSignature {
+                map_id,
+                signature_pk: row.id,
+                signature_type_id: Some(None),
+                ..UpdateSignature::default()
+            })
+        })
+        .collect();
+    let events = typed
+        .iter()
+        .map(|row| MapEvent::SignatureChanged {
+            map_id,
+            solar_system_id: row.solar_system_id,
+        })
+        .collect();
+    Ok(Steps { undo, events })
+}
+
+/// What takes a link back, but for the types it changed: the signature as `sig` had it
+/// and the connection in the state it was in before the two were merged.
+fn undo_link(
+    cmd: &LinkSignature,
+    sig: &Signature,
+    (mass_status, time_status, size): (
+        Option<MassStatus>,
+        Option<TimeStatus>,
+        Option<WormholeSize>,
+    ),
+) -> Vec<MapCommand> {
+    // Undo takes the link back first, so the old life-cycle state goes back onto this
+    // signature alone and the connection's own state can be put back beside it. Then the
+    // connection goes back to the signature this link took it from, if any.
+    let unlink = match sig.connection_id {
+        Some(old) if old == cmd.connection_id => None,
+        Some(old) => Some(MapCommand::LinkSignature(LinkSignature {
+            map_id: cmd.map_id,
+            signature_pk: cmd.signature_pk,
+            connection_id: old,
+        })),
+        None => Some(MapCommand::UnlinkSignature(UnlinkSignature {
+            map_id: cmd.map_id,
+            signature_pk: cmd.signature_pk,
+        })),
+    };
+    let restore_state = MapCommand::UpdateSignature(UpdateSignature {
+        map_id: cmd.map_id,
+        signature_pk: cmd.signature_pk,
+        signature_id: None,
+        group: None,
+        signature_type_id: None,
+        name: None,
+        size: Some(sig.size),
+        mass_status: Some(sig.mass_status),
+        time_status: Some(sig.time_status),
+    });
+    let restore_connection = MapCommand::SetConnectionStatus(SetConnectionStatus {
+        map_id: cmd.map_id,
+        connection_id: cmd.connection_id,
+        mass_status: Some(mass_status),
+        time_status: Some(time_status),
+        size: Some(size),
+        ..SetConnectionStatus::default()
+    });
+    let mut steps: Vec<MapCommand> = unlink.into_iter().collect();
+    steps.extend([restore_state, restore_connection]);
+    steps
+}
+
 pub(in crate::maps) async fn apply_link_signature(
     tx: &mut Tx<'_>,
     cmd: LinkSignature,
 ) -> Result<Effect> {
     let sig = fetch_signature_tx(tx, cmd.map_id, cmd.signature_pk).await?;
-    if !is_wormhole(sig.group) {
+    // A signature nobody has classified is one until somebody says it is a hole, and
+    // naming its connection says so. A site is not a hole, whatever it is linked to.
+    let promoted = sig.group == SignatureGroup::Unknown;
+    if !promoted && !is_wormhole(sig.group) {
         return Err(MapError::Validation(
             "only a wormhole signature can link to a connection".into(),
         ));
     }
 
     check_reaches(tx, &cmd, sig.solar_system_id).await?;
+    if promoted {
+        make_wormhole(tx, &cmd).await?;
+    }
 
     // One signature per side: the group's state is the hole's, and two signatures sharing
     // it would mean two scans of one hole. Saying "this one is the hole" therefore lets
@@ -177,47 +310,31 @@ pub(in crate::maps) async fn apply_link_signature(
         .await?;
 
     let narrow = Narrow::Connection(cmd.connection_id);
-    let retyped = narrow_types(tx, cmd.map_id, narrow).await?.undo;
+    let mut retyped = narrow_types(tx, cmd.map_id, narrow).await?.undo;
+    let returned = type_return_side(tx, cmd.map_id, cmd.signature_pk, None).await?;
+    retyped.extend(returned.undo);
 
     // Re-read: the merge may have changed the state this signature shows.
     let linked = fetch_signature_tx(tx, cmd.map_id, cmd.signature_pk).await?;
-    // Undo takes the link back first, so the old life-cycle state goes back onto this
-    // signature alone and the connection's own state can be put back beside it. Then the
-    // connection goes back to the signature this link took it from, if any.
-    let unlink = match sig.connection_id {
-        Some(old) if old == cmd.connection_id => None,
-        Some(old) => Some(MapCommand::LinkSignature(LinkSignature {
-            map_id: cmd.map_id,
-            signature_pk: cmd.signature_pk,
-            connection_id: old,
-        })),
-        None => Some(MapCommand::UnlinkSignature(UnlinkSignature {
-            map_id: cmd.map_id,
-            signature_pk: cmd.signature_pk,
-        })),
-    };
-    let restore_state = MapCommand::UpdateSignature(UpdateSignature {
-        map_id: cmd.map_id,
-        signature_pk: cmd.signature_pk,
-        signature_id: None,
-        group: None,
-        signature_type_id: None,
-        name: None,
-        size: Some(sig.size),
-        mass_status: Some(sig.mass_status),
-        time_status: Some(sig.time_status),
-    });
-    let restore_connection = MapCommand::SetConnectionStatus(SetConnectionStatus {
-        map_id: cmd.map_id,
-        connection_id: cmd.connection_id,
-        mass_status: Some(connection.mass_status),
-        time_status: Some(connection.time_status),
-        size: Some(connection.size),
-        ..SetConnectionStatus::default()
-    });
-    let mut steps: Vec<MapCommand> = unlink.into_iter().collect();
-    steps.extend([restore_state, restore_connection]);
+    let mut steps = undo_link(
+        &cmd,
+        &sig,
+        (
+            connection.mass_status,
+            connection.time_status,
+            connection.size,
+        ),
+    );
     steps.extend(retyped);
+    // After the types are back, which only a wormhole has.
+    steps.extend(promoted.then(|| {
+        MapCommand::UpdateSignature(UpdateSignature {
+            map_id: cmd.map_id,
+            signature_pk: cmd.signature_pk,
+            group: Some(SignatureGroup::Unknown),
+            ..UpdateSignature::default()
+        })
+    }));
     steps.extend(displaced.map(|signature_pk| {
         MapCommand::LinkSignature(LinkSignature {
             map_id: cmd.map_id,
@@ -248,7 +365,8 @@ pub(in crate::maps) async fn apply_link_signature(
         CommandOutput::Signature(Box::new(linked)),
     )
     .undo_with(inverse)
-    .emit_all(events.into_iter().chain(elsewhere.events)))
+    .emit_all(events.into_iter().chain(elsewhere.events))
+    .emit_all(returned.events))
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS, utoipa::ToSchema)]

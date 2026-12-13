@@ -492,6 +492,174 @@ async fn linking_a_class_group_k162_names_the_class_it_leads_to() {
     assert_eq!(linked.signature_type_id, Some(K162));
 }
 
+/// The far side of a named hole is a K162 back to where the named end is. Saying which
+/// signature that far side is types it, and makes a hole of one nobody had classified.
+#[tokio::test]
+async fn the_other_end_of_a_named_hole_is_a_k162() {
+    use wormholesystems::maps::history::{MapIdBody, redo, undo};
+
+    const C2: i64 = 31_000_002;
+    let (pool, _db) = common::db::fresh().await;
+    let w = world(&pool).await;
+    seed_catalog(&pool).await;
+    seed_wormhole_system(&pool, C2, 2).await;
+    let a = place(&pool, w.owner, w.map_id, SYS_A).await;
+    let b = place(&pool, w.owner, w.map_id, C2).await;
+    let conn = connect(&pool, w.owner, w.map_id, a, b).await;
+    let scan = |system, signature_id: &str, group, type_id| AddSignature {
+        map_id: w.map_id,
+        solar_system_id: system,
+        signature_id: signature_id.into(),
+        group,
+        signature_type_id: type_id,
+        ..Default::default()
+    };
+    let link = |signature_pk| LinkSignature {
+        map_id: w.map_id,
+        signature_pk,
+        connection_id: conn.id,
+    };
+    let find = |sigs: &[Signature], id| sigs.iter().find(|s| s.id == id).unwrap().clone();
+
+    // The named end is in the C2, so the K162 in Jita leads to a C2.
+    let wormhole = SignatureGroup::Wormhole;
+    let named = add_signature(&pool, w.owner, scan(C2, "ABC-123", wormhole, Some(C247)))
+        .await
+        .unwrap();
+    link_signature(&pool, w.owner, link(named.id))
+        .await
+        .unwrap();
+    let back = add_signature(
+        &pool,
+        w.owner,
+        scan(SYS_A, "DEF-456", SignatureGroup::Unknown, None),
+    )
+    .await
+    .unwrap();
+    let linked = link_signature(&pool, w.owner, link(back.id)).await.unwrap();
+    assert_eq!(linked.group, SignatureGroup::Wormhole);
+    assert_eq!(linked.connection_id, Some(conn.id));
+    assert_eq!(linked.signature_type_id, Some(K162_C2));
+
+    undo(&pool, w.owner, MapIdBody { map_id: w.map_id })
+        .await
+        .unwrap();
+    let sigs = list_signatures(&pool, w.owner, w.map_id).await.unwrap();
+    let undone = find(&sigs, back.id);
+    assert_eq!(undone.group, SignatureGroup::Unknown);
+    assert_eq!(undone.connection_id, None);
+    assert_eq!(undone.signature_type_id, None);
+    assert_eq!(find(&sigs, named.id).signature_type_id, Some(C247));
+
+    redo(&pool, w.owner, MapIdBody { map_id: w.map_id })
+        .await
+        .unwrap();
+    let sigs = list_signatures(&pool, w.owner, w.map_id).await.unwrap();
+    assert_eq!(find(&sigs, back.id).signature_type_id, Some(K162_C2));
+
+    // Cleared by hand, it stays cleared: the rule answers a link or the other end being
+    // named, not an edit of the row itself.
+    let retype = |signature_pk, type_id| UpdateSignature {
+        map_id: w.map_id,
+        signature_pk,
+        signature_type_id: Some(type_id),
+        ..Default::default()
+    };
+    let cleared = update_signature(&pool, w.owner, retype(back.id, None))
+        .await
+        .unwrap();
+    assert_eq!(cleared.signature_type_id, None);
+
+    // Naming the other end again says it once more, and undoing that takes both back.
+    update_signature(&pool, w.owner, retype(named.id, None))
+        .await
+        .unwrap();
+    update_signature(&pool, w.owner, retype(named.id, Some(C247)))
+        .await
+        .unwrap();
+    let sigs = list_signatures(&pool, w.owner, w.map_id).await.unwrap();
+    assert_eq!(find(&sigs, back.id).signature_type_id, Some(K162_C2));
+    undo(&pool, w.owner, MapIdBody { map_id: w.map_id })
+        .await
+        .unwrap();
+    let sigs = list_signatures(&pool, w.owner, w.map_id).await.unwrap();
+    assert_eq!(find(&sigs, named.id).signature_type_id, None);
+    assert_eq!(find(&sigs, back.id).signature_type_id, None);
+}
+
+/// The catalog has no K162 for every class. Where it has none, the far side is the bare
+/// one, and a far side somebody already typed is not touched.
+#[tokio::test]
+async fn a_return_side_without_a_class_of_its_own_is_a_bare_k162() {
+    const C2: i64 = 31_000_002;
+    let (pool, _db) = common::db::fresh().await;
+    let w = world(&pool).await;
+    seed_catalog(&pool).await;
+    seed_wormhole_system(&pool, C2, 2).await;
+    let a = place(&pool, w.owner, w.map_id, SYS_A).await;
+    let b = place(&pool, w.owner, w.map_id, C2).await;
+    let conn = connect(&pool, w.owner, w.map_id, a, b).await;
+    let scan = |system, signature_id: &str, type_id| AddSignature {
+        map_id: w.map_id,
+        solar_system_id: system,
+        signature_id: signature_id.into(),
+        group: SignatureGroup::Wormhole,
+        signature_type_id: type_id,
+        ..Default::default()
+    };
+    let link = |signature_pk| LinkSignature {
+        map_id: w.map_id,
+        signature_pk,
+        connection_id: conn.id,
+    };
+
+    // Named in Jita this time, which the test catalog has no K162 for.
+    let named = add_signature(&pool, w.owner, scan(SYS_A, "ABC-123", Some(C247)))
+        .await
+        .unwrap();
+    let back = add_signature(&pool, w.owner, scan(C2, "DEF-456", None))
+        .await
+        .unwrap();
+    link_signature(&pool, w.owner, link(back.id)).await.unwrap();
+    // The untyped end was linked first: the named one arriving types it.
+    link_signature(&pool, w.owner, link(named.id))
+        .await
+        .unwrap();
+    let sigs = list_signatures(&pool, w.owner, w.map_id).await.unwrap();
+    let back = sigs.iter().find(|s| s.id == back.id).unwrap();
+    assert_eq!(back.signature_type_id, Some(K162));
+
+    // Two K162s are nobody's news, and neither is changed.
+    let other = connect(&pool, w.owner, w.map_id, b, a).await;
+    let one = add_signature(&pool, w.owner, scan(SYS_A, "GHI-789", Some(K162)))
+        .await
+        .unwrap();
+    let two = add_signature(&pool, w.owner, scan(C2, "JKL-012", None))
+        .await
+        .unwrap();
+    for pk in [one.id, two.id] {
+        link_signature(
+            &pool,
+            w.owner,
+            LinkSignature {
+                map_id: w.map_id,
+                signature_pk: pk,
+                connection_id: other.id,
+            },
+        )
+        .await
+        .unwrap();
+    }
+    let sigs = list_signatures(&pool, w.owner, w.map_id).await.unwrap();
+    assert_eq!(
+        sigs.iter()
+            .find(|s| s.id == two.id)
+            .unwrap()
+            .signature_type_id,
+        None
+    );
+}
+
 /// An identified wormhole type dictates the group's size: linking applies it, manual edits
 /// on either side are overridden, and only losing the identification (retyped to K162,
 /// unlinked) lets a manual size stick again, keeping the size the group had.

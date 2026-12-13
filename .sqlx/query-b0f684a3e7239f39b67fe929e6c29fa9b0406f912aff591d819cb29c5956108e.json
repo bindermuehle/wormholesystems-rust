@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update signatures set \"group\" = 'wormhole'\n           where id = $1 and map_id = map_root($2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b0f684a3e7239f39b67fe929e6c29fa9b0406f912aff591d819cb29c5956108e"
+}
