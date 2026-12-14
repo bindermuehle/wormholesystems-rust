@@ -106,7 +106,8 @@ test('notes cannot run script', async ({ page, api }) => {
 	// Rendered from what the server sends back too, not just the optimistic copy.
 	await reloadApp(page);
 	await expect(card.locator('strong', { hasText: 'kept' })).toBeVisible();
-	const img = card.locator('img');
+	// The one in the notes: the header has the author's portrait.
+	const img = card.locator('.prose img');
 	await expect(img).toHaveCount(1);
 	await expect(img).not.toHaveAttribute('onerror');
 	await expect(card.getByText('bait')).toBeVisible();
