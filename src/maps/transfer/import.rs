@@ -405,7 +405,16 @@ async fn import_solarsystems(
              values (map_root($1), $2, $3, $4, $5)
              on conflict (map_id, solar_system_id)
              do update set status = excluded.status, occupying_group = excluded.occupying_group,
-                 notes = excluded.notes, updated_at = now()",
+                 notes = excluded.notes, updated_at = now(),
+                 -- A file does not say who wrote its notes, so different ones have no author.
+                 notes_created_at = case when excluded.notes is not distinct from map_systems.notes
+                                         then map_systems.notes_created_at end,
+                 notes_created_by = case when excluded.notes is not distinct from map_systems.notes
+                                         then map_systems.notes_created_by end,
+                 notes_updated_at = case when excluded.notes is not distinct from map_systems.notes
+                                         then map_systems.notes_updated_at end,
+                 notes_updated_by = case when excluded.notes is not distinct from map_systems.notes
+                                         then map_systems.notes_updated_by end",
             map_id,
             id,
             entry.status as SystemStatus,

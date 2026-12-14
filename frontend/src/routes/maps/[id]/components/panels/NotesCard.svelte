@@ -7,9 +7,14 @@
 
 	import { ApiError } from '$lib/api/client';
 	import { q } from '$lib/api/queries';
+	import { timeAgo } from '$lib/format';
+	import { tickingMs } from '$lib/now.svelte';
 	import { renderMarkdown } from '$lib/markdown';
 	import type { MapSystemView } from '$lib/api/types/MapSystemView';
+	import type { NotesStamp } from '$lib/api/types/NotesStamp';
+	import EveImage from '$lib/components/EveImage.svelte';
 	import { Button } from '$lib/components/ui/button';
+	import * as Tooltip from '$lib/components/ui/tooltip';
 	import { Textarea } from '$lib/components/ui/textarea';
 	import MapPanel from '$lib/components/map-panel/MapPanel.svelte';
 	import MapPanelContent from '$lib/components/map-panel/MapPanelContent.svelte';
@@ -36,6 +41,22 @@
 	// refetch never re-asks or closes the editor; only looking at a different system does.
 	const details = createQuery(() => q.systemDetails(map.mapId, system.id));
 	const notes = $derived(details.data?.notes ?? null);
+
+	const clock = tickingMs(30_000);
+	// Who wrote the notes and who changed them last. Notes older than the record of it
+	// have no author, and say nothing until somebody edits them. Checked against the notes
+	// themselves, which a save clears here before the server has answered.
+	const written = $derived(notes ? (details.data?.notes_created ?? null) : null);
+	const edited = $derived(notes ? (details.data?.notes_edited ?? null) : null);
+	// One face when the author is the last editor too, and none for a character who is gone.
+	const faces = $derived(
+		[...new Set([written?.character_id, edited?.character_id])].filter((id) => id != null),
+	);
+	/** "by Scout One, 3h ago", or only the age when the character is gone. */
+	function stamped(stamp: NotesStamp): string {
+		const age = timeAgo(stamp.at, new Date(clock.current));
+		return stamp.by ? `by ${stamp.by}, ${age}` : age;
+	}
 	// Member-gated: a viewer's 403 (or a 404) hides the panel rather than erroring.
 	const hidden = $derived(
 		details.error instanceof ApiError &&
@@ -94,6 +115,32 @@
 	<MapPanel testid="notes-card">
 		<MapPanelHeader>
 			Notes
+			{#if written || edited}
+				<Tooltip.Root>
+					<Tooltip.Trigger
+						class="ml-2 flex items-center gap-1.5 normal-case"
+						data-testid="notes-byline"
+					>
+						{#if faces.length}
+							<span class="flex -space-x-1.5">
+								{#each faces as id (id)}
+									<EveImage
+										kind="character"
+										{id}
+										class="size-4 rounded-full ring-1 ring-background"
+									/>
+								{/each}
+							</span>
+						{/if}
+						{timeAgo((edited ?? written)!.at, new Date(clock.current))}
+					</Tooltip.Trigger>
+					<!-- The tooltip lays its content out in a row; this one is up to two lines. -->
+					<Tooltip.Content class="flex-col items-start gap-0.5" data-testid="notes-authors">
+						{#if written}<div>Written {stamped(written)}</div>{/if}
+						{#if edited}<div>Edited {stamped(edited)}</div>{/if}
+					</Tooltip.Content>
+				</Tooltip.Root>
+			{/if}
 			{#snippet actions()}
 				{#if editing}
 					<Button variant="ghost" class="h-5 px-1.5 text-[10px]" onclick={() => (editing = false)}>

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select mss.solar_system_id,\n                  coalesce(d.status, 'unknown') as \"status!: super::SystemStatus\",\n                  d.occupying_group, d.notes\n           from map_solar_systems mss\n           left join map_systems d\n               on d.map_id = map_root($2) and d.solar_system_id = mss.solar_system_id\n           where mss.id = $1 and mss.map_id = $2",
+  "query": "select mss.solar_system_id,\n                  coalesce(d.status, 'unknown') as \"status!: super::SystemStatus\",\n                  d.occupying_group\n           from map_solar_systems mss\n           left join map_systems d\n               on d.map_id = map_root($2) and d.solar_system_id = mss.solar_system_id\n           where mss.id = $1 and mss.map_id = $2",
   "describe": {
     "columns": [
       {
@@ -44,17 +44,6 @@
             "name": "occupying_group"
           }
         }
-      },
-      {
-        "ordinal": 3,
-        "name": "notes",
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "map_systems",
-            "name": "notes"
-          }
-        }
       }
     ],
     "parameters": {
@@ -66,9 +55,8 @@
     "nullable": [
       true,
       null,
-      true,
       true
     ]
   },
-  "hash": "95149d1efbfbf90915156770d9a2b5d6ffe5eab7966aa623efde3cbb058b8a97"
+  "hash": "631e81b2f9c00b8a9ae74c7f89d9d8d027b4b43475f1b7350d1da906baaaf30b"
 }

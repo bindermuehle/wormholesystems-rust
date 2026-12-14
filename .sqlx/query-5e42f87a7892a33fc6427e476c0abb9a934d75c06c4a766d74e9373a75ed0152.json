@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select now() as \"now!\", acting_character() as author",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "now!",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "author",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "5e42f87a7892a33fc6427e476c0abb9a934d75c06c4a766d74e9373a75ed0152"
+}

@@ -1,0 +1,96 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select d.notes as \"notes?\",\n                  d.notes_created_at as \"created_at?\", cb.name as \"created_by?\",\n                  cb.id as \"created_by_id?\", ub.id as \"edited_by_id?\",\n                  -- Still as first written: there is no edit to speak of.\n                  case when d.notes_updated_at is distinct from d.notes_created_at\n                       then d.notes_updated_at end as \"edited_at?\",\n                  ub.name as \"edited_by?\"\n           from map_solar_systems mss\n           left join map_systems d\n               on d.map_id = map_root($1) and d.solar_system_id = mss.solar_system_id\n           left join characters cb on cb.id = d.notes_created_by\n           left join characters ub on ub.id = d.notes_updated_by\n           where mss.id = $2 and mss.map_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "notes?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "map_systems",
+            "name": "notes"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "created_at?",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "map_systems",
+            "name": "notes_created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "created_by?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "characters",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "created_by_id?",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "characters",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "edited_by_id?",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "characters",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "edited_at?",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "edited_by?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "characters",
+            "name": "name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      null,
+      true
+    ]
+  },
+  "hash": "f54f13f1be35c4103abf0e5f24d4ede8d4602d441ac290b457df7da3020843b7"
+}
