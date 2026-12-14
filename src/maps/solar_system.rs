@@ -502,41 +502,186 @@ pub struct SetNotes {
     pub expected: Option<Option<String>>,
 }
 
+/// Notes as their row holds them: the text, who wrote it first and who changed it last.
+/// Notes older than the columns have no author, and a character deleted since is gone
+/// from them too.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StoredNotes {
+    pub text: String,
+    pub created_at: Option<DateTime<Utc>>,
+    pub created_by: Option<i64>,
+    pub updated_at: Option<DateTime<Utc>>,
+    pub updated_by: Option<i64>,
+}
+
+/// Put a system's notes back exactly as they were, authors and times included, or take
+/// them away again. Internal, the inverse of [`SetNotes`] and of itself.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RestoreNotes {
+    pub map_id: i64,
+    pub map_solar_system_id: i64,
+    pub notes: Option<StoredNotes>,
+}
+
 /// Set or clear a placed system's notes (markdown free text). Member+ only, like every
-/// other intel write; upserts the map's row for the system.
+/// other intel write; upserts the map's row for the system. The first to write them stays
+/// their author through later edits, until they are cleared.
 pub async fn set_notes(pool: &PgPool, actor: Actor, cmd: SetNotes) -> Result<()> {
     run(pool, actor, cmd).await
 }
 
 pub(super) async fn apply_set_notes(tx: &mut Tx<'_>, cmd: SetNotes) -> Result<Effect> {
-    let before = intel(tx, cmd.map_id, cmd.map_solar_system_id).await?;
+    let before = notes_of(tx, cmd.map_id, cmd.map_solar_system_id).await?;
+    let stored = before.as_ref().map_or("", |notes| notes.text.as_str());
     // The map's lock is held, so nothing can land between this read and the write. Empty
     // and absent are the same note.
     if let Some(expected) = &cmd.expected
-        && expected.as_deref().unwrap_or_default() != before.notes.as_deref().unwrap_or_default()
+        && expected.as_deref().unwrap_or_default() != stored
     {
         return Err(MapError::Conflict(
             "someone else edited these notes since you opened them".into(),
         ));
     }
-    let change = IntelChange {
-        notes: TextChange::Set(cmd.notes.clone()),
-        ..IntelChange::default()
+    let notes = match cmd.notes.as_deref().filter(|text| !text.is_empty()) {
+        None => None,
+        // Saved as they stood: nobody edited anything, so nobody is named for it.
+        Some(text) if text == stored => before.clone(),
+        Some(text) => {
+            let stamp = sqlx::query!(r#"select now() as "now!", acting_character() as author"#)
+                .fetch_one(&mut **tx)
+                .await?;
+            let (created_at, created_by) = match &before {
+                Some(before) => (before.created_at, before.created_by),
+                None => (Some(stamp.now), stamp.author),
+            };
+            Some(StoredNotes {
+                text: text.to_string(),
+                created_at,
+                created_by,
+                updated_at: Some(stamp.now),
+                updated_by: stamp.author,
+            })
+        }
     };
-    let elsewhere = write_intel(tx, cmd.map_id, cmd.map_solar_system_id, &change).await?;
-    let inverse = MapCommand::SetNotes(SetNotes {
-        notes: before.notes,
-        expected: None,
-        ..cmd
-    });
-    Ok(intel_changed(
+    let elsewhere = write_notes(tx, cmd.map_id, cmd.map_solar_system_id, notes.as_ref()).await?;
+    Ok(notes_changed(
         "systems.notes",
         "edited notes",
         cmd.map_id,
         cmd.map_solar_system_id,
-        inverse,
+        before,
     )
     .emit_all(elsewhere))
+}
+
+pub(super) async fn apply_restore_notes(tx: &mut Tx<'_>, cmd: RestoreNotes) -> Result<Effect> {
+    let before = notes_of(tx, cmd.map_id, cmd.map_solar_system_id).await?;
+    let elsewhere =
+        write_notes(tx, cmd.map_id, cmd.map_solar_system_id, cmd.notes.as_ref()).await?;
+    Ok(notes_changed(
+        "systems.notes_restored",
+        "put notes back",
+        cmd.map_id,
+        cmd.map_solar_system_id,
+        before,
+    )
+    .emit_all(elsewhere))
+}
+
+/// The notes on a placement's system, if any are written. Refuses a ghost as the rest of
+/// the intel does.
+async fn notes_of(
+    tx: &mut Tx<'_>,
+    map_id: i64,
+    map_solar_system_id: i64,
+) -> Result<Option<StoredNotes>> {
+    let row = sqlx::query!(
+        r#"select mss.solar_system_id, d.notes as "notes?",
+                  d.notes_created_at as "created_at?", d.notes_created_by as "created_by?",
+                  d.notes_updated_at as "updated_at?", d.notes_updated_by as "updated_by?"
+           from map_solar_systems mss
+           left join map_systems d
+               on d.map_id = map_root($2) and d.solar_system_id = mss.solar_system_id
+           where mss.id = $1 and mss.map_id = $2"#,
+        map_solar_system_id,
+        map_id,
+    )
+    .fetch_optional(&mut **tx)
+    .await?
+    .ok_or(MapError::NotFound)?;
+    if row.solar_system_id.is_none() {
+        return Err(MapError::Validation(
+            "assign a system to that hole before recording intel on it".into(),
+        ));
+    }
+    Ok(row
+        .notes
+        .filter(|text| !text.is_empty())
+        .map(|text| StoredNotes {
+            text,
+            created_at: row.created_at,
+            created_by: row.created_by,
+            updated_at: row.updated_at,
+            updated_by: row.updated_by,
+        }))
+}
+
+/// Write the notes of the system behind a placement, or clear them with `None`. The row
+/// is the map's, as in [`write_intel`], and the other tabs' events come back the same way.
+async fn write_notes(
+    tx: &mut Tx<'_>,
+    map_id: i64,
+    map_solar_system_id: i64,
+    notes: Option<&StoredNotes>,
+) -> Result<Vec<MapEvent>> {
+    sqlx::query!(
+        "insert into map_systems
+             (map_id, solar_system_id, notes, notes_created_at, notes_created_by,
+              notes_updated_at, notes_updated_by)
+         -- A character deleted since the notes were written cannot be named by ones put back.
+         select map_root($1), solar_system_id, $3, $4,
+                (select id from characters where id = $5), $6,
+                (select id from characters where id = $7)
+         from map_solar_systems where id = $2 and map_id = $1
+         on conflict (map_id, solar_system_id) do update set
+             notes = excluded.notes,
+             notes_created_at = excluded.notes_created_at,
+             notes_created_by = excluded.notes_created_by,
+             notes_updated_at = excluded.notes_updated_at,
+             notes_updated_by = excluded.notes_updated_by,
+             updated_at = now()",
+        map_id,
+        map_solar_system_id,
+        notes.map(|n| n.text.as_str()),
+        notes.and_then(|n| n.created_at),
+        notes.and_then(|n| n.created_by),
+        notes.and_then(|n| n.updated_at),
+        notes.and_then(|n| n.updated_by),
+    )
+    .execute(&mut **tx)
+    .await?;
+    super::tabs::drawn_elsewhere(tx, map_id, map_solar_system_id).await
+}
+
+/// The effect of a notes write: undone by putting back what was written before.
+fn notes_changed(
+    kind: &'static str,
+    label: &'static str,
+    map_id: i64,
+    map_solar_system_id: i64,
+    before: Option<StoredNotes>,
+) -> Effect {
+    intel_changed(
+        kind,
+        label,
+        map_id,
+        map_solar_system_id,
+        MapCommand::RestoreNotes(RestoreNotes {
+            map_id,
+            map_solar_system_id,
+            notes: before,
+        }),
+    )
 }
 
 /// The longest a callout may be: it is read off a node at a glance.
@@ -752,7 +897,6 @@ fn callout_changed(
 struct Intel {
     status: super::SystemStatus,
     occupier: Option<String>,
-    notes: Option<String>,
 }
 
 /// Which intel columns a write sets. `None` leaves the status as it is.
@@ -760,7 +904,6 @@ struct Intel {
 struct IntelChange {
     status: Option<super::SystemStatus>,
     occupier: TextChange,
-    notes: TextChange,
 }
 
 /// A text column a write leaves alone or sets, where setting `None` clears it.
@@ -790,7 +933,7 @@ async fn intel(tx: &mut Tx<'_>, map_id: i64, map_solar_system_id: i64) -> Result
     let row = sqlx::query!(
         r#"select mss.solar_system_id,
                   coalesce(d.status, 'unknown') as "status!: super::SystemStatus",
-                  d.occupying_group, d.notes
+                  d.occupying_group
            from map_solar_systems mss
            left join map_systems d
                on d.map_id = map_root($2) and d.solar_system_id = mss.solar_system_id
@@ -809,7 +952,6 @@ async fn intel(tx: &mut Tx<'_>, map_id: i64, map_solar_system_id: i64) -> Result
     Ok(Intel {
         status: row.status,
         occupier: row.occupying_group,
-        notes: row.notes,
     })
 }
 
@@ -830,22 +972,19 @@ async fn write_intel(
     )]
     sqlx::query!(
         "insert into map_systems
-             (map_id, solar_system_id, status, occupying_group, notes)
-         select map_root($1), solar_system_id, coalesce($3, 'unknown'::system_status), $5, $7
+             (map_id, solar_system_id, status, occupying_group)
+         select map_root($1), solar_system_id, coalesce($3, 'unknown'::system_status), $5
          from map_solar_systems where id = $2 and map_id = $1
          on conflict (map_id, solar_system_id) do update set
              status = coalesce($3, map_systems.status),
              occupying_group = case when $4 then excluded.occupying_group
                                     else map_systems.occupying_group end,
-             notes = case when $6 then excluded.notes else map_systems.notes end,
              updated_at = now()",
         map_id,
         map_solar_system_id,
         change.status as Option<super::SystemStatus>,
         change.occupier.is_set(),
         change.occupier.value(),
-        change.notes.is_set(),
-        change.notes.value(),
     )
     .execute(&mut **tx)
     .await?;
@@ -869,12 +1008,28 @@ fn intel_changed(
         })
 }
 
-/// A placed system's member-gated intel details (currently just the notes). Viewers never
-/// receive this: the read itself requires Member.
-#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS, utoipa::ToSchema)]
+/// Who wrote something and when.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS, utoipa::ToSchema)]
+#[ts(export)]
+pub struct NotesStamp {
+    pub at: DateTime<Utc>,
+    /// The character. `None` when that character is gone.
+    pub by: Option<String>,
+    /// That character's id, for a portrait. Gone with the name.
+    pub character_id: Option<i64>,
+}
+
+/// A placed system's member-gated intel details: the notes and who wrote them. Viewers
+/// never receive this: the read itself requires Member.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS, utoipa::ToSchema)]
 #[ts(export)]
 pub struct SystemDetails {
     pub notes: Option<String>,
+    /// Who first wrote the notes. `None` without notes, and for notes older than the
+    /// record of it.
+    pub notes_created: Option<NotesStamp>,
+    /// The last change to the notes since they were first written, if there was one.
+    pub notes_edited: Option<NotesStamp>,
 }
 
 /// The member-gated details for a placement. `Forbidden` for viewers.
@@ -886,18 +1041,38 @@ pub async fn system_details(
 ) -> Result<SystemDetails> {
     require_role(pool, map_id, actor.user_id, Role::Member).await?;
     let row = sqlx::query!(
-        "select d.notes
-         from map_solar_systems mss
-         left join map_systems d
-             on d.map_id = map_root($1) and d.solar_system_id = mss.solar_system_id
-         where mss.id = $2 and mss.map_id = $1",
+        r#"select d.notes as "notes?",
+                  d.notes_created_at as "created_at?", cb.name as "created_by?",
+                  cb.id as "created_by_id?", ub.id as "edited_by_id?",
+                  -- Still as first written: there is no edit to speak of.
+                  case when d.notes_updated_at is distinct from d.notes_created_at
+                       then d.notes_updated_at end as "edited_at?",
+                  ub.name as "edited_by?"
+           from map_solar_systems mss
+           left join map_systems d
+               on d.map_id = map_root($1) and d.solar_system_id = mss.solar_system_id
+           left join characters cb on cb.id = d.notes_created_by
+           left join characters ub on ub.id = d.notes_updated_by
+           where mss.id = $2 and mss.map_id = $1"#,
         map_id,
         map_solar_system_id,
     )
     .fetch_optional(pool)
     .await?
     .ok_or(MapError::NotFound)?;
-    Ok(SystemDetails { notes: row.notes })
+    Ok(SystemDetails {
+        notes: row.notes,
+        notes_created: row.created_at.map(|at| NotesStamp {
+            at,
+            by: row.created_by,
+            character_id: row.created_by_id,
+        }),
+        notes_edited: row.edited_at.map(|at| NotesStamp {
+            at,
+            by: row.edited_by,
+            character_id: row.edited_by_id,
+        }),
+    })
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS, utoipa::ToSchema)]

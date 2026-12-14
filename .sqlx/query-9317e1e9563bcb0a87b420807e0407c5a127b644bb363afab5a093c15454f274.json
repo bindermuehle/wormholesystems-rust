@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into map_systems\n                 (map_id, solar_system_id, status, occupying_group, notes)\n             values (map_root($1), $2, $3, $4, $5)\n             on conflict (map_id, solar_system_id)\n             do update set status = excluded.status, occupying_group = excluded.occupying_group,\n                 notes = excluded.notes, updated_at = now(),\n                 -- A file does not say who wrote its notes, so different ones have no author.\n                 notes_created_at = case when excluded.notes is not distinct from map_systems.notes\n                                         then map_systems.notes_created_at end,\n                 notes_created_by = case when excluded.notes is not distinct from map_systems.notes\n                                         then map_systems.notes_created_by end,\n                 notes_updated_at = case when excluded.notes is not distinct from map_systems.notes\n                                         then map_systems.notes_updated_at end,\n                 notes_updated_by = case when excluded.notes is not distinct from map_systems.notes\n                                         then map_systems.notes_updated_by end",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        {
+          "Custom": {
+            "name": "system_status",
+            "kind": {
+              "Enum": [
+                "unknown",
+                "friendly",
+                "hostile",
+                "active",
+                "unscanned",
+                "empty"
+              ]
+            }
+          }
+        },
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9317e1e9563bcb0a87b420807e0407c5a127b644bb363afab5a093c15454f274"
+}

@@ -31,8 +31,8 @@ use super::signatures::{
 };
 use super::solar_system::{
     AddSystem, ClearMap, MoveSystem, MoveSystems, RemoveSystem, RemoveSystems, RestoreCallout,
-    RestoreRallies, SetAlias, SetCallout, SetHome, SetNotes, SetOccupier, SetPinned, SetRally,
-    SetStatus,
+    RestoreNotes, RestoreRallies, SetAlias, SetCallout, SetHome, SetNotes, SetOccupier, SetPinned,
+    SetRally, SetStatus,
 };
 use super::tracking::TrackJump;
 use super::watchlist::{
@@ -154,6 +154,7 @@ map_commands! {
     SetStatus => solar_system::apply_set_status,
     SetOccupier => solar_system::apply_set_occupier,
     SetNotes => solar_system::apply_set_notes,
+    RestoreNotes => solar_system::apply_restore_notes,
     SetCallout => solar_system::apply_set_callout,
     RestoreCallout => solar_system::apply_restore_callout,
     SetHome => solar_system::apply_set_home,

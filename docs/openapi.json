@@ -10917,6 +10917,34 @@
           }
         }
       },
+      "NotesStamp": {
+        "type": "object",
+        "description": "Who wrote something and when.",
+        "required": [
+          "at"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The character. `None` when that character is gone."
+          },
+          "character_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "That character's id, for a portrait. Gone with the name."
+          }
+        }
+      },
       "PasteSignatures": {
         "type": "object",
         "required": [
@@ -13320,12 +13348,34 @@
       },
       "SystemDetails": {
         "type": "object",
-        "description": "A placed system's member-gated intel details (currently just the notes). Viewers never\nreceive this: the read itself requires Member.",
+        "description": "A placed system's member-gated intel details: the notes and who wrote them. Viewers\nnever receive this: the read itself requires Member.",
         "properties": {
           "notes": {
             "type": [
               "string",
               "null"
+            ]
+          },
+          "notes_created": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/NotesStamp",
+                "description": "Who first wrote the notes. `None` without notes, and for notes older than the\nrecord of it."
+              }
+            ]
+          },
+          "notes_edited": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/NotesStamp",
+                "description": "The last change to the notes since they were first written, if there was one."
+              }
             ]
           }
         }

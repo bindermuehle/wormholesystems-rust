@@ -142,6 +142,36 @@ test('a note saved over a newer one is refused', async ({ api, playwright }) => 
 	await other.dispose();
 });
 
+test('notes say who wrote them and who edited them last', async ({ page, api, playwright }) => {
+	const mapId = await createMap(api, 'E2E NotesAuthors');
+	const id = await addSystem(api, mapId, J122515);
+	const member = await createIdentity(48);
+	await grantAccess(mapId, member.characterId, 'member');
+	const other = await playwright.request.newContext({
+		baseURL: 'http://127.0.0.1:3000',
+		extraHTTPHeaders: { cookie: `ws_session=${member.session}` },
+	});
+	await gotoApp(page, `/maps/${mapId}?system=${J122515}`);
+	const byline = page.getByTestId('notes-card').getByTestId('notes-byline');
+	const authors = page.getByTestId('notes-authors');
+	await expect(byline).toHaveCount(0);
+
+	await saveNotes(api, mapId, id, 'static rolled', null);
+	await expect(byline).toHaveText('just now');
+	await expect(byline.locator('img')).toHaveCount(1);
+	await byline.hover();
+	await expect(authors).toHaveText('Written by E2E Pilot, just now');
+	await page.mouse.move(0, 0);
+
+	// The first author stays; the editor's face joins theirs.
+	await saveNotes(other, mapId, id, 'frig hole', 'static rolled');
+	await expect(byline.locator('img')).toHaveCount(2);
+	await byline.hover();
+	await expect(authors).toContainText('Written by E2E Pilot, just now');
+	await expect(authors).toContainText('Edited by E2E Extra 48, just now');
+	await other.dispose();
+});
+
 test('the editor offers to load or overwrite notes someone else saved', async ({ page, api }) => {
 	const mapId = await createMap(api, 'E2E NotesConflict');
 	const id = await addSystem(api, mapId, J122515);
@@ -183,7 +213,7 @@ test('the editor offers to load or overwrite notes someone else saved', async ({
 	await expect(card.getByText('mine after all')).toBeVisible();
 	await expect
 		.poll(async () => (await api.get(`/api/maps/${mapId}/systems/${id}/details`)).json())
-		.toEqual({ notes: 'mine after all' });
+		.toMatchObject({ notes: 'mine after all' });
 });
 
 test('viewers cannot see notes', async ({ page, api, browser }) => {

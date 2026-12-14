@@ -155,6 +155,10 @@ always the root (`map_root`), which a trigger enforces, so every tab reads the s
 | `solar_system_id`  | int         | SDE `_key`                                               |
 | `status`           | enum        | `unknown` (default) / `friendly` / `hostile` / `active` / `unscanned` / `empty` |
 | `notes`             | text, null  | member-gated markdown notes (viewers never receive them)  |
+| `notes_created_at` | timestamptz, null | when the notes were first written                  |
+| `notes_created_by` | fk characters, null | who first wrote them; set null when the character goes |
+| `notes_updated_at` | timestamptz, null | when they were last changed                        |
+| `notes_updated_by` | fk characters, null | who last changed them; set null when the character goes |
 | `occupying_group`  | text, null  | who holds the system (intel)                             |
 | `callout`          | text, null  | one line shown on the node, 1 to 100 characters          |
 | `callout_at`       | timestamptz, null | when it was set; null exactly when `callout` is   |
@@ -173,6 +177,10 @@ always the root (`map_root`), which a trigger enforces, so every tab reads the s
 - Round-trip: add system, set status and occupying group, remove, re-add: the status
   and occupying group are still there.
 - Deleting the **map** removes its rows; removing a **system** does not.
+- The notes say who first wrote them and who changed them last. The first author stays
+  through every edit; clearing the notes clears all four columns, and the next to write
+  is the author. Notes written before the columns existed have none. Undo puts the
+  authors back with the text (`restore_notes`).
 - A callout that has lapsed stays in its row until the next one is written over it.
   Reads go through the view `map_system_callouts`, which holds only the ones still
   standing (with the author's name), so none of them has to check the clock.

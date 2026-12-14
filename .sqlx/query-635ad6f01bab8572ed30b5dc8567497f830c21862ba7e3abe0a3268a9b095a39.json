@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into map_systems\n             (map_id, solar_system_id, notes, notes_created_at, notes_created_by,\n              notes_updated_at, notes_updated_by)\n         -- A character deleted since the notes were written cannot be named by ones put back.\n         select map_root($1), solar_system_id, $3, $4,\n                (select id from characters where id = $5), $6,\n                (select id from characters where id = $7)\n         from map_solar_systems where id = $2 and map_id = $1\n         on conflict (map_id, solar_system_id) do update set\n             notes = excluded.notes,\n             notes_created_at = excluded.notes_created_at,\n             notes_created_by = excluded.notes_created_by,\n             notes_updated_at = excluded.notes_updated_at,\n             notes_updated_by = excluded.notes_updated_by,\n             updated_at = now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Text",
+        "Timestamptz",
+        "Int8",
+        "Timestamptz",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "635ad6f01bab8572ed30b5dc8567497f830c21862ba7e3abe0a3268a9b095a39"
+}

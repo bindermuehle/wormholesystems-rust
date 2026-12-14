@@ -13,6 +13,7 @@ use wormholesystems::maps::solar_system::{
     SetCallout, SetHome, SetNotes, SetOccupier, SetPinned, SetRally, SetStatus, SystemMove,
     add_system, clear_map, move_system, move_systems, remove_system, remove_systems, set_alias,
     set_callout, set_home, set_notes, set_occupier, set_pinned, set_rally, set_status,
+    system_details,
 };
 use wormholesystems::maps::view::Callout;
 use wormholesystems::maps::{Actor, MapError, MapSystemView, Role, SystemStatus};
@@ -844,6 +845,83 @@ async fn a_note_saved_over_a_newer_one_is_refused() {
     redo(&pool, w.owner, body.clone()).await.unwrap();
     redo(&pool, w.owner, body).await.unwrap();
     assert_eq!(notes().await.as_deref(), Some("frig hole"));
+}
+
+/// Notes keep whoever wrote them first through every later edit and name whoever changed
+/// them last. Clearing them starts over, and undo puts the authors back with the text
+/// rather than naming whoever pressed it.
+#[tokio::test]
+async fn notes_keep_their_author_and_name_their_last_editor() {
+    let (pool, _db) = common::db::fresh().await;
+    let w = world(&pool).await;
+    let member = member_with_role(&pool, w.owner, w.map_id, 1002, 2002, Role::Member).await;
+    let id = place_at(&pool, w.owner, w.map_id, SYS_A, 0.0).await;
+    let save = |notes: Option<&str>| SetNotes {
+        map_id: w.map_id,
+        map_solar_system_id: id,
+        notes: notes.map(Into::into),
+        expected: None,
+    };
+    let details = async || system_details(&pool, w.owner, w.map_id, id).await.unwrap();
+    let name_of = async |character: i64| -> Option<String> {
+        sqlx::query_scalar("select name from characters where id = $1")
+            .bind(character)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+    };
+    let (owner_name, member_name) = (
+        name_of(w.owner.character_id).await,
+        name_of(member.character_id).await,
+    );
+
+    set_notes(&pool, w.owner, save(Some("static rolled")))
+        .await
+        .unwrap();
+    let written = details().await;
+    let created = written.notes_created.clone().unwrap();
+    assert_eq!(created.by, owner_name);
+    assert_eq!(created.character_id, Some(w.owner.character_id));
+    assert_eq!(written.notes_edited, None);
+
+    // Saved as they stood, they are nobody's edit.
+    set_notes(&pool, member, save(Some("static rolled")))
+        .await
+        .unwrap();
+    assert_eq!(details().await, written);
+
+    set_notes(&pool, member, save(Some("frig hole")))
+        .await
+        .unwrap();
+    let edited = details().await;
+    assert_eq!(edited.notes_created, written.notes_created);
+    let change = edited.notes_edited.clone().unwrap();
+    assert_eq!(change.by, member_name);
+    assert!(change.at > created.at);
+
+    let body = MapIdBody { map_id: w.map_id };
+    undo(&pool, member, body.clone()).await.unwrap();
+    assert_eq!(details().await, written);
+    redo(&pool, member, body.clone()).await.unwrap();
+    assert_eq!(details().await, edited);
+
+    // Cleared, nothing of them is left, and the next to write is their author.
+    set_notes(&pool, member, save(None)).await.unwrap();
+    let cleared = details().await;
+    assert_eq!(
+        (cleared.notes, cleared.notes_created, cleared.notes_edited),
+        (None, None, None)
+    );
+    set_notes(&pool, member, save(Some("C2 static")))
+        .await
+        .unwrap();
+    let rewritten = details().await;
+    assert_eq!(rewritten.notes_created.unwrap().by, member_name);
+    assert_eq!(rewritten.notes_edited, None);
+
+    undo(&pool, member, body.clone()).await.unwrap();
+    undo(&pool, member, body).await.unwrap();
+    assert_eq!(details().await, edited);
 }
 
 /// On the wire, `"expected": null` means "I saw no notes" and is checked; only a missing
