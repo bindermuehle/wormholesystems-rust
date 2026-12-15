@@ -9,6 +9,7 @@
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import Redo2Icon from '@lucide/svelte/icons/redo-2';
 	import CircleHelpIcon from '@lucide/svelte/icons/circle-help';
+	import NotebookTextIcon from '@lucide/svelte/icons/notebook-text';
 	import SettingsIcon from '@lucide/svelte/icons/settings';
 	import BrushCleaningIcon from '@lucide/svelte/icons/brush-cleaning';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
@@ -130,6 +131,19 @@
 		Search
 		<kbd class="rounded border border-border/60 px-1 font-mono text-[10px]">⌘K</kbd>
 	</Button>
+	{#if !watching}
+		<Button
+			variant="outline"
+			size="sm"
+			class="h-7 gap-2 text-muted-foreground"
+			data-testid="intel-trigger"
+			onclick={() => (map.intel.open = true)}
+		>
+			<NotebookTextIcon />
+			Intel
+			<kbd class="rounded border border-border/60 px-1 font-mono text-[10px]">⌘I</kbd>
+		</Button>
+	{/if}
 	<TabBar {map} />
 
 	<div class="flex flex-1 items-center justify-center gap-2">

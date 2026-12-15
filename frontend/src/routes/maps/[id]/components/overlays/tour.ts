@@ -33,6 +33,13 @@ export const TOUR_STEPS: TourStep[] = [
 			'Cmd+K (Ctrl+K) opens it from anywhere.',
 	},
 	{
+		target: '[data-testid="intel-trigger"]',
+		title: 'Look things up',
+		body:
+			'Wormhole systems by class, statics or effect, every wormhole type, and all the notes ' +
+			'this map has, also on systems that have left it. Cmd+I (Ctrl+I) opens it.',
+	},
+	{
 		target: '[data-testid="tracking-toggle"]',
 		title: 'Location sharing',
 		body:

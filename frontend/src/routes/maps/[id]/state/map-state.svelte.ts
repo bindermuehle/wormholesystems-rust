@@ -48,6 +48,7 @@ import { solarSystemId } from '$lib/map/system';
 import { atLeast } from '$lib/map/roles';
 import { systemResolver } from '$lib/resolve-cache.svelte';
 import { CharactersApi } from './characters';
+import { IntelBrowser } from './intel.svelte';
 import { ConnectionsApi } from './connections';
 import { SignaturesApi } from './signatures';
 import { SystemsApi } from './systems';
@@ -198,6 +199,8 @@ export class MapState {
 	menu = $state<Menu | null>(null);
 	panDrag = $state<{ cx: number; cy: number; px: number; py: number } | null>(null);
 	paletteOpen = $state(false);
+	/** The intel dialog: where it is and what it is filtered to. */
+	readonly intel = new IntelBrowser();
 	/** The "clean map" confirmation, opened from the status bar hint or the map menu. */
 	cleanPrompt = $state(false);
 	// The connection details popover: which edge, anchored at which screen point.

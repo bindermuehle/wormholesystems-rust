@@ -1,0 +1,205 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "with matched as (\n               select d.solar_system_id, d.status, d.occupying_group, d.notes, d.updated_at,\n                      coalesce(d.notes_updated_at, d.notes_created_at) as notes_at,\n                      coalesce(d.notes_updated_by, d.notes_created_by) as notes_by,\n                      co.text as callout, co.set_at, co.set_by, co.expires_at,\n                      p.id as placement_id, p.alias\n               from map_systems d\n               join solar_systems s on s.id = d.solar_system_id\n               left join map_system_callouts co\n                 on co.map_id = d.map_id and co.solar_system_id = d.solar_system_id\n               left join map_solar_systems p\n                 on p.map_id = $1 and p.solar_system_id = d.solar_system_id\n               where d.map_id = map_root($1)\n                 and case $3::text\n                         when 'notes' then coalesce(d.notes, '') <> ''\n                         when 'occupier' then coalesce(d.occupying_group, '') <> ''\n                         when 'callout' then co.text is not null\n                         when 'status' then d.status <> 'unknown'\n                         else coalesce(d.notes, '') <> '' or coalesce(d.occupying_group, '') <> ''\n                              or co.text is not null or d.status <> 'unknown'\n                     end\n                 and ($2::text is null or s.name ilike '%' || $2 || '%'\n                      or p.alias ilike '%' || $2 || '%'\n                      or d.occupying_group ilike '%' || $2 || '%'\n                      or co.text ilike '%' || $2 || '%' or d.notes ilike '%' || $2 || '%')\n                 and ($4::bigint is null or d.solar_system_id = $4)\n           ),\n           page as (\n               select * from matched\n               order by updated_at desc, solar_system_id limit $5 offset $6\n           )\n           select (select count(*) from matched) as \"total!\",\n                  p.solar_system_id as \"id?\", p.status as \"status?: SystemStatus\",\n                  p.occupying_group as \"occupying_group?\", p.notes as \"notes?\",\n                  p.updated_at as \"updated_at?\", p.notes_at as \"notes_at?\",\n                  ch.id as \"notes_by_id?\", ch.name as \"notes_by?\",\n                  p.callout as \"callout?\", p.set_at as \"set_at?\", p.set_by as \"set_by?\",\n                  p.expires_at as \"expires_at?\", p.placement_id as \"placement_id?\",\n                  p.alias as \"alias?\"\n           from (select 1) one\n           left join page p on true\n           left join characters ch on ch.id = p.notes_by\n           order by p.updated_at desc, p.solar_system_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "total!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "id?",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "map_systems",
+            "name": "solar_system_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "status?: SystemStatus",
+        "type_info": {
+          "Custom": {
+            "name": "system_status",
+            "kind": {
+              "Enum": [
+                "unknown",
+                "friendly",
+                "hostile",
+                "active",
+                "unscanned",
+                "empty"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "map_systems",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "occupying_group?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "map_systems",
+            "name": "occupying_group"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "notes?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "map_systems",
+            "name": "notes"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "updated_at?",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "map_systems",
+            "name": "updated_at"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "notes_at?",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "notes_by_id?",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "characters",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "notes_by?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "characters",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "callout?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "map_system_callouts",
+            "name": "text"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "set_at?",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "map_system_callouts",
+            "name": "set_at"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "set_by?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "map_system_callouts",
+            "name": "set_by"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "expires_at?",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "map_system_callouts",
+            "name": "expires_at"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "placement_id?",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "map_solar_systems",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "alias?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "map_solar_systems",
+            "name": "alias"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Text",
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      false,
+      false,
+      true,
+      true,
+      false,
+      null,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      false,
+      true
+    ]
+  },
+  "hash": "87249832f44ebbc91178a59a229efce94458d4ca46efb55593bf8312f669ebd0"
+}

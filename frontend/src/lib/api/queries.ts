@@ -1,10 +1,18 @@
 import { infiniteQueryOptions, queryOptions } from '@tanstack/svelte-query';
 import { api } from './client';
+import type { IntelQuery } from './types/IntelQuery';
 import type { JumpLogQuery } from './types/JumpLogQuery';
 import type { KillmailScope } from './types/KillmailScope';
+import type { WormholeSystemQuery } from './types/WormholeSystemQuery';
 
-/** How many jump-log rows one scroll to the end reads. */
-const JUMP_PAGE = 50;
+/** How many rows one scroll to the end of a list reads. */
+const PAGE = 50;
+
+/** Where the next page of a list that says its total starts, if there is one. */
+function nextOffset(last: { total: number }, pages: unknown[]): number | undefined {
+	const read = pages.length * PAGE;
+	return read < last.total ? read : undefined;
+}
 
 // Every read goes through one of these, so the key hierarchy stays coherent in one place.
 // Convention: the map socket invalidates ['maps', mapId, ...] prefixes; no page invalidates
@@ -43,6 +51,8 @@ export const key = {
 	// Alerts, their events, webhooks and roles share this prefix: the alerts page edits
 	// them together, so one invalidation covers all four.
 	alerting: (id: number) => ['maps', id, 'alerting'] as const,
+	// What the map has written down about systems; every search of it sits under this.
+	intel: (id: number) => ['maps', id, 'intel'] as const,
 	connectionJumps: (id: number, connectionId: number) =>
 		['maps', id, 'connection-jumps', connectionId] as const,
 };
@@ -217,12 +227,41 @@ export const q = {
 				api.listConnectionJumps(
 					id,
 					connectionId,
-					{ ...query, limit: JUMP_PAGE, offset: pageParam },
+					{ ...query, limit: PAGE, offset: pageParam },
 					signal,
 				),
 			initialPageParam: 0,
-			getNextPageParam: (last, pages) =>
-				last.length < JUMP_PAGE ? undefined : pages.length * JUMP_PAGE,
+			getNextPageParam: (last, pages) => (last.length < PAGE ? undefined : pages.length * PAGE),
+		}),
+	mapIntel: (id: number, query: Omit<IntelQuery, 'limit' | 'offset'>) =>
+		infiniteQueryOptions({
+			queryKey: [...key.intel(id), 'list', query],
+			queryFn: ({ signal, pageParam }) =>
+				api.mapIntel(id, { ...query, limit: PAGE, offset: pageParam }, signal),
+			initialPageParam: 0,
+			getNextPageParam: nextOffset,
+		}),
+	/** What the map has written down about one system, or `null` for nothing. */
+	systemIntel: (id: number, solarSystemId: number) =>
+		queryOptions({
+			queryKey: [...key.intel(id), 'system', solarSystemId],
+			queryFn: async ({ signal }) =>
+				(await api.mapIntel(id, { solar_system_id: solarSystemId }, signal)).systems[0] ?? null,
+		}),
+	wormholeSystems: (query: Omit<WormholeSystemQuery, 'limit' | 'offset'>) =>
+		infiniteQueryOptions({
+			queryKey: ['wormhole-systems', query],
+			queryFn: ({ signal, pageParam }) =>
+				api.wormholeSystems({ ...query, limit: PAGE, offset: pageParam }, signal),
+			initialPageParam: 0,
+			getNextPageParam: nextOffset,
+			staleTime: FIVE_MINUTES,
+		}),
+	wormholeTypes: () =>
+		queryOptions({
+			queryKey: ['wormhole-types'],
+			queryFn: ({ signal }) => api.wormholeTypes(signal),
+			staleTime: Infinity,
 		}),
 	searchMap: (id: number, term: string) =>
 		queryOptions({

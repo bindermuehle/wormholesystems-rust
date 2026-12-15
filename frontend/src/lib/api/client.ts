@@ -22,6 +22,9 @@ import type { CreatedToken } from './types/CreatedToken';
 import type { PersonalAccessToken } from './types/PersonalAccessToken';
 import type { DiscordAccount } from './types/DiscordAccount';
 import type { UpdateUserPreferences } from './types/UpdateUserPreferences';
+import type { WormholeSystemPage } from './types/WormholeSystemPage';
+import type { WormholeSystemQuery } from './types/WormholeSystemQuery';
+import type { WormholeTypeInfo } from './types/WormholeTypeInfo';
 import type { UserPreferences } from './types/UserPreferences';
 import type { MapAlert } from './types/MapAlert';
 import type { MapAlertEvent } from './types/MapAlertEvent';
@@ -50,6 +53,8 @@ import type { MapView } from './types/MapView';
 import type { MoveSystems } from './types/MoveSystems';
 import type { PasteSignatures } from './types/PasteSignatures';
 import type { RemoveConnection } from './types/RemoveConnection';
+import type { IntelPage } from './types/IntelPage';
+import type { IntelQuery } from './types/IntelQuery';
 import type { JumpLogQuery } from './types/JumpLogQuery';
 import type { RemoveConnectionJump } from './types/RemoveConnectionJump';
 import type { RemoveSignature } from './types/RemoveSignature';
@@ -127,6 +132,15 @@ import type { TransferCounts } from './types/TransferCounts';
 export function errorMessage(err: unknown): string {
 	if (err instanceof Error) return err.message;
 	return typeof err === 'string' ? err : 'something went wrong';
+}
+
+/** A query object as a query string; its optional fields are left out, never `undefined`. */
+function params(query: object): URLSearchParams {
+	return new URLSearchParams(
+		Object.entries(query)
+			.filter(([, value]) => value !== undefined)
+			.map(([name, value]) => [name, String(value)]),
+	);
 }
 
 export class ApiError extends Error {
@@ -247,6 +261,11 @@ export function createApi(
 			get<SystemSearchResult[]>(`/api/systems/search?q=${encodeURIComponent(query)}`, signal),
 		resolveSystems: (ids: number[], signal?: AbortSignal) =>
 			get<SystemSearchResult[]>(`/api/systems/resolve?ids=${ids.join(',')}`, signal),
+		wormholeSystems: (query: WormholeSystemQuery, signal?: AbortSignal) =>
+			get<WormholeSystemPage>(`/api/wormhole-systems?${params(query)}`, signal),
+		wormholeTypes: (signal?: AbortSignal) => get<WormholeTypeInfo[]>('/api/wormhole-types', signal),
+		mapIntel: (mapId: number, query: IntelQuery, signal?: AbortSignal) =>
+			get<IntelPage>(`/api/maps/${mapId}/intel?${params(query)}`, signal),
 		threatAnalysis: (solarSystemId: number, signal?: AbortSignal) =>
 			get<ThreatAnalysis>(`/api/threat/${solarSystemId}`, signal),
 		// Cached for a day; bump the version param when the payload shape changes.
@@ -331,11 +350,7 @@ export function createApi(
 
 		// Naming: what the map's naming strategy calls a system or a hole.
 		suggestAlias: (mapId: number, query: SuggestAlias) =>
-			get<AliasSuggestion>(
-				`/api/maps/${mapId}/naming/alias?${new URLSearchParams(
-					Object.entries(query).map(([k, v]) => [k, String(v)]),
-				)}`,
-			),
+			get<AliasSuggestion>(`/api/maps/${mapId}/naming/alias?${params(query)}`),
 		nameBookmark: (mapId: number, cmd: NameBookmark) =>
 			post<BookmarkName>(`/api/maps/${mapId}/naming/bookmark`, cmd),
 		connectionBookmarks: (mapId: number, connectionId: number, signal?: AbortSignal) =>
@@ -356,9 +371,7 @@ export function createApi(
 			signal?: AbortSignal,
 		) =>
 			get<ConnectionJump[]>(
-				`/api/maps/${mapId}/connections/${connectionId}/jumps?${new URLSearchParams(
-					Object.entries(query).map(([k, v]) => [k, String(v)]),
-				)}`,
+				`/api/maps/${mapId}/connections/${connectionId}/jumps?${params(query)}`,
 				signal,
 			),
 		addConnectionJump: (cmd: AddConnectionJump) =>

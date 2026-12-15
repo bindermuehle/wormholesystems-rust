@@ -620,6 +620,21 @@ map's live wormhole edges, and optionally EVE Scout's public Thera/Turnur edges 
 - `GET /api/routing-graph` also carries `jove` and `stations` system-id sets for the
   Find (closest systems) conditions.
 
+## Intel lookup
+
+The intel dialog's reads, in `src/maps/intel.rs` and `src/maps/wormhole_space.rs`:
+
+- `GET /api/maps/{id}/intel`, `Member`: the systems this map has notes, an occupier, a
+  standing callout or a status on, placed or not, latest change first. Searches all of
+  them plus the system's name and its alias on this tab.
+- `GET /api/wormhole-systems`, signed in: J-space systems by class, statics, effect,
+  shattered and threat level. A system has every static asked for, each given as a code or
+  as the class it leads to. Classes 19 to 23 are left out.
+- `GET /api/wormhole-types`, public: the wormhole types with where they spawn and how many
+  systems have each as a static.
+
+Both lists answer a page with the total that matches.
+
 ## Ignored systems
 
 `map_ignored_solar_systems` is the map-wide list of systems everyone steers around.

@@ -14,6 +14,7 @@ pub mod eve_scout;
 pub mod ghost;
 pub mod history;
 pub mod ignored;
+pub mod intel;
 pub mod jumps;
 pub mod map;
 pub mod naming;
@@ -33,6 +34,7 @@ pub mod transfer;
 pub mod user_settings;
 pub mod view;
 pub mod watchlist;
+pub mod wormhole_space;
 
 pub use command::{Command, CommandOutput, EventActor, MapCommand, execute, run};
 

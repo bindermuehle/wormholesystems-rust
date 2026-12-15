@@ -1,0 +1,123 @@
+import { expect, gotoApp, test } from './fixtures';
+import { addSystem, createMap } from './arrange';
+import { createIdentity, grantAccess } from './db';
+
+// The intel dialog: wormhole systems by what they are, the map's own intel, and the
+// wormhole types, each reachable from the others.
+
+const J122515 = 31001882; // C5 wormhole, static H296
+const JITA = 30000142;
+
+test('finds a system by class and static, and follows its static to the type and back', async ({
+	page,
+	api,
+}) => {
+	const mapId = await createMap(api, 'E2E Intel');
+	await gotoApp(page, `/maps/${mapId}`);
+	await page.keyboard.press('Control+i');
+	const dialog = page.getByTestId('intel-dialog');
+	await expect(dialog).toBeVisible();
+
+	const rows = dialog.getByTestId('intel-system');
+	await expect(rows).toHaveCount(50);
+	await rows.last().scrollIntoViewIfNeeded();
+	await expect(rows).toHaveCount(100);
+
+	await dialog.getByTestId('intel-class-C5').click();
+	await dialog.getByTestId('intel-static-5').click();
+	await dialog.getByTestId('intel-system-term').fill('J122515');
+	await expect(rows).toHaveCount(1);
+	await expect(dialog.getByTestId('intel-total')).toHaveText('1 system');
+	await rows.first().click();
+
+	const detail = dialog.getByTestId('intel-system-detail');
+	await expect(detail).toContainText('J122515');
+	await detail.getByTestId('intel-detail-static').filter({ hasText: 'H296' }).click();
+	const type = dialog.getByTestId('intel-type-detail');
+	await expect(type).toContainText('H296');
+
+	// Back to the systems, now everything with that hole rather than the search before it.
+	await type.getByTestId('intel-type-systems').click();
+	await expect(dialog.getByTestId('intel-static-code')).toContainText('H296');
+	await expect(rows).toHaveCount(50);
+
+	await dialog.getByTestId('intel-system-term').fill('J122515');
+	await rows.filter({ hasText: 'J122515' }).click();
+	await detail.getByTestId('intel-add').click();
+	await expect(detail.getByTestId('intel-show')).toHaveText(/Show on the map/);
+	await detail.getByTestId('intel-show').click();
+	await expect(dialog).toBeHidden();
+	await expect(page.getByTestId('map-canvas')).toContainText('J122515');
+
+	// The search is still there when it is opened again.
+	await page.getByTestId('intel-trigger').click();
+	await expect(dialog.getByTestId('intel-system-term')).toHaveValue('J122515');
+});
+
+test('filters and sorts the wormhole types', async ({ page, api }) => {
+	const mapId = await createMap(api, 'E2E IntelTypes');
+	await gotoApp(page, `/maps/${mapId}`);
+	await page.getByTestId('intel-trigger').click();
+	const dialog = page.getByTestId('intel-dialog');
+	await dialog.getByTestId('intel-section-wormholes').click();
+
+	const rows = dialog.getByTestId('intel-type');
+	await expect(rows.first()).toContainText('A009');
+	await dialog.getByTestId('intel-type-to').click();
+	await page.getByRole('option', { name: 'C13' }).click();
+	await expect(rows).toHaveCount(1);
+	await dialog.getByTestId('intel-type-to').click();
+	await page.getByRole('option', { name: 'Anything' }).click();
+	await dialog.getByTestId('intel-type-term').fill('h296');
+	await expect(rows).toHaveCount(1);
+});
+
+test('lists what the map has written down, also after the system is gone', async ({
+	page,
+	api,
+	browser,
+}) => {
+	const mapId = await createMap(api, 'E2E IntelNotes');
+	const a = await addSystem(api, mapId, J122515);
+	const b = await addSystem(api, mapId, JITA, { x: 560 });
+	const post = async (path: string, data: Record<string, unknown>) =>
+		expect(
+			(
+				await api.post(`/api/maps/${mapId}/systems/${path}`, { data: { map_id: mapId, ...data } })
+			).ok(),
+		).toBe(true);
+	await post('set-notes', { map_solar_system_id: a, notes: 'Farms **sites** on Sundays' });
+	await post('set-occupier', { map_solar_system_id: b, occupier: 'Perimeter Watch' });
+	await post('remove-one', { map_solar_system_id: a });
+
+	await gotoApp(page, `/maps/${mapId}`);
+	await page.getByTestId('intel-trigger').click();
+	const dialog = page.getByTestId('intel-dialog');
+	await dialog.getByTestId('intel-section-intel').click();
+	const rows = dialog.getByTestId('intel-noted-system');
+	await expect(rows).toHaveCount(2);
+
+	await dialog.getByTestId('intel-term').fill('sunday');
+	await expect(rows).toHaveCount(1);
+	await rows.first().click();
+	await expect(dialog.getByTestId('intel-notes').locator('strong')).toHaveText('sites');
+	await dialog.getByTestId('intel-term').fill('');
+	await dialog.getByTestId('intel-kind').getByText('Occupier').click();
+	await expect(rows).toHaveCount(1);
+	await expect(rows.first()).toContainText('Perimeter Watch');
+
+	// Notes are the members', so a viewer is not offered the section.
+	const viewer = await createIdentity(8);
+	await grantAccess(mapId, viewer.characterId, 'viewer');
+	const ctx = await browser.newContext();
+	await ctx.addCookies([
+		{ name: 'ws_session', value: viewer.session, domain: 'localhost', path: '/' },
+	]);
+	const viewerPage = await ctx.newPage();
+	await viewerPage.goto(`http://localhost:5173/maps/${mapId}`);
+	await viewerPage.waitForSelector('html[data-hydrated="true"]');
+	await viewerPage.getByTestId('intel-trigger').click();
+	await expect(viewerPage.getByTestId('intel-section-systems')).toBeVisible();
+	await expect(viewerPage.getByTestId('intel-section-intel')).toHaveCount(0);
+	await ctx.close();
+});

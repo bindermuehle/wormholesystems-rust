@@ -1,0 +1,31 @@
+---
+title: Looking things up
+---
+
+# Looking things up
+
+The **Intel** button next to the search, or `Cmd+I` (`Ctrl+I`), opens one place to look up wormhole space and everything your map has written down. Pick a section on the left, filter at the top, and click a row to read about it on the right.
+
+Closing it keeps your search, so you can check the chain and come back.
+
+## Wormhole systems
+
+Finds wormhole systems by what they are:
+
+- **Class**: pick as many as you like, and a system in any of them shows up.
+- **Statics to**: a system has to have **every** static you pick. `C5` and `C3` finds the systems with both.
+- **Effect**, **Shattered** and **Threat**, which comes from the [threat analysis](/documentation/intel/threat-analysis).
+
+A picked system shows its statics, its effect with every bonus, who is active there, and what your map knows about it. **Add to map** places it, and a right-click on a row has the usual system menu.
+
+## Our intel
+
+Every system your map has [notes](/documentation/organizing-your-map/aliases-and-occupier), an occupier, a callout or a status on, with the latest change first. Systems that have left the map are in here too, since what you wrote about them stays.
+
+The search looks at the system's name and alias, the occupier, the callout and the text of the notes. Members and above see this section, the same as the notes.
+
+## Wormhole types
+
+Every wormhole code with where it is found, where it leads, the mass it takes and how long it lasts. Filter by either end or by ship size, and click a column header to sort.
+
+**Static in … systems** on a picked type lists the systems that have it as a static.

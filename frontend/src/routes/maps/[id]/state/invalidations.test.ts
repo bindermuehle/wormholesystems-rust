@@ -38,6 +38,7 @@ describe('keysFor', () => {
 			key.details(1),
 			key.unplaced(1),
 			key.removed(1),
+			key.intel(1),
 		]);
 	});
 
@@ -66,7 +67,12 @@ describe('keysFor', () => {
 
 	it('routes every structural change to view, history and what is on offer to restore', () => {
 		for (const type of ['system_added', 'system_moved', 'system_removed'] as const) {
-			expect(keysFor(1, event(type))).toEqual([key.mapView(1), key.history(1), key.removed(1)]);
+			expect(keysFor(1, event(type))).toEqual([
+				key.mapView(1),
+				key.history(1),
+				key.removed(1),
+				key.intel(1),
+			]);
 		}
 	});
 
@@ -77,6 +83,7 @@ describe('keysFor', () => {
 			key.history(1),
 			key.systemDetails(1, 7),
 			key.unplaced(1),
+			key.intel(1),
 		]);
 	});
 });

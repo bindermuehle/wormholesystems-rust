@@ -2576,6 +2576,111 @@
         ]
       }
     },
+    "/api/maps/{id}/intel": {
+      "get": {
+        "tags": [
+          "systems"
+        ],
+        "summary": "`GET /api/maps/{id}/intel`: the systems this map has notes, an occupier, a callout or a\nstatus on, whether or not they are still drawn, latest change first. Member+, since the\nnotes are.",
+        "operationId": "map_intel",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The map",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Only systems whose name, alias, occupier, callout or notes contain this.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "description": "Only systems that carry this kind of intel.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "A kind of intel a system can carry.",
+              "enum": [
+                "notes",
+                "occupier",
+                "callout",
+                "status"
+              ]
+            }
+          },
+          {
+            "name": "solar_system_id",
+            "in": "query",
+            "description": "Only this solar system.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "How many systems to return, 50 unless asked for more (at most 200).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "How many systems to skip, for reading the next page.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntelPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/maps/{id}/killmails": {
       "get": {
         "tags": [
@@ -7203,6 +7308,148 @@
           }
         ]
       }
+    },
+    "/api/wormhole-systems": {
+      "get": {
+        "tags": [
+          "reference"
+        ],
+        "summary": "`GET /api/wormhole-systems`: wormhole systems by class, statics, effect and threat, by\nclass and then name.",
+        "operationId": "list_wormhole_systems",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Part of the system's name.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "classes",
+            "in": "query",
+            "description": "Comma-separated wormhole class ids; the system is one of them.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "statics",
+            "in": "query",
+            "description": "Comma-separated statics the system has all of, each a wormhole code (`H296`) or the id\nof the class it leads to (`5`, or `7`, `8` and `9` for high, low and null).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "effect",
+            "in": "query",
+            "description": "The system's effect by name (`Pulsar`), or `none` for a system without one.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "shattered",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "threat",
+            "in": "query",
+            "description": "The least threat level; `high` includes critical.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "How dangerous a wormhole system has to be at least. A system nobody fights in has no\nlevel to ask for.",
+              "enum": [
+                "high",
+                "critical"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "How many systems to return, 50 unless asked for more (at most 200).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "How many systems to skip, for reading the next page.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WormholeSystemPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/wormhole-types": {
+      "get": {
+        "tags": [
+          "reference"
+        ],
+        "summary": "`GET /api/wormhole-types`: every wormhole type with where it spawns, where it leads, its\nlimits and how many systems have it as a static. Reference data, so no actor check;\nrevalidated by ETag.",
+        "operationId": "list_wormhole_types",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WormholeTypeInfo"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ]
+      }
     }
   },
   "components": {
@@ -8689,6 +8936,26 @@
           },
           "discord": {
             "$ref": "#/components/schemas/DiscordCapability"
+          }
+        }
+      },
+      "IntelPage": {
+        "type": "object",
+        "description": "One page of a map's intel, and how many systems match in all.",
+        "required": [
+          "total",
+          "systems"
+        ],
+        "properties": {
+          "systems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SystemIntel"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -13452,6 +13719,75 @@
           }
         }
       },
+      "SystemIntel": {
+        "type": "object",
+        "description": "What a map knows about one solar system, on the map or not.",
+        "required": [
+          "system",
+          "status",
+          "updated_at"
+        ],
+        "properties": {
+          "alias": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "callout": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Callout"
+              }
+            ]
+          },
+          "map_solar_system_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Its node on this tab, when it has one."
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "notes_edited": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/NotesStamp",
+                "description": "The last time the notes were written or changed, and by whom."
+              }
+            ]
+          },
+          "occupying_group": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/SystemStatus"
+          },
+          "system": {
+            "$ref": "#/components/schemas/SystemSearchResult"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When any of it last changed."
+          }
+        }
+      },
       "SystemMove": {
         "type": "object",
         "required": [
@@ -14443,6 +14779,120 @@
           "medium",
           "small"
         ]
+      },
+      "WormholeSystem": {
+        "type": "object",
+        "description": "A wormhole system in the catalogue.",
+        "required": [
+          "system",
+          "is_shattered",
+          "threat_level"
+        ],
+        "properties": {
+          "is_shattered": {
+            "type": "boolean"
+          },
+          "system": {
+            "$ref": "#/components/schemas/SystemSearchResult"
+          },
+          "threat_level": {
+            "$ref": "#/components/schemas/ThreatLevel"
+          }
+        }
+      },
+      "WormholeSystemPage": {
+        "type": "object",
+        "description": "One page of the systems that match, and how many there are in all.",
+        "required": [
+          "total",
+          "systems"
+        ],
+        "properties": {
+          "systems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WormholeSystem"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "WormholeTypeInfo": {
+        "type": "object",
+        "description": "A wormhole type with everything the catalogue knows about it.",
+        "required": [
+          "code",
+          "source_classes",
+          "static_systems"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "dest_class": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The class it leads to; `None` for `K162`, which says nothing about its other side."
+          },
+          "lifetime_hours": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "mass_regen": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Mass the hole regains over time, kg."
+          },
+          "max_jump_mass": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Max mass of a single ship per jump, kg."
+          },
+          "signature_strength": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Scan signature strength in percent (higher = easier to scan)."
+          },
+          "source_classes": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "The classes it spawns in."
+          },
+          "static_systems": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many systems have it as a static. Zero means it is never one."
+          },
+          "total_mass": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Total mass the hole can pass before collapsing, kg."
+          }
+        }
       }
     },
     "responses": {

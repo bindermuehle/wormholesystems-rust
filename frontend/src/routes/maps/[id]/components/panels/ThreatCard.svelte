@@ -1,8 +1,4 @@
 <script lang="ts">
-	import GlobeIcon from '@lucide/svelte/icons/globe';
-	import * as Tooltip from '$lib/components/ui/tooltip';
-	import MapPinIcon from '@lucide/svelte/icons/map-pin';
-
 	import { createQuery } from '@tanstack/svelte-query';
 
 	import { q } from '$lib/api/queries';
@@ -11,7 +7,7 @@
 	import MapPanel from '$lib/components/map-panel/MapPanel.svelte';
 	import MapPanelContent from '$lib/components/map-panel/MapPanelContent.svelte';
 	import MapPanelHeader from '$lib/components/map-panel/MapPanelHeader.svelte';
-	import EveImage from '$lib/components/EveImage.svelte';
+	import ThreatEntities from '$lib/components/ThreatEntities.svelte';
 	import { isWormholeClass } from '$lib/map/classes';
 	import { timeAgo } from '$lib/format';
 
@@ -62,54 +58,11 @@
 			{:else if analysis.entities.length === 0}
 				<p class="text-muted-foreground">No significant activity detected.</p>
 			{:else}
-				<div class="flex flex-col gap-1.5">
-					{#each analysis.entities as e (e.entity_type + e.id)}
-						<div class="flex items-center gap-2">
-							<EveImage
-								kind={e.entity_type === 'alliance' ? 'alliance' : 'corporation'}
-								id={e.id}
-								class="size-6 rounded-sm"
-							/>
-							<span class="truncate">{e.name}</span>
-							<span class="ml-auto shrink-0 text-muted-foreground">{e.kills} kills</span>
-							<!-- Two zKillboard links that look alike, so each says which it is. -->
-							<Tooltip.Root>
-								<Tooltip.Trigger>
-									{#snippet child({ props })}
-										<a
-											{...props}
-											href="https://zkillboard.com/{e.entity_type}/{e.id}/"
-											target="_blank"
-											rel="noopener"
-											aria-label="Everything they have killed, on zKillboard"
-											class="flex text-muted-foreground hover:text-foreground"
-										>
-											<GlobeIcon class="size-3.5" />
-										</a>
-									{/snippet}
-								</Tooltip.Trigger>
-								<Tooltip.Content>Everything they have killed, anywhere</Tooltip.Content>
-							</Tooltip.Root>
-							<Tooltip.Root>
-								<Tooltip.Trigger>
-									{#snippet child({ props })}
-										<a
-											{...props}
-											href="https://zkillboard.com/{e.entity_type}/{e.id}/system/{mapped.solar_system_id}/"
-											target="_blank"
-											rel="noopener"
-											aria-label="What they have killed in this system, on zKillboard"
-											class="flex text-muted-foreground hover:text-foreground"
-										>
-											<MapPinIcon class="size-3.5" />
-										</a>
-									{/snippet}
-								</Tooltip.Trigger>
-								<Tooltip.Content>What they have killed in {mapped.name}</Tooltip.Content>
-							</Tooltip.Root>
-						</div>
-					{/each}
-				</div>
+				<ThreatEntities
+					entities={analysis.entities}
+					solarSystemId={mapped.solar_system_id}
+					systemName={mapped.name}
+				/>
 			{/if}
 			{#if analysis?.threat_analyzed_at}
 				<p class="text-[10px] text-muted-foreground">
