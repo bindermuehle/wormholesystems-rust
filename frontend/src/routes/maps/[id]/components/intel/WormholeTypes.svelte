@@ -56,6 +56,7 @@
 </script>
 
 <SectionLayout
+	{intel}
 	{filters}
 	{list}
 	detail={picked ? detail : null}

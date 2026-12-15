@@ -85,6 +85,24 @@ test('searches after a class was filtered and scrolled through', async ({ page, 
 		await expect.poll(() => rows.count()).toBeGreaterThanOrEqual(count);
 	}
 
+	// Following a link and coming back leaves the list where it was scrolled to.
+	const scrolled = () =>
+		rows.first().evaluate((row) => {
+			let node = row.parentElement;
+			while (node && getComputedStyle(node).overflowY !== 'auto') node = node.parentElement;
+			return node?.scrollTop ?? 0;
+		});
+	const row = rows.nth(90);
+	await row.scrollIntoViewIfNeeded();
+	await row.click();
+	const top = await scrolled();
+	expect(top).toBeGreaterThan(500);
+	await dialog.getByTestId('intel-detail-static').first().click();
+	await expect(dialog.getByTestId('intel-type-detail')).toBeVisible();
+	await page.keyboard.press('Alt+ArrowLeft');
+	await expect(row).toHaveAttribute('aria-pressed', 'true');
+	expect(Math.abs((await scrolled()) - top)).toBeLessThan(40);
+
 	// Fewer pages than were read before, then none, then all of them again.
 	await dialog.getByTestId('intel-system-term').fill('J122524');
 	await expect(rows).toHaveCount(1);
@@ -156,9 +174,22 @@ test('lists what the map has written down, also after the system is gone', async
 	await dialog.getByTestId('intel-detail-name').click();
 	await expect(dialog.getByTestId('intel-system-term')).toHaveValue('J122515');
 	await expect(dialog.getByTestId('intel-system')).toHaveAttribute('aria-pressed', 'true');
+	// Picked on the left it starts over.
 	await section.click();
 	await expect(rows).toHaveCount(2);
 	await expect(dialog.getByTestId('intel-system-detail')).toHaveCount(0);
+	await expect(dialog.getByTestId('intel-back')).toHaveCount(0);
+
+	// Back goes to where the link was followed, with the search and what was picked.
+	await dialog.getByTestId('intel-term').fill('sunday');
+	await expect(rows).toHaveCount(1);
+	await rows.first().click();
+	await dialog.getByTestId('intel-detail-name').click();
+	await expect(dialog.getByTestId('intel-back')).toHaveText('Our intel');
+	await dialog.getByTestId('intel-back').click();
+	await expect(dialog.getByTestId('intel-term')).toHaveValue('sunday');
+	await expect(rows).toHaveAttribute('aria-pressed', 'true');
+	await expect(dialog.getByTestId('intel-back')).toHaveCount(0);
 	await dialog.getByTestId('intel-noted-name').click();
 
 	// The catalogue says it too, in the row.

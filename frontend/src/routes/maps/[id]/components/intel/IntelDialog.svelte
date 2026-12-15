@@ -7,9 +7,10 @@
 	import OrbitIcon from '@lucide/svelte/icons/orbit';
 	import TornadoIcon from '@lucide/svelte/icons/tornado';
 
+	import { browser } from '$app/environment';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { cn } from '$lib/utils';
-	import type { IntelSection } from '../../state/intel.svelte';
+	import { SECTION_LABELS, type IntelSection } from '../../state/intel.svelte';
 	import type { MapState } from '../../state/map-state.svelte';
 	import NotedSystems from './NotedSystems.svelte';
 	import WormholeSystems from './WormholeSystems.svelte';
@@ -24,13 +25,27 @@
 		if (intel.editing) ev.preventDefault();
 	}
 
+	const MAC = browser && /mac/i.test(navigator.userAgent);
+
+	/** The browser's own key for it, which would leave the map instead. */
+	function onkeydown(ev: KeyboardEvent) {
+		if (ev.key !== 'ArrowLeft' || !ev.altKey || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
+		if (!intel.open || !intel.cameFrom || intel.editing || map.calloutFor !== null) return;
+		// On a Mac it moves a word back in a text field.
+		if (MAC && ev.target instanceof HTMLInputElement) return;
+		ev.preventDefault();
+		intel.back();
+	}
+
 	// The notes are the members', and so is the list they are in.
-	const sections = $derived<{ id: IntelSection; label: string; icon: Component }[]>([
-		{ id: 'systems', label: 'Wormhole systems', icon: OrbitIcon },
-		...(map.canWrite ? [{ id: 'intel' as const, label: 'Our intel', icon: NotebookTextIcon }] : []),
-		{ id: 'wormholes', label: 'Wormhole types', icon: TornadoIcon },
+	const sections = $derived<{ id: IntelSection; icon: Component }[]>([
+		{ id: 'systems', icon: OrbitIcon },
+		...(map.canWrite ? [{ id: 'intel' as const, icon: NotebookTextIcon }] : []),
+		{ id: 'wormholes', icon: TornadoIcon },
 	]);
 </script>
+
+<svelte:window {onkeydown} />
 
 <Dialog.Root bind:open={intel.open}>
 	<Dialog.Content
@@ -44,7 +59,7 @@
 			<Dialog.Description class="sr-only">
 				Look up wormhole systems, this map's notes and wormhole types.
 			</Dialog.Description>
-			{#each sections as { id, label, icon: Icon } (id)}
+			{#each sections as { id, icon: Icon } (id)}
 				<button
 					type="button"
 					class={cn(
@@ -55,10 +70,10 @@
 					)}
 					aria-current={intel.section === id ? 'page' : undefined}
 					data-testid="intel-section-{id}"
-					onclick={() => (intel.section = id)}
+					onclick={() => intel.start(id)}
 				>
 					<Icon class="size-3.5 shrink-0" />
-					{label}
+					{SECTION_LABELS[id]}
 				</button>
 			{/each}
 		</nav>

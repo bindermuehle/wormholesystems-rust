@@ -8,6 +8,8 @@ The **Intel** button next to the search, or `Cmd+I` (`Ctrl+I`), opens one place 
 
 Closing it keeps your search, so you can check the chain and come back.
 
+Some things lead to another section, like a static to its wormhole type. The arrow at the top (or `Alt+Left`) then takes you back to where you were, with the same search and the same system picked. Picking a section on the left starts it over.
+
 ## Wormhole systems
 
 Finds wormhole systems by what they are. The search takes part of a name, and for members also the occupier or the system's alias on the tab you are on:

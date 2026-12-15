@@ -50,11 +50,6 @@
 	const total = $derived(pages.at(-1)?.total ?? null);
 
 	let scroller = $state<HTMLElement | null>(null);
-	// Another filter is another list, read from its top.
-	$effect(() => {
-		void query;
-		scroller?.scrollTo({ top: 0 });
-	});
 
 	/** Statics asked for by code, which have no button of their own. */
 	const codes = $derived(filter.statics.filter((s) => !/^\d+$/.test(s)));
@@ -65,6 +60,8 @@
 </script>
 
 <SectionLayout
+	{intel}
+	listKey={query}
 	bind:scroller
 	{filters}
 	{list}

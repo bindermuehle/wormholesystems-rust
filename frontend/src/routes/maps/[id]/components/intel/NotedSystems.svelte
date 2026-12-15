@@ -31,9 +31,9 @@
 		{ value: 'status', label: 'Status' },
 	];
 
-	let term = $state('');
-	let kind = $state<IntelKind | 'all'>('all');
-	const settled = debounced(() => term.trim(), 150);
+	const intel = $derived(map.intel);
+	const kind = $derived(intel.notes.kind);
+	const settled = debounced(() => intel.notes.term.trim(), 150);
 	const filtering = $derived(settled.current !== '' || kind !== 'all');
 	const clock = tickingMs(30_000);
 
@@ -53,24 +53,22 @@
 	const total = $derived(pages.at(-1)?.total ?? null);
 
 	let scroller = $state<HTMLElement | null>(null);
-	$effect(() => {
-		void [settled.current, kind];
-		scroller?.scrollTo({ top: 0 });
-	});
 </script>
 
 <SectionLayout
+	{intel}
+	listKey={`${kind} ${settled.current}`}
 	bind:scroller
 	{filters}
 	{list}
-	detail={map.intel.noted ? detail : null}
+	detail={intel.noted ? detail : null}
 	empty="Pick a system to read its notes."
 />
 
 {#snippet filters()}
 	<div class="flex flex-wrap items-center gap-2">
 		<Input
-			bind:value={term}
+			bind:value={intel.notes.term}
 			class="w-72"
 			placeholder="System, alias, occupier, callout or notes"
 			aria-label="Search our intel"
@@ -79,7 +77,7 @@
 		<ToggleGroup.Root
 			type="single"
 			variant="outline"
-			bind:value={() => kind, (value) => value && (kind = value)}
+			bind:value={() => kind, (value) => value && (intel.notes.kind = value)}
 			aria-label="Kind of intel"
 			data-testid="intel-kind"
 		>
@@ -103,15 +101,15 @@
 				tabindex="0"
 				class={cn(
 					'cursor-pointer rounded-sm text-left hover:bg-muted/50',
-					map.intel.noted?.id === row.system.id && 'bg-accent hover:bg-accent',
+					intel.noted?.id === row.system.id && 'bg-accent hover:bg-accent',
 				)}
-				aria-pressed={map.intel.noted?.id === row.system.id}
+				aria-pressed={intel.noted?.id === row.system.id}
 				data-testid="intel-noted-system"
-				onclick={() => (map.intel.noted = row.system)}
+				onclick={() => (intel.noted = row.system)}
 				onkeydown={(ev) => {
 					if (ev.target !== ev.currentTarget || (ev.key !== 'Enter' && ev.key !== ' ')) return;
 					ev.preventDefault();
-					map.intel.noted = row.system;
+					intel.noted = row.system;
 				}}
 			>
 				<IntelRowMenu
@@ -133,7 +131,7 @@
 							data-testid="intel-noted-name"
 							onclick={(ev) => {
 								ev.stopPropagation();
-								map.intel.showSystem(row.system);
+								intel.showSystem(row.system);
 							}}
 						>
 							{row.system.name}
@@ -169,7 +167,7 @@
 {/snippet}
 
 {#snippet detail()}
-	{#if map.intel.noted}
-		<SystemDetail {map} system={map.intel.noted} />
+	{#if intel.noted}
+		<SystemDetail {map} system={intel.noted} />
 	{/if}
 {/snippet}
