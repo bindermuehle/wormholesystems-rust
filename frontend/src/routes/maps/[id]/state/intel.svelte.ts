@@ -17,6 +17,8 @@ export class IntelBrowser {
 	noted = $state.raw<SystemSearchResult | null>(null);
 	/** The wormhole type picked, by code. */
 	code = $state<string | null>(null);
+	/** Notes or a callout are being written, so Escape and a click outside leave it open. */
+	editing = $state(false);
 
 	/** Every system that has this hole as a static. */
 	showSystemsWith(code: string) {

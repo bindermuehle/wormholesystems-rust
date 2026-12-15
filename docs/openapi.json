@@ -2678,6 +2678,63 @@
             "session": []
           }
         ]
+      },
+      "post": {
+        "tags": [
+          "systems"
+        ],
+        "summary": "`POST /api/maps/{id}/intel`: change a system's status, occupier, notes or callout, whether\nor not the tab draws it. Member+, and undoable like any other change.",
+        "operationId": "set_system_intel",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The map",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetSystemIntel"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Done; the body is `null`"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "session": []
+          }
+        ]
       }
     },
     "/api/maps/{id}/killmails": {
@@ -8954,6 +9011,105 @@
           }
         }
       },
+      "IntelEdit": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "status",
+              "field"
+            ],
+            "properties": {
+              "field": {
+                "type": "string",
+                "enum": [
+                  "status"
+                ]
+              },
+              "status": {
+                "$ref": "#/components/schemas/SystemStatus"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Who lives there, free text. `null` or blank clears it.",
+            "required": [
+              "field"
+            ],
+            "properties": {
+              "field": {
+                "type": "string",
+                "enum": [
+                  "occupier"
+                ]
+              },
+              "occupier": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The notes, markdown. `expected` is what the editor last read, `null` for none: when\nit is no longer what is stored, someone else saved in between and this is a 409.",
+            "required": [
+              "field"
+            ],
+            "properties": {
+              "expected": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "field": {
+                "type": "string",
+                "enum": [
+                  "notes"
+                ]
+              },
+              "notes": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "One line, at most 100 characters, and the minutes until it lapses. `null` or blank\nclears it; without minutes it stands until somebody does.",
+            "required": [
+              "field"
+            ],
+            "properties": {
+              "callout": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "expires_in_minutes": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int32"
+              },
+              "field": {
+                "type": "string",
+                "enum": [
+                  "callout"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "The one thing about a system to change."
+      },
       "IntelPage": {
         "type": "object",
         "description": "One page of a map's intel, and how many systems match in all.",
@@ -12540,6 +12696,27 @@
           },
           "status": {
             "$ref": "#/components/schemas/SystemStatus"
+          }
+        }
+      },
+      "SetSystemIntel": {
+        "type": "object",
+        "required": [
+          "map_id",
+          "solar_system_id",
+          "edit"
+        ],
+        "properties": {
+          "edit": {
+            "$ref": "#/components/schemas/IntelEdit"
+          },
+          "map_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "solar_system_id": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },

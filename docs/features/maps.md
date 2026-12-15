@@ -622,11 +622,15 @@ map's live wormhole edges, and optionally EVE Scout's public Thera/Turnur edges 
 
 ## Intel lookup
 
-The intel dialog's reads, in `src/maps/intel.rs` and `src/maps/wormhole_space.rs`:
+The intel dialog's endpoints, in `src/maps/intel.rs` and `src/maps/wormhole_space.rs`:
 
 - `GET /api/maps/{id}/intel`, `Member`: the systems this map has notes, an occupier, a
   standing callout or a status on, placed or not, latest change first. Searches all of
   them plus the system's name and its alias on this tab.
+- `POST /api/maps/{id}/intel`, `Member`: changes a system's status, occupier, notes or
+  callout by solar system, one field per call (`SetSystemIntel`). When the tab draws the
+  system this runs the command of its node, so the history and the alerts read the same;
+  otherwise it writes `map_systems` directly and its undo is `RestoreSystemIntel`.
 - `GET /api/wormhole-systems`, signed in: J-space systems by class, statics, effect,
   shattered and threat level. A system has every static asked for, each given as a code or
   as the class it leads to. Classes 19 to 23 are left out. With a `map_id`, for its

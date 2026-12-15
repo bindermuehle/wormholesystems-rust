@@ -74,6 +74,7 @@ import type { SetConnectionStatus } from './types/SetConnectionStatus';
 import type { SetHome } from './types/SetHome';
 import type { SetCallout } from './types/SetCallout';
 import type { SetNotes } from './types/SetNotes';
+import type { SetSystemIntel } from './types/SetSystemIntel';
 import type { SetOccupier } from './types/SetOccupier';
 import type { SetPinned } from './types/SetPinned';
 import type { SetRally } from './types/SetRally';
@@ -266,6 +267,7 @@ export function createApi(
 		wormholeTypes: (signal?: AbortSignal) => get<WormholeTypeInfo[]>('/api/wormhole-types', signal),
 		mapIntel: (mapId: number, query: IntelQuery, signal?: AbortSignal) =>
 			get<IntelPage>(`/api/maps/${mapId}/intel?${params(query)}`, signal),
+		setSystemIntel: (cmd: SetSystemIntel) => post<null>(`/api/maps/${cmd.map_id}/intel`, cmd),
 		threatAnalysis: (solarSystemId: number, signal?: AbortSignal) =>
 			get<ThreatAnalysis>(`/api/threat/${solarSystemId}`, signal),
 		// Cached for a day; bump the version param when the payload shape changes.

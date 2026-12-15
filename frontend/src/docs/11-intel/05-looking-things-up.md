@@ -20,6 +20,10 @@ Next to each system is what your map has on it: its status, its alias, the occup
 
 A picked system shows its statics, its effect with every bonus, who is active there, and what your map knows about it. **Add to map** places it, and a right-click on a row has the usual system menu.
 
+## Editing intel
+
+A picked system's status, occupier, callout and notes can be changed right there, whether or not it is on the map. Status and occupier save as you set them; the callout and the notes have a save button. It is the same intel the map shows, and undo takes it back like any other change. This takes the member role.
+
 ## Our intel
 
 Every system your map has [notes](/documentation/organizing-your-map/aliases-and-occupier), an occupier, a callout or a status on, with the latest change first. Systems that have left the map are in here too, since what you wrote about them stays.

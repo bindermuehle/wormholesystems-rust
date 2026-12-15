@@ -6,12 +6,13 @@ use axum::extract::{Path, Query, State};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
-use super::extract::{Credentials, require_actor, require_role_on_map};
+use super::extract::{Credentials, acting_on, require_actor, require_role_on_map};
 use super::reference::{CachedJson, cached_json};
 use super::{ApiError, ApiResult};
 use crate::app::AppState;
 use crate::maps::Role;
 use crate::maps::intel::{IntelPage, IntelQuery, list_intel};
+use crate::maps::system_intel::SetSystemIntel;
 use crate::maps::wormhole_space::{
     WormholeSystemPage, WormholeSystemQuery, WormholeTypeInfo, find_systems, wormhole_types,
 };
@@ -23,6 +24,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(list_wormhole_systems))
         .routes(routes!(list_wormhole_types))
         .routes(routes!(map_intel))
+        .routes(routes!(set_system_intel))
 }
 
 /// `GET /api/wormhole-systems`: wormhole systems by class, statics, effect and threat, by
@@ -92,4 +94,25 @@ pub async fn map_intel(
 ) -> ApiResult<IntelPage> {
     require_role_on_map(&state, &creds, map_id, Role::Member).await?;
     Ok(Json(list_intel(&state.db, map_id, &query).await?))
+}
+
+/// `POST /api/maps/{id}/intel`: change a system's status, occupier, notes or callout, whether
+/// or not the tab draws it. Member+, and undoable like any other change.
+#[utoipa::path(
+    post,
+    path = "/api/maps/{id}/intel",
+    tag = "systems",
+    params(("id" = i64, Path, description = "The map")),
+    request_body = SetSystemIntel,
+    responses((status = 200, description = "Done; the body is `null`"), super::MapWriteErrors),
+)]
+pub async fn set_system_intel(
+    State(state): State<AppState>,
+    creds: Credentials,
+    Path(map_id): Path<i64>,
+    Json(cmd): Json<SetSystemIntel>,
+) -> ApiResult<()> {
+    let actor = acting_on(&state.db, &creds, map_id, cmd.map_id).await?;
+    crate::maps::system_intel::set_system_intel(&state.db, actor, cmd).await?;
+    Ok(Json(()))
 }

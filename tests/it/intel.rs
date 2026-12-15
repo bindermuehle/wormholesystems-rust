@@ -4,11 +4,11 @@
 use crate::common;
 
 use axum::http::StatusCode;
-use common::app::{app, get, session_cookie};
+use common::app::{app, get, request_json, session_cookie};
 use common::catalog::{seed_catalog, seed_wormhole_system};
 use common::map::place;
 use common::{SYS_A, SYS_B, SYS_C, member_with_role, world};
-use serde_json::Value;
+use serde_json::{Value, json};
 use sqlx::PgPool;
 use wormholesystems::maps::Role;
 use wormholesystems::maps::SystemStatus;
@@ -263,4 +263,80 @@ async fn a_map_lists_everything_it_has_written_down() {
     let viewer = session_cookie(&pool, viewer).await;
     let refused = get(app(&pool), &path, Some(&viewer)).await;
     assert_eq!(refused.status, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn intel_is_written_on_a_system_whether_or_not_it_is_drawn() {
+    let (pool, _db) = common::db::fresh().await;
+    let w = world(&pool).await;
+    let node = place(&pool, w.owner, w.map_id, SYS_A).await;
+    let cookie = session_cookie(&pool, w.owner).await;
+    let path = format!("/api/maps/{}/intel", w.map_id);
+    let edit = async |cookie: &str, system: i64, edit: Value| {
+        let body = json!({ "map_id": w.map_id, "solar_system_id": system, "edit": edit });
+        request_json(app(&pool), "POST", &path, Some(cookie), body)
+            .await
+            .status
+    };
+    let known = async |system: i64| {
+        let path = format!("{path}?solar_system_ids={system}");
+        let res = get(app(&pool), &path, Some(&cookie)).await;
+        res.body["systems"][0].clone()
+    };
+
+    for system in [SYS_A, SYS_B] {
+        for change in [
+            json!({ "field": "status", "status": "hostile" }),
+            json!({ "field": "occupier", "occupier": " Wingspan " }),
+            json!({ "field": "notes", "notes": "Farms", "expected": null }),
+            json!({ "field": "callout", "callout": "Gate camp", "expires_in_minutes": 60 }),
+        ] {
+            assert_eq!(edit(&cookie, system, change).await, StatusCode::OK);
+        }
+        let row = known(system).await;
+        assert_eq!(row["status"], "hostile");
+        assert_eq!(row["occupying_group"], "Wingspan");
+        assert_eq!(row["notes"], "Farms");
+        assert!(row["notes_edited"]["by"].is_string());
+        assert_eq!(row["callout"]["text"], "Gate camp");
+        assert!(row["callout"]["expires_at"].is_string());
+
+        // Written by someone else since the editor read them.
+        let stale = json!({ "field": "notes", "notes": "Mine", "expected": "Older" });
+        assert_eq!(edit(&cookie, system, stale).await, StatusCode::CONFLICT);
+        let long =
+            json!({ "field": "callout", "callout": "x".repeat(101), "expires_in_minutes": null });
+        assert_eq!(edit(&cookie, system, long).await, StatusCode::BAD_REQUEST);
+    }
+    // One drawn here is written as its node would be, which is what the alerts read.
+    assert_eq!(known(SYS_A).await["map_solar_system_id"], node);
+    assert_eq!(known(SYS_B).await["map_solar_system_id"], Value::Null);
+
+    // Undone one at a time, and only the field that was changed.
+    let history = wormholesystems::maps::history::MapIdBody { map_id: w.map_id };
+    wormholesystems::maps::history::undo(&pool, w.owner, history.clone())
+        .await
+        .unwrap();
+    let row = known(SYS_B).await;
+    assert_eq!(row["callout"], Value::Null);
+    assert_eq!(row["notes"], "Farms");
+    wormholesystems::maps::history::undo(&pool, w.owner, history.clone())
+        .await
+        .unwrap();
+    assert_eq!(known(SYS_B).await["notes"], Value::Null);
+    wormholesystems::maps::history::redo(&pool, w.owner, history)
+        .await
+        .unwrap();
+    let row = known(SYS_B).await;
+    assert_eq!(row["notes"], "Farms");
+    assert_eq!(row["occupying_group"], "Wingspan");
+
+    let status = json!({ "field": "status", "status": "friendly" });
+    assert_eq!(
+        edit(&cookie, 1, status.clone()).await,
+        StatusCode::NOT_FOUND
+    );
+    let viewer = member_with_role(&pool, w.owner, w.map_id, 1002, 2002, Role::Viewer).await;
+    let viewer = session_cookie(&pool, viewer).await;
+    assert_eq!(edit(&viewer, SYS_B, status).await, StatusCode::FORBIDDEN);
 }

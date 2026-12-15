@@ -12,14 +12,11 @@
 	import SovereigntyBadge from '$lib/components/SovereigntyBadge.svelte';
 	import ThreatEntities from '$lib/components/ThreatEntities.svelte';
 	import { Button } from '$lib/components/ui/button';
-	import { timeAgo } from '$lib/format';
 	import { effectTextColor, isWormholeClass } from '$lib/map/classes';
 	import { formatKt } from '$lib/map/mass';
-	import { STATUS_ICONS, statusColor, statusLabel } from '$lib/map/status';
 	import { solarSystemId } from '$lib/map/system';
-	import { renderMarkdown } from '$lib/markdown';
-	import { tickingMs } from '$lib/now.svelte';
 	import type { MapState } from '../../state/map-state.svelte';
+	import KnownIntel from './KnownIntel.svelte';
 
 	let { map, system }: { map: MapState; system: SystemSearchResult } = $props();
 
@@ -35,10 +32,6 @@
 		...q.systemsIntel(map.mapId, [system.id]),
 		enabled: map.canWrite,
 	}));
-	const intel = $derived(known.data?.[0] ?? null);
-
-	const clock = tickingMs(30_000);
-	const now = $derived(new Date(clock.current));
 
 	/** Turn the panels to the system, and get out of the way of them. */
 	function show() {
@@ -82,46 +75,23 @@
 		</div>
 	</header>
 
-	{#if intel}
-		{@const StatusIcon = STATUS_ICONS[intel.status]}
-		<section class="flex flex-col gap-2" data-testid="intel-known">
+	{#if map.canWrite}
+		<section class="flex flex-col gap-2">
 			{@render heading('Our intel')}
-			{#if intel.status !== 'unknown'}
-				<p class="flex items-center gap-1.5" style:color={statusColor(intel.status)}>
-					<StatusIcon class="size-3.5" />
-					{statusLabel(intel.status)}
+			<!-- Not before it is read: an editor opened on nothing would save over something. -->
+			{#if known.isSuccess}
+				{#key system.id}
+					<KnownIntel
+						{map}
+						solarSystemId={system.id}
+						intel={known.data[0] ?? null}
+						reading={known.isFetching}
+					/>
+				{/key}
+			{:else}
+				<p class="text-muted-foreground">
+					{known.isError ? 'Could not load the intel' : 'Loading…'}
 				</p>
-			{/if}
-			{#if intel.occupying_group}
-				<p>
-					<span class="text-muted-foreground">Occupied by</span>
-					{intel.occupying_group}
-				</p>
-			{/if}
-			{#if intel.callout}
-				<p>
-					{intel.callout.text}
-					<span class="text-muted-foreground">
-						{intel.callout.set_by ?? ''}
-						{timeAgo(intel.callout.set_at, now)}
-					</span>
-				</p>
-			{/if}
-			{#if intel.notes}
-				<!-- Anyone with write access to the map writes these, so they are sanitized before
-				     they reach `{@html}`. -->
-				<div
-					class="prose prose-sm dark:prose-invert max-w-none text-xs break-words"
-					data-testid="intel-notes"
-				>
-					{@html renderMarkdown(intel.notes, { breaks: true })}
-				</div>
-				{#if intel.notes_edited}
-					<p class="text-[10px] text-muted-foreground">
-						{intel.notes_edited.by ?? 'Edited'}
-						{timeAgo(intel.notes_edited.at, now)}
-					</p>
-				{/if}
 			{/if}
 		</section>
 	{/if}

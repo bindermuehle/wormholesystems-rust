@@ -160,3 +160,61 @@ test('lists what the map has written down, also after the system is gone', async
 	await expect(viewerPage.getByTestId('intel-section-intel')).toHaveCount(0);
 	await ctx.close();
 });
+
+test('intel is edited in the dialog, for a system on the map and one that is not', async ({
+	page,
+	api,
+}) => {
+	const mapId = await createMap(api, 'E2E IntelEdit');
+	await gotoApp(page, `/maps/${mapId}`);
+	await page.getByTestId('intel-trigger').click();
+	const dialog = page.getByTestId('intel-dialog');
+	const detail = dialog.getByTestId('intel-system-detail');
+	const row = dialog.getByTestId('intel-system').filter({ hasText: 'J122515' });
+	await dialog.getByTestId('intel-system-term').fill('J122515');
+	await row.click();
+
+	await detail.getByTestId('intel-set-status').click();
+	await page.getByRole('option', { name: 'Hostile' }).click();
+	await expect(detail.getByTestId('intel-set-status')).toContainText('Hostile');
+	await detail.getByTestId('intel-set-occupier').fill('Wingspan');
+	await detail.getByTestId('intel-set-occupier').press('Enter');
+	await expect(row.getByTestId('intel-system-known')).toContainText('Wingspan');
+
+	await detail.getByTestId('intel-edit-notes').click();
+	await detail.getByTestId('intel-notes-text').fill('Farms **sites**');
+	// Something half written is not lost to a stray Escape.
+	await page.keyboard.press('Escape');
+	await expect(dialog).toBeVisible();
+	await detail.getByTestId('intel-notes-save').click();
+	await expect(detail.getByTestId('intel-notes').locator('strong')).toHaveText('sites');
+
+	await detail.getByTestId('intel-edit-callout').click();
+	await detail.getByTestId('callout-text').fill('9 docked');
+	await detail.getByTestId('callout-save').click();
+	await expect(detail.getByTestId('intel-callout')).toContainText('9 docked');
+
+	// On the map it is the same intel, and an edit from here reaches the node.
+	await detail.getByTestId('intel-add').click();
+	const node = page.getByTestId('system-node').filter({ hasText: 'J122515' });
+	await expect(node.getByTestId('callout-icon')).toBeVisible();
+	await detail.getByTestId('intel-edit-callout').click();
+	await detail.getByTestId('callout-clear').click();
+	await expect(detail.getByTestId('intel-callout')).toHaveCount(0);
+	await expect(node.getByTestId('callout-icon')).toHaveCount(0);
+
+	// Someone else saves the notes while they are being edited here.
+	await detail.getByTestId('intel-edit-notes').click();
+	await detail.getByTestId('intel-notes-text').fill('Mine');
+	const theirs = await api.post(`/api/maps/${mapId}/intel`, {
+		data: {
+			map_id: mapId,
+			solar_system_id: J122515,
+			edit: { field: 'notes', notes: 'Theirs', expected: 'Farms **sites**' },
+		},
+	});
+	expect(theirs.ok()).toBe(true);
+	await detail.getByTestId('intel-notes-save').click();
+	await detail.getByTestId('notes-conflict').getByRole('button', { name: 'Load theirs' }).click();
+	await expect(detail.getByTestId('intel-notes-text')).toHaveValue('Theirs');
+});

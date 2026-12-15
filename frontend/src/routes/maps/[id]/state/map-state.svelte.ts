@@ -442,6 +442,8 @@ export class MapState {
 				),
 			refetchNotes: (id) =>
 				void this.queries.client.invalidateQueries({ queryKey: key.systemDetails(tab(), id) }),
+			refetchIntel: () =>
+				void this.queries.client.invalidateQueries({ queryKey: key.intel(tab()) }),
 		});
 		this.connections = new ConnectionsApi({
 			get mapId() {

@@ -18,6 +18,12 @@
 	let { map }: { map: MapState } = $props();
 
 	const intel = $derived(map.intel);
+
+	/** What is being written is only on this screen, so it takes the close button to drop it. */
+	function keepOpen(ev: Event) {
+		if (intel.editing) ev.preventDefault();
+	}
+
 	// The notes are the members', and so is the list they are in.
 	const sections = $derived<{ id: IntelSection; label: string; icon: Component }[]>([
 		{ id: 'systems', label: 'Wormhole systems', icon: OrbitIcon },
@@ -30,6 +36,8 @@
 	<Dialog.Content
 		class="h-[85vh] grid-cols-[11rem_minmax(0,1fr)] grid-rows-[minmax(0,1fr)] gap-0 overflow-hidden rounded-md p-0 sm:max-w-[min(80rem,calc(100%-3rem))]"
 		data-testid="intel-dialog"
+		onEscapeKeydown={keepOpen}
+		onInteractOutside={keepOpen}
 	>
 		<nav class="flex flex-col gap-0.5 border-r border-border bg-muted/30 p-2" aria-label="Intel">
 			<Dialog.Title class="px-2 pt-1.5 pb-3 font-heading text-base">Intel</Dialog.Title>

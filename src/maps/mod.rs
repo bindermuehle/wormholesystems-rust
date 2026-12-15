@@ -28,6 +28,7 @@ pub mod signatures;
 pub mod solar_system;
 mod store;
 pub mod structures;
+pub mod system_intel;
 pub mod tabs;
 pub mod tracking;
 pub mod transfer;
