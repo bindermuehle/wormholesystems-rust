@@ -15,8 +15,8 @@
 	import { tickingMs } from '$lib/now.svelte';
 	import { markdownText } from '$lib/markdown';
 	import { cn } from '$lib/utils';
-	import SystemMenu from '../system-menu/SystemMenu.svelte';
 	import type { MapState } from '../../state/map-state.svelte';
+	import IntelRowMenu from './IntelRowMenu.svelte';
 	import SectionLayout from './SectionLayout.svelte';
 	import SystemDetail from './SystemDetail.svelte';
 
@@ -99,16 +99,17 @@
 			<button
 				type="button"
 				class={cn(
-					'rounded-sm px-2 py-1.5 text-left hover:bg-muted/50',
+					'rounded-sm text-left hover:bg-muted/50',
 					map.intel.noted?.id === row.system.id && 'bg-accent hover:bg-accent',
 				)}
 				aria-pressed={map.intel.noted?.id === row.system.id}
 				data-testid="intel-noted-system"
 				onclick={() => (map.intel.noted = row.system)}
 			>
-				<SystemMenu
+				<IntelRowMenu
+					{map}
 					system={row.system}
-					class="grid grid-cols-[1rem_2rem_6rem_minmax(0,10rem)_minmax(0,1fr)_2.5rem] items-center gap-x-3"
+					class="px-2 py-1.5 grid grid-cols-[1rem_2rem_6rem_minmax(0,10rem)_minmax(0,1fr)_2.5rem] items-center gap-x-3"
 				>
 					<StatusIcon
 						class="size-3.5"
@@ -124,7 +125,7 @@
 					<span class="text-right font-mono text-[10px] text-muted-foreground tabular-nums">
 						{timeAgoShort(row.updated_at, new Date(clock.current))}
 					</span>
-				</SystemMenu>
+				</IntelRowMenu>
 			</button>
 		{:else}
 			<p class="p-4 text-center text-muted-foreground">

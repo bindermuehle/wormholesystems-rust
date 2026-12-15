@@ -20,7 +20,7 @@ Each row also has the number of planets and moons and the system's diameter in A
 
 Next to each system is what your map has on it: its status, its alias, the occupier, and the callout or the start of the notes. Members and above see this.
 
-A picked system shows its statics, its effect with every bonus, who is active there, and what your map knows about it. **Add to map** places it, and a right-click on a row has the usual system menu.
+A picked system shows its statics, its effect with every bonus, who is active there, and what your map knows about it. **Add to map** places it, and a right-click on a row has the same menu as the system on the map. **Remove** there only takes off that one system, whatever is selected on the map.
 
 ## System layout
 

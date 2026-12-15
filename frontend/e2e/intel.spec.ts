@@ -236,3 +236,64 @@ test('intel is edited in the dialog, for a system on the map and one that is not
 	await detail.getByTestId('notes-conflict').getByRole('button', { name: 'Load theirs' }).click();
 	await expect(detail.getByTestId('intel-notes-text')).toHaveValue('Theirs');
 });
+
+test('a row has the menu its system has on the map', async ({ page, api }) => {
+	const mapId = await createMap(api, 'E2E IntelMenu');
+	await addSystem(api, mapId, JITA, { x: 200, y: 200 });
+	await gotoApp(page, `/maps/${mapId}`);
+	// A selection on the map is not what Remove in the dialog is about.
+	const canvas = (await page.getByTestId('map-canvas').boundingBox())!;
+	const nodes = page.getByTestId('system-node');
+	await page.mouse.move(canvas.x + 150, canvas.y + 150);
+	await page.mouse.down();
+	await page.mouse.move(canvas.x + 450, canvas.y + 300, { steps: 8 });
+	await page.mouse.up();
+	await expect(nodes.first()).toHaveClass(/bg-amber/);
+	await page.getByTestId('intel-trigger').click();
+	const dialog = page.getByTestId('intel-dialog');
+	const row = dialog.getByTestId('intel-system').filter({ hasText: 'J122515' });
+	await dialog.getByTestId('intel-system-term').fill('J122515');
+	const menu = page.getByTestId('system-menu');
+
+	// Anywhere on the row, also where nothing is written.
+	const box = (await row.boundingBox())!;
+	for (const position of [
+		{ x: 2, y: 2 },
+		{ x: box.width - 2, y: box.height - 2 },
+		{ x: box.width * 0.8, y: box.height / 2 },
+	]) {
+		await row.click({ button: 'right', position });
+		await expect(menu).toBeVisible();
+		await page.keyboard.press('Escape');
+		await expect(menu).toHaveCount(0);
+	}
+	await expect(dialog).toBeVisible();
+	await row.click({ button: 'right' });
+	await menu.getByTestId('status-subtrigger').hover();
+	await page.getByTestId('status-submenu').getByText('Hostile').click();
+	await expect(row.getByLabel('Hostile')).toBeVisible();
+
+	await row.click({ button: 'right' });
+	await expect(menu.getByText('Pin')).toHaveCount(0);
+	await menu.getByTestId('menu-add-to-map').click();
+	await expect(nodes).toHaveCount(2);
+
+	// Drawn now, so it has what a node has.
+	await row.click({ button: 'right' });
+	await menu.getByText('Pin', { exact: true }).click();
+	await expect(menu).toHaveCount(0);
+	await row.click({ button: 'right' });
+	await menu.getByText('Unpin').click();
+	await expect(menu).toHaveCount(0);
+	await row.click({ button: 'right' });
+	await menu.getByTestId('menu-callout').click();
+	await page.getByTestId('callout-dialog').getByTestId('callout-text').fill('9 docked');
+	await page.getByTestId('callout-dialog').getByTestId('callout-save').click();
+	await expect(row.getByTestId('intel-system-known')).toContainText('9 docked');
+
+	await row.click({ button: 'right' });
+	await menu.getByText('Remove', { exact: true }).click();
+	await expect(nodes).toHaveCount(1);
+	await expect(nodes.first()).toContainText('Jita');
+	await expect(dialog).toBeVisible();
+});

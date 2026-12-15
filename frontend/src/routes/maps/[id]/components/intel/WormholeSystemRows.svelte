@@ -11,10 +11,10 @@
 	import { solarSystemId } from '$lib/map/system';
 	import { markdownText } from '$lib/markdown';
 	import { cn } from '$lib/utils';
-	import { SYSTEM_CELLS_4, SYSTEM_ROW } from '../pickers/columns';
+	import { SYSTEM_ROW } from '../pickers/columns';
 	import SystemRow from '../pickers/SystemRow.svelte';
-	import SystemMenu from '../system-menu/SystemMenu.svelte';
 	import type { MapState } from '../../state/map-state.svelte';
+	import IntelRowMenu from './IntelRowMenu.svelte';
 
 	let { map, rows }: { map: MapState; rows: WormholeSystem[] } = $props();
 
@@ -39,7 +39,7 @@
 		tabindex="0"
 		class={cn(
 			SYSTEM_ROW,
-			'cursor-pointer gap-x-4 rounded-sm px-2 py-1.5 text-left hover:bg-muted/50',
+			'cursor-pointer rounded-sm text-left hover:bg-muted/50',
 			intel.system?.id === row.system.id && 'bg-accent hover:bg-accent',
 		)}
 		aria-pressed={intel.system?.id === row.system.id}
@@ -51,54 +51,54 @@
 			intel.system = row.system;
 		}}
 	>
-		<SystemMenu system={row.system} class={cn(SYSTEM_CELLS_4, 'gap-x-4')}>
+		<IntelRowMenu {map} system={row.system} class={cn(SYSTEM_ROW, 'gap-x-4 px-2 py-1.5')}>
 			<SystemRow system={row.system} />
-		</SystemMenu>
-		{@render figure('planets', String(row.planets || ''))}
-		{@render figure('moons', String(row.moons || ''))}
-		{@render figure('diameter', row.diameter_au === null ? '' : row.diameter_au.toFixed(0))}
-		{#if map.canWrite}
-			{@const written = intelOf.get(row.system.id)}
-			{@const alias = aliasOf.get(row.system.id)}
-			<span class="flex min-w-0 items-center gap-2" data-testid="intel-system-known">
-				{#if written && written.status !== 'unknown'}
-					{@const StatusIcon = STATUS_ICONS[written.status]}
-					<StatusIcon
-						class="size-3.5 shrink-0"
-						style="color: {statusColor(written.status)}"
-						aria-label={statusLabel(written.status)}
+			{@render figure('planets', String(row.planets || ''))}
+			{@render figure('moons', String(row.moons || ''))}
+			{@render figure('diameter', row.diameter_au === null ? '' : row.diameter_au.toFixed(0))}
+			{#if map.canWrite}
+				{@const written = intelOf.get(row.system.id)}
+				{@const alias = aliasOf.get(row.system.id)}
+				<span class="flex min-w-0 items-center gap-2" data-testid="intel-system-known">
+					{#if written && written.status !== 'unknown'}
+						{@const StatusIcon = STATUS_ICONS[written.status]}
+						<StatusIcon
+							class="size-3.5 shrink-0"
+							style="color: {statusColor(written.status)}"
+							aria-label={statusLabel(written.status)}
+						/>
+					{/if}
+					{#if alias}
+						<span
+							class="max-w-[40%] shrink-0 truncate rounded-sm border border-border px-1 text-[10px]"
+							title="Alias on this tab"
+							data-testid="intel-system-alias"
+						>
+							{alias}
+						</span>
+					{/if}
+					{#if written}
+						{#if written.occupying_group}
+							<span class="max-w-[45%] shrink-0 truncate">{written.occupying_group}</span>
+						{/if}
+						<span class="truncate text-muted-foreground">
+							{written.callout?.text ?? markdownText(written.notes ?? '')}
+						</span>
+					{/if}
+				</span>
+			{/if}
+			<span class="flex w-4 justify-end">
+				{#if row.threat_level !== 'unknown'}
+					<SkullIcon
+						class={cn(
+							'size-3.5',
+							row.threat_level === 'critical' ? 'text-red-600' : 'text-orange-500',
+						)}
+						aria-label="{row.threat_level} threat"
 					/>
 				{/if}
-				{#if alias}
-					<span
-						class="max-w-[40%] shrink-0 truncate rounded-sm border border-border px-1 text-[10px]"
-						title="Alias on this tab"
-						data-testid="intel-system-alias"
-					>
-						{alias}
-					</span>
-				{/if}
-				{#if written}
-					{#if written.occupying_group}
-						<span class="max-w-[45%] shrink-0 truncate">{written.occupying_group}</span>
-					{/if}
-					<span class="truncate text-muted-foreground">
-						{written.callout?.text ?? markdownText(written.notes ?? '')}
-					</span>
-				{/if}
 			</span>
-		{/if}
-		<span class="flex w-4 justify-end">
-			{#if row.threat_level !== 'unknown'}
-				<SkullIcon
-					class={cn(
-						'size-3.5',
-						row.threat_level === 'critical' ? 'text-red-600' : 'text-orange-500',
-					)}
-					aria-label="{row.threat_level} threat"
-				/>
-			{/if}
-		</span>
+		</IntelRowMenu>
 	</div>
 {/each}
 
