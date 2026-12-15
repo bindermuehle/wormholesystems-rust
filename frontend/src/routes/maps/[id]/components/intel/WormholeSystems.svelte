@@ -26,8 +26,8 @@
 	import { cn } from '$lib/utils';
 	import { SYSTEM_LIST_INTEL, SYSTEM_LIST_LAYOUT, SYSTEM_ROW } from '../pickers/columns';
 	import type { MapState } from '../../state/map-state.svelte';
+	import PickedSystem from './PickedSystem.svelte';
 	import SectionLayout from './SectionLayout.svelte';
-	import SystemDetail from './SystemDetail.svelte';
 	import WormholeSystemRows from './WormholeSystemRows.svelte';
 
 	let { map }: { map: MapState } = $props();
@@ -226,6 +226,6 @@
 
 {#snippet detail()}
 	{#if intel.system}
-		<SystemDetail {map} system={intel.system} />
+		<PickedSystem {map} system={intel.system} />
 	{/if}
 {/snippet}

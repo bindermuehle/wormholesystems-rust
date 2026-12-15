@@ -18,8 +18,8 @@
 	import { cn } from '$lib/utils';
 	import type { MapState } from '../../state/map-state.svelte';
 	import IntelRowMenu from './IntelRowMenu.svelte';
+	import PickedSystem from './PickedSystem.svelte';
 	import SectionLayout from './SectionLayout.svelte';
-	import SystemDetail from './SystemDetail.svelte';
 
 	let { map }: { map: MapState } = $props();
 
@@ -168,6 +168,6 @@
 
 {#snippet detail()}
 	{#if intel.noted}
-		<SystemDetail {map} system={intel.noted} />
+		<PickedSystem {map} system={intel.noted} />
 	{/if}
 {/snippet}

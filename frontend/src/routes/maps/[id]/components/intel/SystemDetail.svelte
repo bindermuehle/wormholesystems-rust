@@ -106,7 +106,8 @@
 					/>
 				{/key}
 			{:else}
-				<p class="text-muted-foreground">
+				<!-- As high as the fields with nothing in them. -->
+				<p class="min-h-44 text-muted-foreground">
 					{known.isError ? 'Could not load the intel' : 'Loading…'}
 				</p>
 			{/if}
@@ -138,6 +139,12 @@
 		<section class="flex flex-col gap-1.5">
 			{@render heading('Layout')}
 			<SystemLayout layout={layout.data} />
+		</section>
+	{:else if layout.isPending}
+		<section class="flex flex-col gap-1.5">
+			{@render heading('Layout')}
+			<p class="text-muted-foreground">Loading…</p>
+			<div class="aspect-square rounded-sm border border-border bg-muted/30"></div>
 		</section>
 	{/if}
 
