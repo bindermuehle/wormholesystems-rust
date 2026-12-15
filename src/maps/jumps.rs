@@ -357,16 +357,89 @@ pub(super) async fn apply_restore_jump(
     Ok(effect)
 }
 
-/// The latest 10 jumps of a connection, newest first (the counts on the connection are
-/// full aggregates). Viewer+.
+/// What the jump log is ordered by.
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS, utoipa::ToSchema,
+)]
+#[serde(rename_all = "lowercase")]
+#[ts(export)]
+pub enum JumpSort {
+    /// How long ago the jump was, so ascending is newest first.
+    #[default]
+    Age,
+    Ship,
+    Pilot,
+    Mass,
+}
+
+impl JumpSort {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Age => "age",
+            Self::Ship => "ship",
+            Self::Pilot => "pilot",
+            Self::Mass => "mass",
+        }
+    }
+}
+
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS, utoipa::ToSchema,
+)]
+#[serde(rename_all = "lowercase")]
+#[ts(export)]
+pub enum SortOrder {
+    #[default]
+    Asc,
+    Desc,
+}
+
+/// Which part of a connection's jump log to read, and in what order.
+#[derive(Debug, Clone, Default, Deserialize, ts_rs::TS, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+#[ts(export)]
+pub struct JumpLogQuery {
+    /// Only jumps whose ship, ship class (such as "battleship") or pilot contains this.
+    #[serde(default)]
+    #[ts(optional)]
+    pub q: Option<String>,
+    /// Only jumps that went this way, relative to the connection's `from_system`.
+    #[serde(default)]
+    #[param(inline)]
+    #[ts(optional)]
+    pub direction: Option<JumpDirection>,
+    /// Defaults to `age`. Jumps that tie are newest first, and ones without a ship or pilot
+    /// come last either way.
+    #[serde(default)]
+    #[param(inline)]
+    #[ts(optional)]
+    pub sort: Option<JumpSort>,
+    /// Defaults to `asc`, which for `age` is newest first.
+    #[serde(default)]
+    #[param(inline)]
+    #[ts(optional)]
+    pub order: Option<SortOrder>,
+    /// How many jumps to return, 50 unless asked for more (at most 200).
+    #[serde(default)]
+    #[ts(optional)]
+    pub limit: Option<i64>,
+    /// How many jumps to skip, for reading the next page.
+    #[serde(default)]
+    #[ts(optional)]
+    pub offset: Option<i64>,
+}
+
+/// A page of a connection's jumps, newest first unless the query says otherwise (the counts
+/// on the connection are full aggregates). Viewer+.
 pub async fn list_jumps(
     pool: &PgPool,
     actor: Actor,
     map_id: i64,
     connection_id: i64,
+    query: &JumpLogQuery,
 ) -> Result<Vec<ConnectionJump>> {
     require_role(pool, map_id, actor.user_id, Role::Viewer).await?;
-    read_jumps(pool, map_id, connection_id).await
+    read_jumps(pool, map_id, connection_id, query).await
 }
 
 /// The jump log itself, for callers that have already settled who is asking.
@@ -374,7 +447,14 @@ pub async fn read_jumps(
     pool: &PgPool,
     map_id: i64,
     connection_id: i64,
+    query: &JumpLogQuery,
 ) -> Result<Vec<ConnectionJump>> {
+    let term = query.q.as_deref().map(str::trim).filter(|q| !q.is_empty());
+    let outbound = query.direction.map(|d| d == JumpDirection::Outbound);
+    let sort = query.sort.unwrap_or_default().as_str();
+    let descending = query.order.unwrap_or_default() == SortOrder::Desc;
+    let limit = query.limit.unwrap_or(50).clamp(1, 200);
+    let offset = query.offset.unwrap_or(0).max(0);
     let jumps = sqlx::query_as!(
         ConnectionJump,
         r#"select j.id, j.map_id, j.connection_id, j.character_id,
@@ -384,10 +464,37 @@ pub async fn read_jumps(
            from map_connection_jumps j
            left join characters c on c.id = j.character_id
            left join types t on t.id = j.ship_type_id
+           left join groups g on g.id = t.group_id
+           cross join lateral (
+               select case $5::text when 'ship' then lower(t.name)
+                                    when 'pilot' then lower(c.name) end as name,
+                      case $5::text when 'mass' then j.mass end as mass
+           ) k
            where j.map_id = $1 and j.connection_id = $2
-           order by j.id desc limit 10"#,
+             and ($3::text is null or t.name ilike '%' || $3 || '%'
+                  or g.name ilike '%' || $3 || '%' or c.name ilike '%' || $3 || '%')
+             and ($4::boolean is null
+                  or $4 = (j.from_solar_system_id = (
+                      select f.solar_system_id
+                      from map_connections mc
+                      join map_solar_systems f on f.id = mc.from_system
+                      where mc.id = $2)))
+           order by case when not $6::boolean then k.name end asc nulls last,
+                    case when $6 then k.name end desc nulls last,
+                    case when not $6 then k.mass end asc,
+                    case when $6 then k.mass end desc,
+                    case when $6 and $5 = 'age' then j.created_at end asc,
+                    case when $6 and $5 = 'age' then j.id end asc,
+                    j.created_at desc, j.id desc
+           limit $7 offset $8"#,
         map_id,
         connection_id,
+        term,
+        outbound,
+        sort,
+        descending,
+        limit,
+        offset,
     )
     .fetch_all(pool)
     .await?;

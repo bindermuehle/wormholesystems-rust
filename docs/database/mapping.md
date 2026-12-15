@@ -406,7 +406,8 @@ poller on every system change of a tracked character):
 - A wormhole connection created within **120 s** claims matching pending rows;
   unclaimed rows are pruned after **10 minutes**. Claimed rows live until the
   connection (or map) dies, via cascade.
-- The jump log endpoint returns the **latest 10** rows; the aggregates are full sums.
+- The jump log endpoint returns a page at a time (50 rows, at most 200), sorted and
+  filtered by the query; the aggregates are always full sums.
 - The mass estimate is independent of the manual `mass_status` flag, and
   `preserve_mass` does not affect the math (display-only, matching legacy).
 

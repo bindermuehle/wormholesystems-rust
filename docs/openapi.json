@@ -1824,7 +1824,7 @@
         "tags": [
           "connections"
         ],
-        "summary": "`GET /api/maps/{id}/connections/{cid}/jumps`: the latest 10 jump-log rows.",
+        "summary": "`GET /api/maps/{id}/connections/{cid}/jumps`: a page of the jump log, newest first unless\nasked otherwise. A page shorter than `limit` is the last one.",
         "operationId": "list_connection_jumps",
         "parameters": [
           {
@@ -1842,6 +1842,78 @@
             "in": "path",
             "description": "The connection",
             "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Only jumps whose ship, ship class (such as \"battleship\") or pilot contains this.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "direction",
+            "in": "query",
+            "description": "Only jumps that went this way, relative to the connection's `from_system`.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Which way a manual jump went, relative to the connection's `from_system` endpoint.",
+              "enum": [
+                "outbound",
+                "inbound"
+              ]
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "Defaults to `age`. Jumps that tie are newest first, and ones without a ship or pilot\ncome last either way.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "What the jump log is ordered by.",
+              "enum": [
+                "age",
+                "ship",
+                "pilot",
+                "mass"
+              ]
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "description": "Defaults to `asc`, which for `age` is newest first.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "How many jumps to return, 50 unless asked for more (at most 200).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "How many jumps to skip, for reading the next page.",
+            "required": false,
             "schema": {
               "type": "integer",
               "format": "int64"

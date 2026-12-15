@@ -1,6 +1,10 @@
-import { queryOptions } from '@tanstack/svelte-query';
+import { infiniteQueryOptions, queryOptions } from '@tanstack/svelte-query';
 import { api } from './client';
+import type { JumpLogQuery } from './types/JumpLogQuery';
 import type { KillmailScope } from './types/KillmailScope';
+
+/** How many jump-log rows one scroll to the end reads. */
+const JUMP_PAGE = 50;
 
 // Every read goes through one of these, so the key hierarchy stays coherent in one place.
 // Convention: the map socket invalidates ['maps', mapId, ...] prefixes; no page invalidates
@@ -201,10 +205,24 @@ export const q = {
 			queryFn: ({ signal }) => api.connectionBookmarks(id, connectionId, signal),
 			staleTime: 0,
 		}),
-	listConnectionJumps: (id: number, connectionId: number) =>
-		queryOptions({
-			queryKey: key.connectionJumps(id, connectionId),
-			queryFn: ({ signal }) => api.listConnectionJumps(id, connectionId, signal),
+	// A page shorter than asked for is the last one.
+	listConnectionJumps: (
+		id: number,
+		connectionId: number,
+		query: Omit<JumpLogQuery, 'limit' | 'offset'>,
+	) =>
+		infiniteQueryOptions({
+			queryKey: [...key.connectionJumps(id, connectionId), query],
+			queryFn: ({ signal, pageParam }) =>
+				api.listConnectionJumps(
+					id,
+					connectionId,
+					{ ...query, limit: JUMP_PAGE, offset: pageParam },
+					signal,
+				),
+			initialPageParam: 0,
+			getNextPageParam: (last, pages) =>
+				last.length < JUMP_PAGE ? undefined : pages.length * JUMP_PAGE,
 		}),
 	searchMap: (id: number, term: string) =>
 		queryOptions({
