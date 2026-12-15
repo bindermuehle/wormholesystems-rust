@@ -1,7 +1,8 @@
 //! Wormhole space as a catalogue: finding J-space systems by what they are (class, statics,
 //! effect, threat), and the wormhole types with everything known about each.
 //!
-//! Reference data and the killmail analysis only; nothing here belongs to a map.
+//! Reference data and the killmail analysis; a search can look at what one map calls its
+//! systems as well.
 
 use std::collections::HashMap;
 use std::str::FromStr;
@@ -27,10 +28,14 @@ text_enum! {
 #[into_params(parameter_in = Query)]
 #[ts(export)]
 pub struct WormholeSystemQuery {
-    /// Part of the system's name.
+    /// Part of the system's name, or with `map_id` of its alias or occupier there.
     #[serde(default)]
     #[ts(optional)]
     pub q: Option<String>,
+    /// The map whose aliases (on this tab) and occupiers `q` looks at too. Member+.
+    #[serde(default)]
+    #[ts(optional)]
+    pub map_id: Option<i64>,
     /// Comma-separated wormhole class ids; the system is one of them.
     #[serde(default)]
     #[ts(optional)]
@@ -80,7 +85,8 @@ pub struct WormholeSystemPage {
 }
 
 /// The wormhole systems that match, by class and then name. Abyssal pockets share the class
-/// numbering but no hole leads there, so they are left out.
+/// numbering but no hole leads there, so they are left out. With a `map_id` the caller
+/// settles that the reader is a member of it.
 pub async fn find_systems(db: &PgPool, query: &WormholeSystemQuery) -> Result<WormholeSystemPage> {
     let term = query.q.as_deref().map(str::trim).filter(|q| !q.is_empty());
     let classes: Vec<i32> = numbers(query.classes.as_deref(), "a wormhole class id")?;
@@ -107,8 +113,14 @@ pub async fn find_systems(db: &PgPool, query: &WormholeSystemQuery) -> Result<Wo
                       ws.threat_level, s.name
                from wormhole_systems ws
                join solar_systems s on s.id = ws.solar_system_id
+               left join map_systems d
+                 on d.map_id = map_root($10) and d.solar_system_id = ws.solar_system_id
+               left join map_solar_systems p
+                 on p.map_id = $10 and p.solar_system_id = ws.solar_system_id
                where ws.wormhole_class_id not between 19 and 23
-                 and ($1::text is null or s.name ilike '%' || $1 || '%')
+                 and ($1::text is null or s.name ilike '%' || $1 || '%'
+                      or p.alias ilike '%' || $1 || '%'
+                      or d.occupying_group ilike '%' || $1 || '%')
                  and (cardinality($2::int[]) = 0 or ws.wormhole_class_id = any($2))
                  and not exists (
                      select 1 from unnest($3::int[]) wanted
@@ -145,6 +157,7 @@ pub async fn find_systems(db: &PgPool, query: &WormholeSystemQuery) -> Result<Wo
         threats.as_deref(),
         query.limit.unwrap_or(50).clamp(1, 200),
         query.offset.unwrap_or(0).max(0),
+        query.map_id,
     )
     .fetch_all(db)
     .await?;

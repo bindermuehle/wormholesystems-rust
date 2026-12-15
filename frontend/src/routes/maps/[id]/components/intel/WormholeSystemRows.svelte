@@ -8,6 +8,7 @@
 	import { q } from '$lib/api/queries';
 	import type { WormholeSystem } from '$lib/api/types/WormholeSystem';
 	import { STATUS_ICONS, statusColor, statusLabel } from '$lib/map/status';
+	import { solarSystemId } from '$lib/map/system';
 	import { markdownText } from '$lib/markdown';
 	import { cn } from '$lib/utils';
 	import { SYSTEM_CELLS_4, SYSTEM_ROW } from '../pickers/columns';
@@ -25,6 +26,9 @@
 		),
 		enabled: map.canWrite && rows.length > 0,
 	}));
+	const aliasOf = $derived(
+		new Map(map.systems.all.map((node) => [solarSystemId(node), node.alias])),
+	);
 	const intelOf = $derived(new Map((known.data ?? []).map((row) => [row.system.id, row])));
 </script>
 
@@ -52,18 +56,28 @@
 		</SystemMenu>
 		{#if map.canWrite}
 			{@const written = intelOf.get(row.system.id)}
+			{@const alias = aliasOf.get(row.system.id)}
 			<span class="flex min-w-0 items-center gap-2" data-testid="intel-system-known">
-				{#if written}
+				{#if written && written.status !== 'unknown'}
 					{@const StatusIcon = STATUS_ICONS[written.status]}
-					{#if written.status !== 'unknown'}
-						<StatusIcon
-							class="size-3.5 shrink-0"
-							style="color: {statusColor(written.status)}"
-							aria-label={statusLabel(written.status)}
-						/>
-					{/if}
+					<StatusIcon
+						class="size-3.5 shrink-0"
+						style="color: {statusColor(written.status)}"
+						aria-label={statusLabel(written.status)}
+					/>
+				{/if}
+				{#if alias}
+					<span
+						class="max-w-[40%] shrink-0 truncate rounded-sm border border-border px-1 text-[10px]"
+						title="Alias on this tab"
+						data-testid="intel-system-alias"
+					>
+						{alias}
+					</span>
+				{/if}
+				{#if written}
 					{#if written.occupying_group}
-						<span class="max-w-[60%] shrink-0 truncate">{written.occupying_group}</span>
+						<span class="max-w-[45%] shrink-0 truncate">{written.occupying_group}</span>
 					{/if}
 					<span class="truncate text-muted-foreground">
 						{written.callout?.text ?? markdownText(written.notes ?? '')}

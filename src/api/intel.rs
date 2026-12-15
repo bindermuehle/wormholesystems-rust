@@ -26,20 +26,28 @@ pub fn routes() -> OpenApiRouter<AppState> {
 }
 
 /// `GET /api/wormhole-systems`: wormhole systems by class, statics, effect and threat, by
-/// class and then name.
+/// class and then name. With a `map_id` the search also looks at that map's aliases and
+/// occupiers, for its members.
 #[utoipa::path(
     get,
     path = "/api/wormhole-systems",
     tag = "reference",
     params(WormholeSystemQuery),
-    responses((status = 200, body = WormholeSystemPage, description = "OK"), (status = 400, response = super::BadRequest), super::AuthedErrors),
+    responses((status = 200, body = WormholeSystemPage, description = "OK"), (status = 400, response = super::BadRequest), super::MapReadErrors),
 )]
 pub async fn list_wormhole_systems(
     State(state): State<AppState>,
     creds: Credentials,
     Query(query): Query<WormholeSystemQuery>,
 ) -> ApiResult<WormholeSystemPage> {
-    require_actor(&state.db, &creds).await?;
+    match query.map_id {
+        Some(map_id) => {
+            require_role_on_map(&state, &creds, map_id, Role::Member).await?;
+        }
+        None => {
+            require_actor(&state.db, &creds).await?;
+        }
+    }
     Ok(Json(find_systems(&state.db, &query).await?))
 }
 

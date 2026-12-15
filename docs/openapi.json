@@ -7313,16 +7313,26 @@
         "tags": [
           "reference"
         ],
-        "summary": "`GET /api/wormhole-systems`: wormhole systems by class, statics, effect and threat, by\nclass and then name.",
+        "summary": "`GET /api/wormhole-systems`: wormhole systems by class, statics, effect and threat, by\nclass and then name. With a `map_id` the search also looks at that map's aliases and\noccupiers, for its members.",
         "operationId": "list_wormhole_systems",
         "parameters": [
           {
             "name": "q",
             "in": "query",
-            "description": "Part of the system's name.",
+            "description": "Part of the system's name, or with `map_id` of its alias or occupier there.",
             "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "map_id",
+            "in": "query",
+            "description": "The map whose aliases (on this tab) and occupiers `q` looks at too. Member+.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
             }
           },
           {
@@ -7411,6 +7421,12 @@
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
           }
         },
         "security": [

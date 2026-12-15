@@ -629,7 +629,8 @@ The intel dialog's reads, in `src/maps/intel.rs` and `src/maps/wormhole_space.rs
   them plus the system's name and its alias on this tab.
 - `GET /api/wormhole-systems`, signed in: J-space systems by class, statics, effect,
   shattered and threat level. A system has every static asked for, each given as a code or
-  as the class it leads to. Classes 19 to 23 are left out.
+  as the class it leads to. Classes 19 to 23 are left out. With a `map_id`, for its
+  members, the search also looks at that map's occupiers and the tab's aliases.
 - `GET /api/wormhole-types`, public: the wormhole types with where they spawn and how many
   systems have each as a static.
 

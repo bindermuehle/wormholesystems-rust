@@ -256,7 +256,11 @@ export const q = {
 		}),
 	wormholeSystems: (query: Omit<WormholeSystemQuery, 'limit' | 'offset'>) =>
 		infiniteQueryOptions({
-			queryKey: ['wormhole-systems', query],
+			// One that looks at a map's own words for its systems is stale once those change.
+			queryKey:
+				query.map_id === undefined
+					? ['wormhole-systems', query]
+					: [...key.intel(query.map_id), 'wormhole-systems', query],
 			queryFn: ({ signal, pageParam }) =>
 				api.wormholeSystems({ ...query, limit: PAGE, offset: pageParam }, signal),
 			initialPageParam: 0,

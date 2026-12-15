@@ -6,9 +6,13 @@ import type { ThreatFilter } from "./ThreatFilter";
  */
 export type WormholeSystemQuery = { 
 /**
- * Part of the system's name.
+ * Part of the system's name, or with `map_id` of its alias or occupier there.
  */
 q?: string, 
+/**
+ * The map whose aliases (on this tab) and occupiers `q` looks at too. Member+.
+ */
+map_id?: number, 
 /**
  * Comma-separated wormhole class ids; the system is one of them.
  */

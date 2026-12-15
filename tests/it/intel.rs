@@ -98,6 +98,40 @@ async fn wormhole_systems_are_found_by_what_they_are() {
     assert_eq!(listed(&pool, &cookie, &page(2)).await, (vec![C5], 3));
     assert_eq!(listed(&pool, &cookie, &page(4)).await, (vec![], 3));
 
+    // With a map, its own words for a system are searched too, and only with it.
+    let node = place(&pool, w.owner, w.map_id, C5).await;
+    set_occupier(
+        &pool,
+        w.owner,
+        SetOccupier {
+            map_id: w.map_id,
+            map_solar_system_id: node,
+            occupier: Some("Wingspan".into()),
+        },
+    )
+    .await
+    .unwrap();
+    run(
+        &pool,
+        &["update map_solar_systems set alias = 'Backdoor' where solar_system_id = 31000103"],
+    )
+    .await;
+    for term in ["backd", "wingsp"] {
+        let path = format!("/api/wormhole-systems?q={term}");
+        assert_eq!(listed(&pool, &cookie, &path).await, (vec![], 0), "{term}");
+        let path = format!("{path}&map_id={}", w.map_id);
+        assert_eq!(listed(&pool, &cookie, &path).await, (vec![C5], 1), "{term}");
+    }
+    let viewer = member_with_role(&pool, w.owner, w.map_id, 1002, 2002, Role::Viewer).await;
+    let viewer = session_cookie(&pool, viewer).await;
+    let refused = get(
+        app(&pool),
+        &format!("/api/wormhole-systems?map_id={}", w.map_id),
+        Some(&viewer),
+    )
+    .await;
+    assert_eq!(refused.status, StatusCode::FORBIDDEN);
+
     let bad = get(
         app(&pool),
         "/api/wormhole-systems?classes=C5",

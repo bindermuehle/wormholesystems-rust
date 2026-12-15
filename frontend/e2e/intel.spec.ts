@@ -134,6 +134,17 @@ test('lists what the map has written down, also after the system is gone', async
 	await expect(dialog.getByTestId('intel-system')).toHaveCount(1);
 	await expect(dialog.getByTestId('intel-system-known')).toHaveText('Farms sites on Sundays');
 
+	// Its search finds an occupier, and an alias while the system is placed.
+	const placed = await addSystem(api, mapId, J122515);
+	await post('set-occupier', { map_solar_system_id: placed, occupier: 'Wingspan' });
+	await post('set-alias', { map_solar_system_id: placed, alias: 'Backdoor' });
+	for (const term of ['wingsp', 'backd']) {
+		await dialog.getByTestId('intel-system-term').fill(term);
+		await expect(dialog.getByTestId('intel-system')).toHaveCount(1);
+		await expect(dialog.getByTestId('intel-system-known')).toContainText('Wingspan');
+		await expect(dialog.getByTestId('intel-system-alias')).toHaveText('Backdoor');
+	}
+
 	// Notes are the members', so a viewer is not offered the section.
 	const viewer = await createIdentity(8);
 	await grantAccess(mapId, viewer.characterId, 'viewer');

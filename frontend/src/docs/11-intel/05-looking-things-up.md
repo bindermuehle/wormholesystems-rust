@@ -10,13 +10,13 @@ Closing it keeps your search, so you can check the chain and come back.
 
 ## Wormhole systems
 
-Finds wormhole systems by what they are:
+Finds wormhole systems by what they are. The search takes part of a name, and for members also the occupier or the system's alias on the tab you are on:
 
 - **Class**: pick as many as you like, and a system in any of them shows up.
 - **Statics to**: a system has to have **every** static you pick. `C5` and `C3` finds the systems with both.
 - **Effect**, **Shattered** and **Threat**, which comes from the [threat analysis](/documentation/intel/threat-analysis).
 
-Next to each system is what your map has on it: its status, the occupier, and the callout or the start of the notes. Members and above see this.
+Next to each system is what your map has on it: its status, its alias, the occupier, and the callout or the start of the notes. Members and above see this.
 
 A picked system shows its statics, its effect with every bonus, who is active there, and what your map knows about it. **Add to map** places it, and a right-click on a row has the usual system menu.
 

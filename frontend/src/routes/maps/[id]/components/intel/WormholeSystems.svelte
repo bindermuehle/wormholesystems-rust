@@ -33,7 +33,11 @@
 	const intel = $derived(map.intel);
 	const filter = $derived(intel.systems);
 	const term = debounced(() => intel.systems.term, 150);
-	const query = $derived(systemQuery({ ...filter, term: term.current }));
+	const query = $derived.by(() => {
+		const asked = systemQuery({ ...filter, term: term.current });
+		// The map only matters to a search, which then finds its aliases and occupiers too.
+		return asked.q !== undefined && map.canWrite ? { ...asked, map_id: map.mapId } : asked;
+	});
 	const filtering = $derived(Object.keys(systemQuery(filter)).length > 0);
 
 	const results = createInfiniteQuery(() => ({
@@ -71,8 +75,8 @@
 		<Input
 			bind:value={intel.systems.term}
 			class="w-52"
-			placeholder="System, e.g. J122515"
-			aria-label="System name"
+			placeholder={map.canWrite ? 'System, alias or occupier' : 'System, e.g. J122515'}
+			aria-label="Search wormhole systems"
 			data-testid="intel-system-term"
 		/>
 		<Select.Root type="single" bind:value={intel.systems.effect}>
