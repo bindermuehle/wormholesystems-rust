@@ -37,6 +37,10 @@
 
 	const canWrite = $derived(map.canWrite);
 	let rollingOpen = $state(false);
+
+	// A toggle that is on looks the way `Toggle` does. One that is off looks like the buttons
+	// around it: faded, it would read as disabled.
+	const PRESSED = 'inset-ring-1 inset-ring-foreground/70 bg-foreground/10 hover:bg-foreground/15';
 	// Somebody following a share link has no pilot, so the pilot warnings have nobody to be
 	// about.
 	const watching = $derived(page.data.me == null);
@@ -74,31 +78,45 @@
 	<Tooltip.Root>
 		<Tooltip.Trigger>
 			{#snippet child({ props })}
-				<!-- The hairline is what says "on" while the pointer is over it: ghost's hover
-				     repaints the icon, so colour alone cannot carry the state. -->
 				<Button
 					{...props}
 					variant="ghost"
 					size="icon"
-					class={cn(
-						'relative size-7',
-						on
-							? 'text-foreground hover:text-foreground'
-							: 'text-muted-foreground/50 hover:text-muted-foreground',
-					)}
+					class={cn('size-7', on && PRESSED)}
 					aria-pressed={on}
 					data-testid={testid}
 					onclick={() => toggleSetting(key)}
 				>
 					<Icon />
-					{#if on}
-						<span class="absolute inset-x-1.5 bottom-0.5 h-px bg-current"></span>
-					{/if}
 				</Button>
 			{/snippet}
 		</Tooltip.Trigger>
 		<Tooltip.Content>{label}: {on ? 'on' : 'off'}</Tooltip.Content>
 	</Tooltip.Root>
+{/snippet}
+
+{#snippet opener(
+	label: string,
+	Icon: typeof EyeIcon,
+	letter: string,
+	testid: string,
+	onclick: () => void,
+)}
+	<Button
+		class="gap-1.5 bg-foreground/10 pr-1.5 text-foreground hover:bg-foreground/20"
+		data-testid={testid}
+		{onclick}
+	>
+		<Icon />
+		{label}
+		<!-- The two glyphs come from different fonts, so each is centred on its own rather than
+		     sharing a baseline. -->
+		<kbd
+			class="ml-0.5 inline-flex h-4 items-center gap-0.5 rounded-sm bg-background/70 px-1 font-sans text-[10px] leading-none text-muted-foreground"
+		>
+			<span>⌘</span><span>{letter}</span>
+		</kbd>
+	</Button>
 {/snippet}
 
 <div
@@ -120,29 +138,11 @@
 	<span class="truncate text-sm font-medium" data-testid="status-bar-name">
 		{map.data?.map.name ?? '...'}
 	</span>
-	<Button
-		variant="outline"
-		size="sm"
-		class="h-7 gap-2 text-muted-foreground"
-		data-testid="palette-trigger"
-		onclick={() => (map.paletteOpen = true)}
-	>
-		<SearchIcon />
-		Search
-		<kbd class="rounded border border-border/60 px-1 font-mono text-[10px]">⌘K</kbd>
-	</Button>
+	{@render opener('Search', SearchIcon, 'K', 'palette-trigger', () => (map.paletteOpen = true))}
 	{#if !watching}
-		<Button
-			variant="outline"
-			size="sm"
-			class="h-7 gap-2 text-muted-foreground"
-			data-testid="intel-trigger"
-			onclick={() => (map.intel.open = true)}
-		>
-			<NotebookTextIcon />
-			Intel
-			<kbd class="rounded border border-border/60 px-1 font-mono text-[10px]">⌘I</kbd>
-		</Button>
+		{@render opener('Intel', NotebookTextIcon, 'I', 'intel-trigger', () => {
+			map.intel.open = true;
+		})}
 	{/if}
 	<TabBar {map} />
 
@@ -349,7 +349,7 @@
 						{...props}
 						variant="ghost"
 						size="icon"
-						class={cn('size-7', map.panels.editing && 'bg-accent text-foreground')}
+						class={cn('size-7', map.panels.editing && PRESSED)}
 						aria-pressed={map.panels.editing}
 						data-testid="layout-toggle"
 						onclick={() =>

@@ -59,7 +59,7 @@
 				{...props}
 				variant="ghost"
 				size="icon"
-				class="size-7 text-muted-foreground/50"
+				class="size-7"
 				aria-label="Jump tracking settings"
 				data-testid="tracking-settings"
 			>
