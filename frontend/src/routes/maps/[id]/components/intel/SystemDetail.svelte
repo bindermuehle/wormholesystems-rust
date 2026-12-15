@@ -50,7 +50,22 @@
 	<header class="flex flex-col gap-2">
 		<div class="flex items-baseline gap-2">
 			<ClassBadge classId={system.wormhole_class_id} security={system.security} class="text-sm" />
-			<h2 class="truncate font-heading text-base font-semibold text-foreground">{system.name}</h2>
+			<h2 class="truncate font-heading text-base font-semibold text-foreground">
+				<!-- Plain while something is being written, which leaving would drop. -->
+				{#if wormhole && map.intel.section === 'intel' && !map.intel.editing}
+					<button
+						type="button"
+						class="hover:underline"
+						title="Open in wormhole systems"
+						data-testid="intel-detail-name"
+						onclick={() => map.intel.showSystem(system)}
+					>
+						{system.name}
+					</button>
+				{:else}
+					{system.name}
+				{/if}
+			</h2>
 			{#if system.sovereignty}
 				<span class="ml-auto self-center">
 					<SovereigntyBadge sovereignty={system.sovereignty} />

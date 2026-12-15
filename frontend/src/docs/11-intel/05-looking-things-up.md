@@ -36,7 +36,7 @@ A picked system's status, occupier, callout and notes can be changed right there
 
 Every system your map has [notes](/documentation/organizing-your-map/aliases-and-occupier), an occupier, a callout or a status on, with the latest change first. Systems that have left the map are in here too, since what you wrote about them stays.
 
-The search looks at the system's name and alias, the occupier, the callout and the text of the notes. Members and above see this section, the same as the notes.
+The search looks at the system's name and alias, the occupier, the callout and the text of the notes. Click a wormhole system's name, in the list or next to it, to open it under Wormhole systems. Members and above see this section, the same as the notes.
 
 ## Wormhole types
 

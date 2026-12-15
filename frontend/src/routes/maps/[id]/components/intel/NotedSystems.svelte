@@ -11,6 +11,7 @@
 	import * as ToggleGroup from '$lib/components/ui/toggle-group';
 	import { debounced } from '$lib/debounced.svelte';
 	import { timeAgoShort } from '$lib/format';
+	import { isWormholeClass } from '$lib/map/classes';
 	import { STATUS_ICONS, statusColor } from '$lib/map/status';
 	import { tickingMs } from '$lib/now.svelte';
 	import { markdownText } from '$lib/markdown';
@@ -96,15 +97,22 @@
 	<div class="flex flex-col p-2" data-testid="intel-noted">
 		{#each rows as row (row.system.id)}
 			{@const StatusIcon = STATUS_ICONS[row.status]}
-			<button
-				type="button"
+			<!-- Not a button element: the name in the row is a button of its own. -->
+			<div
+				role="button"
+				tabindex="0"
 				class={cn(
-					'rounded-sm text-left hover:bg-muted/50',
+					'cursor-pointer rounded-sm text-left hover:bg-muted/50',
 					map.intel.noted?.id === row.system.id && 'bg-accent hover:bg-accent',
 				)}
 				aria-pressed={map.intel.noted?.id === row.system.id}
 				data-testid="intel-noted-system"
 				onclick={() => (map.intel.noted = row.system)}
+				onkeydown={(ev) => {
+					if (ev.target !== ev.currentTarget || (ev.key !== 'Enter' && ev.key !== ' ')) return;
+					ev.preventDefault();
+					map.intel.noted = row.system;
+				}}
 			>
 				<IntelRowMenu
 					{map}
@@ -117,7 +125,22 @@
 						aria-label={row.status}
 					/>
 					<ClassBadge classId={row.system.wormhole_class_id} security={row.system.security} />
-					<span class="truncate text-foreground">{row.system.name}</span>
+					{#if isWormholeClass(row.system.wormhole_class_id)}
+						<button
+							type="button"
+							class="max-w-full justify-self-start truncate text-foreground hover:underline"
+							title="Open in wormhole systems"
+							data-testid="intel-noted-name"
+							onclick={(ev) => {
+								ev.stopPropagation();
+								map.intel.showSystem(row.system);
+							}}
+						>
+							{row.system.name}
+						</button>
+					{:else}
+						<span class="truncate text-foreground">{row.system.name}</span>
+					{/if}
 					<span class="truncate">{row.occupying_group ?? row.alias ?? ''}</span>
 					<span class="truncate text-muted-foreground">
 						{row.callout?.text ?? markdownText(row.notes ?? '')}
@@ -126,7 +149,7 @@
 						{timeAgoShort(row.updated_at, new Date(clock.current))}
 					</span>
 				</IntelRowMenu>
-			</button>
+			</div>
 		{:else}
 			<p class="p-4 text-center text-muted-foreground">
 				{#if results.isPending}

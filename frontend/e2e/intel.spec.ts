@@ -146,9 +146,23 @@ test('lists what the map has written down, also after the system is gone', async
 	await expect(rows).toHaveCount(1);
 	await expect(rows.first()).toContainText('Perimeter Watch');
 
+	// Only a wormhole system has a page to go to.
+	await expect(rows.first().getByTestId('intel-noted-name')).toHaveCount(0);
+
+	// A name opens the system in the catalogue, from the row and from what is said about it.
+	const section = dialog.getByTestId('intel-section-intel');
+	await dialog.getByTestId('intel-kind').getByText('Everything').click();
+	await rows.filter({ hasText: 'J122515' }).click();
+	await dialog.getByTestId('intel-detail-name').click();
+	await expect(dialog.getByTestId('intel-system-term')).toHaveValue('J122515');
+	await expect(dialog.getByTestId('intel-system')).toHaveAttribute('aria-pressed', 'true');
+	await section.click();
+	await expect(rows).toHaveCount(2);
+	await expect(dialog.getByTestId('intel-system-detail')).toHaveCount(0);
+	await dialog.getByTestId('intel-noted-name').click();
+
 	// The catalogue says it too, in the row.
-	await dialog.getByTestId('intel-section-systems').click();
-	await dialog.getByTestId('intel-system-term').fill('J122515');
+	await expect(dialog.getByTestId('intel-system-term')).toHaveValue('J122515');
 	await expect(dialog.getByTestId('intel-system')).toHaveCount(1);
 	await expect(dialog.getByTestId('intel-system-known')).toHaveText('Farms sites on Sundays');
 

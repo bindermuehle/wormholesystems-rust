@@ -27,6 +27,14 @@ export class IntelBrowser {
 		this.section = 'systems';
 	}
 
+	/** One system in the wormhole systems. Our intel starts over when it is next opened. */
+	showSystem(system: SystemSearchResult) {
+		this.systems = { ...emptyFilter(), term: system.name };
+		this.system = system;
+		this.noted = null;
+		this.section = 'systems';
+	}
+
 	showType(code: string) {
 		this.types = { term: '', from: null, to: null, size: null };
 		this.code = code;
