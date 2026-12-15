@@ -54,6 +54,9 @@
 		<SystemMenu system={row.system} class={cn(SYSTEM_CELLS_4, 'gap-x-4')}>
 			<SystemRow system={row.system} />
 		</SystemMenu>
+		{@render figure('planets', String(row.planets || ''))}
+		{@render figure('moons', String(row.moons || ''))}
+		{@render figure('diameter', row.diameter_au === null ? '' : row.diameter_au.toFixed(0))}
 		{#if map.canWrite}
 			{@const written = intelOf.get(row.system.id)}
 			{@const alias = aliasOf.get(row.system.id)}
@@ -98,3 +101,12 @@
 		</span>
 	</div>
 {/each}
+
+{#snippet figure(name: string, value: string)}
+	<span
+		class="text-right text-[11px] text-muted-foreground tabular-nums"
+		data-testid="intel-system-{name}"
+	>
+		{value}
+	</span>
+{/snippet}

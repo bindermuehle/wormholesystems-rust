@@ -7,7 +7,7 @@ use sqlx::PgPool;
 use super::error::{MapError, Result};
 
 /// Metres in an astronomical unit, which is what the game measures a system in.
-const AU: f64 = 149_597_870_700.0;
+pub(super) const AU: f64 = 149_597_870_700.0;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ts_rs::TS, utoipa::ToSchema)]
 #[ts(export)]

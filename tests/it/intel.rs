@@ -98,6 +98,34 @@ async fn wormhole_systems_are_found_by_what_they_are() {
     assert_eq!(listed(&pool, &cookie, &page(2)).await, (vec![C5], 3));
     assert_eq!(listed(&pool, &cookie, &page(4)).await, (vec![], 3));
 
+    run(
+        &pool,
+        &[
+            "insert into types (id, group_id, name) values (13, 988, 'Planet (Gas)')",
+            "insert into planets (id, solar_system_id, type_id, celestial_index,
+                                  pos_x, pos_y, pos_z, radius)
+             values (1, 31000103, 13, 1, 149597870700, 0, 0, 1),
+                    (2, 31000103, 13, 2, 0, 0, -448793612100, 1)",
+            "insert into moons (id, solar_system_id, type_id, celestial_index, planet_id, radius)
+             values (3, 31000103, 13, 1, 2, 1)",
+        ],
+    )
+    .await;
+    let res = get(
+        app(&pool),
+        "/api/wormhole-systems?classes=2,5",
+        Some(&cookie),
+    )
+    .await;
+    let bare = &res.body["systems"][0];
+    assert_eq!(
+        (&bare["planets"], &bare["diameter_au"]),
+        (&json!(0), &Value::Null)
+    );
+    let c5 = &res.body["systems"][2];
+    assert_eq!((&c5["planets"], &c5["moons"]), (&json!(2), &json!(1)));
+    assert_eq!(c5["diameter_au"], 6.0);
+
     // With a map, its own words for a system are searched too, and only with it.
     let node = place(&pool, w.owner, w.map_id, C5).await;
     set_occupier(

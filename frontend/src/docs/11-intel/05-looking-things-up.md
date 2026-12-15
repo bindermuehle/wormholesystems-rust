@@ -16,6 +16,8 @@ Finds wormhole systems by what they are. The search takes part of a name, and fo
 - **Statics to**: a system has to have **every** static you pick. `C5` and `C3` finds the systems with both.
 - **Effect**, **Shattered** and **Threat**, which comes from the [threat analysis](/documentation/intel/threat-analysis).
 
+Each row also has the number of planets and moons and the system's diameter in AU.
+
 Next to each system is what your map has on it: its status, its alias, the occupier, and the callout or the start of the notes. Members and above see this.
 
 A picked system shows its statics, its effect with every bonus, who is active there, and what your map knows about it. **Add to map** places it, and a right-click on a row has the usual system menu.
@@ -24,7 +26,7 @@ A picked system shows its statics, its effect with every bonus, who is active th
 
 Every system you pick comes with a picture of it from above, with north up like on the in-game map: the star in the middle and the planets on their orbits, with each planet's distance from the star in AU, its diameter and its number of moons in the list below. Point at a planet to find it in the list, or the other way round.
 
-Directions are true, but near orbits are drawn further apart so you can tell them from each other. **To scale** shows the real distances.
+Directions are true, but near orbits are drawn further apart so you can tell them from each other. **To scale** shows the real distances, and stays the way you leave it.
 
 ## Editing intel
 

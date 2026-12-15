@@ -15122,11 +15122,29 @@
         "required": [
           "system",
           "is_shattered",
-          "threat_level"
+          "threat_level",
+          "planets",
+          "moons"
         ],
         "properties": {
+          "diameter_au": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Twice the distance of the outermost planet from the star, in AU. `None` without planets."
+          },
           "is_shattered": {
             "type": "boolean"
+          },
+          "moons": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "planets": {
+            "type": "integer",
+            "format": "int64"
           },
           "system": {
             "$ref": "#/components/schemas/SystemSearchResult"

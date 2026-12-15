@@ -5,4 +5,8 @@ import type { ThreatLevel } from "./ThreatLevel";
 /**
  * A wormhole system in the catalogue.
  */
-export type WormholeSystem = { system: SystemSearchResult, is_shattered: boolean, threat_level: ThreatLevel, };
+export type WormholeSystem = { system: SystemSearchResult, is_shattered: boolean, threat_level: ThreatLevel, planets: number, moons: number, 
+/**
+ * Twice the distance of the outermost planet from the star, in AU. `None` without planets.
+ */
+diameter_au: number | null, };

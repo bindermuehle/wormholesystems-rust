@@ -39,6 +39,17 @@ test('finds a system by class and static, and follows its static to the type and
 	// Pointing at one in the list names it in the picture.
 	await giant.hover();
 	await expect(detail.getByTestId('system-layout').locator('svg text')).toHaveText('VII');
+	// The choice of distances is kept for the next system, and the next visit.
+	await detail.getByTestId('layout-scale').click();
+	await gotoApp(page, `/maps/${mapId}`);
+	await page.keyboard.press('Control+i');
+	await dialog.getByTestId('intel-system-term').fill('J122515');
+	const found = rows.filter({ hasText: 'J122515' });
+	await expect(found.getByTestId('intel-system-planets')).toHaveText('10');
+	await expect(found.getByTestId('intel-system-moons')).toHaveText('55');
+	await expect(found.getByTestId('intel-system-diameter')).toHaveText('95');
+	await found.click();
+	await expect(detail.getByTestId('layout-scale')).toHaveAttribute('aria-pressed', 'true');
 	await detail.getByTestId('intel-detail-static').filter({ hasText: 'H296' }).click();
 	const type = dialog.getByTestId('intel-type-detail');
 	await expect(type).toContainText('H296');

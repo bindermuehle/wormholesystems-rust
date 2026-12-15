@@ -10,6 +10,7 @@ use std::str::FromStr;
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 
+use super::celestials::AU;
 use super::error::{MapError, Result};
 use super::view::{SystemSearchResult, systems_for};
 use super::{ThreatLevel, text_enum};
@@ -74,6 +75,10 @@ pub struct WormholeSystem {
     pub system: SystemSearchResult,
     pub is_shattered: bool,
     pub threat_level: ThreatLevel,
+    pub planets: i64,
+    pub moons: i64,
+    /// Twice the distance of the outermost planet from the star, in AU. `None` without planets.
+    pub diameter_au: Option<f64>,
 }
 
 /// One page of the systems that match, and how many there are in all.
@@ -90,14 +95,7 @@ pub struct WormholeSystemPage {
 pub async fn find_systems(db: &PgPool, query: &WormholeSystemQuery) -> Result<WormholeSystemPage> {
     let term = query.q.as_deref().map(str::trim).filter(|q| !q.is_empty());
     let classes: Vec<i32> = numbers(query.classes.as_deref(), "a wormhole class id")?;
-    let mut static_classes: Vec<i32> = Vec::new();
-    let mut static_codes: Vec<String> = Vec::new();
-    for wanted in list(query.statics.as_deref()) {
-        match wanted.parse() {
-            Ok(class) => static_classes.push(class),
-            Err(_) => static_codes.push(wanted.to_uppercase()),
-        }
-    }
+    let (static_classes, static_codes) = wanted_statics(query.statics.as_deref());
     let effect = query.effect.as_deref().filter(|e| !e.is_empty());
     let threats: Option<Vec<ThreatLevel>> = query.threat.map(|least| match least {
         ThreatFilter::High => vec![ThreatLevel::High, ThreatLevel::Critical],
@@ -144,9 +142,17 @@ pub async fn find_systems(db: &PgPool, query: &WormholeSystemQuery) -> Result<Wo
            )
            select (select count(*) from matched) as "total!",
                   p.solar_system_id as "id?", p.is_shattered as "is_shattered?",
-                  p.threat_level as "threat_level?: ThreatLevel"
+                  p.threat_level as "threat_level?: ThreatLevel",
+                  coalesce(l.planets, 0) as "planets!", l.reach as "reach?",
+                  (select count(*) from moons m
+                   join planets mp on mp.id = m.planet_id
+                   where mp.solar_system_id = p.solar_system_id) as "moons!"
            from (select 1) one
            left join page p on true
+           left join lateral (
+               select count(*) as planets,
+                      max(sqrt(pl.pos_x ^ 2 + pl.pos_y ^ 2 + pl.pos_z ^ 2)) as reach
+               from planets pl where pl.solar_system_id = p.solar_system_id) l on true
            order by p.wormhole_class_id, p.name"#,
         term,
         &classes,
@@ -178,10 +184,26 @@ pub async fn find_systems(db: &PgPool, query: &WormholeSystemQuery) -> Result<Wo
                     system: systems.remove(&r.id?)?,
                     is_shattered: r.is_shattered.unwrap_or_default(),
                     threat_level: r.threat_level.unwrap_or(ThreatLevel::Unknown),
+                    planets: r.planets,
+                    moons: r.moons,
+                    diameter_au: r.reach.map(|metres| 2.0 * metres / AU),
                 })
             })
             .collect(),
     })
+}
+
+/// The statics asked for, split into the classes they lead to and wormhole codes.
+fn wanted_statics(statics: Option<&str>) -> (Vec<i32>, Vec<String>) {
+    let mut classes: Vec<i32> = Vec::new();
+    let mut codes: Vec<String> = Vec::new();
+    for wanted in list(statics) {
+        match wanted.parse() {
+            Ok(class) => classes.push(class),
+            Err(_) => codes.push(wanted.to_uppercase()),
+        }
+    }
+    (classes, codes)
 }
 
 /// The entries of a comma-separated parameter, without the blanks.

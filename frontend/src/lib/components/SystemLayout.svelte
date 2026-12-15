@@ -2,6 +2,7 @@
 	// A solar system from above: the star, the planets on their orbits, and each planet's
 	// distance, size and moons in the list under it. Pointing at one finds it in the other.
 	import MoonIcon from '@lucide/svelte/icons/moon';
+	import * as v from 'valibot';
 
 	import type { SystemLayout } from '$lib/api/types/SystemLayout';
 	import Hint from '$lib/components/Hint.svelte';
@@ -16,6 +17,7 @@
 		planetColor,
 		starColor,
 	} from '$lib/map/system-layout';
+	import { readStored, writeStored } from '$lib/storage';
 	import { cn } from '$lib/utils';
 
 	let { layout }: { layout: SystemLayout } = $props();
@@ -25,7 +27,9 @@
 	const MID = SIZE / 2;
 	const REACH = MID - 12;
 
-	let toScale = $state(false);
+	// Remembered, as somebody who wants true distances wants them for the next system too.
+	const SCALE_KEY = 'system-layout-to-scale';
+	let toScale = $state(readStored(SCALE_KEY, v.boolean(), false));
 	let pointed = $state<number | null>(null);
 
 	const planets = $derived(layout.planets);
@@ -117,7 +121,13 @@
 					variant="outline"
 					size="sm"
 					class="absolute right-1.5 bottom-1.5 bg-background"
-					bind:pressed={toScale}
+					bind:pressed={
+						() => toScale,
+						(on) => {
+							toScale = on;
+							writeStored(SCALE_KEY, on);
+						}
+					}
 					data-testid="layout-scale"
 				>
 					To scale

@@ -1,6 +1,8 @@
 <script lang="ts">
 	// Wormhole systems by what they are. The server filters: there are some 2,600 of them and
 	// only the pages scrolled to are ever here.
+	import EarthIcon from '@lucide/svelte/icons/earth';
+	import MoonIcon from '@lucide/svelte/icons/moon';
 	import XIcon from '@lucide/svelte/icons/x';
 	import { createInfiniteQuery, keepPreviousData } from '@tanstack/svelte-query';
 
@@ -22,7 +24,7 @@
 		toggled,
 	} from '$lib/map/wormhole-space';
 	import { cn } from '$lib/utils';
-	import { SYSTEM_LIST, SYSTEM_LIST_INTEL } from '../pickers/columns';
+	import { SYSTEM_LIST_INTEL, SYSTEM_LIST_LAYOUT, SYSTEM_ROW } from '../pickers/columns';
 	import type { MapState } from '../../state/map-state.svelte';
 	import SectionLayout from './SectionLayout.svelte';
 	import SystemDetail from './SystemDetail.svelte';
@@ -176,9 +178,29 @@
 
 {#snippet list()}
 	<div
-		class={cn(map.canWrite ? SYSTEM_LIST_INTEL : SYSTEM_LIST, 'gap-x-4 p-2')}
+		class={cn(map.canWrite ? SYSTEM_LIST_INTEL : SYSTEM_LIST_LAYOUT, 'px-2 pb-2')}
 		data-testid="intel-systems"
 	>
+		<div
+			class={cn(
+				SYSTEM_ROW,
+				'sticky top-0 z-10 gap-x-4 bg-popover px-2 py-2 text-[10px] text-muted-foreground',
+			)}
+		>
+			<span></span>
+			<span>System</span>
+			<span>Region</span>
+			<span class="text-right">Statics</span>
+			{@render symbol('Planets', EarthIcon)}
+			{@render symbol('Moons', MoonIcon)}
+			<Hint text="Diameter: from one side of the outermost orbit to the other">
+				{#snippet child({ props })}
+					<span class="text-right" {...props}>AU</span>
+				{/snippet}
+			</Hint>
+			{#if map.canWrite}<span>Our intel</span>{/if}
+			<span class="w-4"></span>
+		</div>
 		{#each pages as page, i (i)}
 			<WormholeSystemRows {map} rows={page.systems} />
 		{/each}
@@ -195,6 +217,14 @@
 		{/if}
 		<LoadMore query={results} root={scroller} class="col-span-full" />
 	</div>
+{/snippet}
+
+{#snippet symbol(label: string, Icon: typeof MoonIcon)}
+	<Hint text={label} label>
+		{#snippet child({ props })}
+			<span class="flex justify-end" {...props}><Icon class="size-3" /></span>
+		{/snippet}
+	</Hint>
 {/snippet}
 
 {#snippet detail()}
