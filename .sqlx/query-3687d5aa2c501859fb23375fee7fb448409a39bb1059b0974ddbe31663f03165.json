@@ -1,0 +1,131 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select p.id, p.celestial_index, p.name, p.type_id, t.name as type_name,\n                  p.pos_x as \"x!\", p.pos_y as \"y!\", p.pos_z as \"z!\", p.radius as \"radius!\",\n                  (select count(*) from moons m where m.planet_id = p.id) as \"moons!\"\n           from planets p\n           join types t on t.id = p.type_id\n           where p.solar_system_id = $1 and p.pos_x is not null and p.pos_y is not null\n             and p.pos_z is not null and p.radius is not null\n           order by p.celestial_index",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "planets",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "celestial_index",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "planets",
+            "name": "celestial_index"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "planets",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "type_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "planets",
+            "name": "type_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "type_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "types",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "x!",
+        "type_info": "Float8",
+        "origin": {
+          "Table": {
+            "table": "planets",
+            "name": "pos_x"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "y!",
+        "type_info": "Float8",
+        "origin": {
+          "Table": {
+            "table": "planets",
+            "name": "pos_y"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "z!",
+        "type_info": "Float8",
+        "origin": {
+          "Table": {
+            "table": "planets",
+            "name": "pos_z"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "radius!",
+        "type_info": "Float8",
+        "origin": {
+          "Table": {
+            "table": "planets",
+            "name": "radius"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "moons!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      null
+    ]
+  },
+  "hash": "3687d5aa2c501859fb23375fee7fb448409a39bb1059b0974ddbe31663f03165"
+}

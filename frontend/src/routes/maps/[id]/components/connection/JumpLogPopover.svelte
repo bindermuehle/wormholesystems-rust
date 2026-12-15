@@ -22,6 +22,7 @@
 	import * as ToggleGroup from '$lib/components/ui/toggle-group';
 	import * as Tooltip from '$lib/components/ui/tooltip';
 	import EveImage from '$lib/components/EveImage.svelte';
+	import LoadMore from '$lib/components/LoadMore.svelte';
 	import SortHeader from '$lib/components/SortHeader.svelte';
 	import { debounced } from '$lib/debounced.svelte';
 	import { timeAgoShort, utcShort } from '$lib/format';
@@ -82,23 +83,6 @@
 		void [sort.current, settled.current, direction];
 		scroller?.scrollTo({ top: 0 });
 	});
-
-	function loadMore() {
-		if (jumpsQuery.hasNextPage && !jumpsQuery.isFetching) void jumpsQuery.fetchNextPage();
-	}
-	/** Reads the next page shortly before the end of the list scrolls into view. */
-	function loadsMore(node: HTMLElement) {
-		const observer = new IntersectionObserver(
-			(entries) => {
-				// After a failure the button is there to press, rather than asking in a loop.
-				if (jumpsQuery.isFetchNextPageError) return;
-				if (entries.some((entry) => entry.isIntersecting)) loadMore();
-			},
-			{ root: scroller, rootMargin: '200px' },
-		);
-		observer.observe(node);
-		return () => observer.disconnect();
-	}
 
 	function refreshLog() {
 		map.connections.refreshJumps(connection.id);
@@ -311,19 +295,7 @@
 						{/if}
 					</div>
 				{/each}
-				{#if jumpsQuery.hasNextPage}
-					<!-- Keyed so an end still in view once a read finishes asks for the next page. -->
-					{#key jumpsQuery.isFetching}
-						<button
-							class="col-span-full py-2 text-center text-xs text-muted-foreground hover:text-foreground"
-							data-testid="jump-log-more"
-							onclick={loadMore}
-							{@attach loadsMore}
-						>
-							{jumpsQuery.isFetchingNextPage ? 'Loading…' : 'Load more'}
-						</button>
-					{/key}
-				{/if}
+				<LoadMore query={jumpsQuery} root={scroller} class="col-span-full" testid="jump-log-more" />
 			</div>
 		</div>
 		<div class="flex items-center justify-between border-t bg-muted/30 px-3 py-2 text-xs">

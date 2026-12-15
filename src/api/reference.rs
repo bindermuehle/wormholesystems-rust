@@ -12,6 +12,7 @@ use utoipa_axum::routes;
 use super::extract::require_actor;
 use super::{ApiError, ApiResult};
 use crate::app::AppState;
+use crate::maps::celestials::SystemLayout;
 use crate::maps::view::{
     StationSearchResult, SystemSearchResult, search_stations_named, search_systems_named,
     systems_for,
@@ -42,6 +43,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(instance))
         .routes(routes!(grid_config))
         .routes(routes!(effect_modifiers))
+        .routes(routes!(system_layout))
         .routes(routes!(search_systems))
         .routes(routes!(search_stations))
         .routes(routes!(resolve_systems))
@@ -186,6 +188,25 @@ pub async fn effect_modifiers(
 ) -> ApiResult<Vec<EffectModifier>> {
     let mods = crate::maps::view::effect_modifiers(&state.db, &query.name, query.class).await?;
     Ok(Json(mods))
+}
+
+/// `GET /api/systems/{id}/layout`: the star, the planets with where they are, how big and how
+/// many moons each has, and how many asteroid belts. Reference data, so no actor check.
+#[utoipa::path(
+    get,
+    path = "/api/systems/{id}/layout",
+    tag = "reference",
+    params(("id" = i64, Path, description = "The solar system")),
+    responses((status = 200, body = SystemLayout, description = "OK"), (status = 404, response = super::NotFound)),
+    security(()),
+)]
+pub async fn system_layout(
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+) -> ApiResult<SystemLayout> {
+    Ok(Json(
+        crate::maps::celestials::system_layout(&state.db, id).await?,
+    ))
 }
 
 #[derive(Debug, Deserialize, utoipa::IntoParams)]

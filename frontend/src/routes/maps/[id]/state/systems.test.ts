@@ -56,6 +56,7 @@ function setup(systems: MapSystemView[], opts: { runNow?: boolean } = {}) {
 		},
 		notesLocal: (_id: number, notes: string | null) => echoed.push(notes),
 		refetchNotes: (id: number) => refetched.push(id),
+		refetchIntel: () => refetched.push(0),
 	};
 	// The host's camera is a structural fake; the api only reads pan, zoom and the rect.
 	const systemsApi = new SystemsApi(host as unknown as ConstructorParameters<typeof SystemsApi>[0]);

@@ -9,6 +9,7 @@
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import Redo2Icon from '@lucide/svelte/icons/redo-2';
 	import CircleHelpIcon from '@lucide/svelte/icons/circle-help';
+	import NotebookTextIcon from '@lucide/svelte/icons/notebook-text';
 	import SettingsIcon from '@lucide/svelte/icons/settings';
 	import BrushCleaningIcon from '@lucide/svelte/icons/brush-cleaning';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
@@ -100,6 +101,30 @@
 	</Tooltip.Root>
 {/snippet}
 
+{#snippet opener(
+	label: string,
+	Icon: typeof EyeIcon,
+	letter: string,
+	testid: string,
+	onclick: () => void,
+)}
+	<Button
+		class="gap-1.5 bg-foreground/10 pr-1.5 text-foreground hover:bg-foreground/20"
+		data-testid={testid}
+		{onclick}
+	>
+		<Icon />
+		{label}
+		<!-- The two glyphs come from different fonts, so each is centred on its own rather than
+		     sharing a baseline. -->
+		<kbd
+			class="ml-0.5 inline-flex h-4 items-center gap-0.5 rounded-sm bg-background/70 px-1 font-sans text-[10px] leading-none text-muted-foreground"
+		>
+			<span>⌘</span><span>{letter}</span>
+		</kbd>
+	</Button>
+{/snippet}
+
 <div
 	class="flex h-10 items-center gap-2 border-b border-border/50 bg-muted/30 px-3"
 	data-testid="status-bar"
@@ -119,17 +144,12 @@
 	<span class="truncate text-sm font-medium" data-testid="status-bar-name">
 		{map.data?.map.name ?? '...'}
 	</span>
-	<Button
-		variant="outline"
-		size="sm"
-		class="h-7 gap-2 text-muted-foreground"
-		data-testid="palette-trigger"
-		onclick={() => (map.paletteOpen = true)}
-	>
-		<SearchIcon />
-		Search
-		<kbd class="rounded border border-border/60 px-1 font-mono text-[10px]">⌘K</kbd>
-	</Button>
+	{@render opener('Search', SearchIcon, 'K', 'palette-trigger', () => (map.paletteOpen = true))}
+	{#if !watching}
+		{@render opener('Intel', NotebookTextIcon, 'I', 'intel-trigger', () => {
+			map.intel.open = true;
+		})}
+	{/if}
 	<TabBar {map} />
 
 	<div class="flex flex-1 items-center justify-center gap-2">

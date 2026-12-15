@@ -36,6 +36,7 @@ mod http_settings;
 mod http_tokens;
 mod http_transfer;
 mod http_ws;
+mod intel;
 mod killmail_names;
 mod killmail_stream;
 mod map_creators;

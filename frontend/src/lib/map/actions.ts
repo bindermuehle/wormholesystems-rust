@@ -24,6 +24,7 @@ export const MAP_ACTIONS = {
 	setPinned: { failed: 'Could not pin the system' },
 	setHome: { failed: 'Could not set the home system' },
 	setRally: { failed: 'Could not set the rally point' },
+	setOccupier: { failed: 'Could not save the occupier' },
 	setNotes: { failed: 'Could not save the notes' },
 	setCallout: { failed: 'Could not save the callout' },
 	assignSystem: { failed: 'Could not assign the system' },

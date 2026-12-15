@@ -2576,6 +2576,167 @@
         ]
       }
     },
+    "/api/maps/{id}/intel": {
+      "get": {
+        "tags": [
+          "systems"
+        ],
+        "summary": "`GET /api/maps/{id}/intel`: the systems this map has notes, an occupier, a callout or a\nstatus on, whether or not they are still drawn, latest change first. Member+, since the\nnotes are.",
+        "operationId": "map_intel",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The map",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Only systems whose name, alias, occupier, callout or notes contain this.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "description": "Only systems that carry this kind of intel.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "A kind of intel a system can carry.",
+              "enum": [
+                "notes",
+                "occupier",
+                "callout",
+                "status"
+              ]
+            }
+          },
+          {
+            "name": "solar_system_ids",
+            "in": "query",
+            "description": "Comma-separated solar system ids; only these.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "How many systems to return, 50 unless asked for more (at most 200).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "How many systems to skip, for reading the next page.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntelPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "session": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "systems"
+        ],
+        "summary": "`POST /api/maps/{id}/intel`: change a system's status, occupier, notes or callout, whether\nor not the tab draws it. Member+, and undoable like any other change.",
+        "operationId": "set_system_intel",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The map",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetSystemIntel"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Done; the body is `null`"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/maps/{id}/killmails": {
       "get": {
         "tags": [
@@ -7066,6 +7227,45 @@
         ]
       }
     },
+    "/api/systems/{id}/layout": {
+      "get": {
+        "tags": [
+          "reference"
+        ],
+        "summary": "`GET /api/systems/{id}/layout`: the star, the planets with where they are, how big and how\nmany moons each has, and how many asteroid belts. Reference data, so no actor check.",
+        "operationId": "system_layout",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The solar system",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemLayout"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "security": [
+          {}
+        ]
+      }
+    },
     "/api/threat/{solar_system_id}": {
       "get": {
         "tags": [
@@ -7201,6 +7401,164 @@
           {
             "session": []
           }
+        ]
+      }
+    },
+    "/api/wormhole-systems": {
+      "get": {
+        "tags": [
+          "reference"
+        ],
+        "summary": "`GET /api/wormhole-systems`: wormhole systems by class, statics, effect and threat, by\nclass and then name. With a `map_id` the search also looks at that map's aliases and\noccupiers, for its members.",
+        "operationId": "list_wormhole_systems",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Part of the system's name, or with `map_id` of its alias or occupier there.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "map_id",
+            "in": "query",
+            "description": "The map whose aliases (on this tab) and occupiers `q` looks at too. Member+.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "classes",
+            "in": "query",
+            "description": "Comma-separated wormhole class ids; the system is one of them.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "statics",
+            "in": "query",
+            "description": "Comma-separated statics the system has all of, each a wormhole code (`H296`) or the id\nof the class it leads to (`5`, or `7`, `8` and `9` for high, low and null).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "effect",
+            "in": "query",
+            "description": "The system's effect by name (`Pulsar`), or `none` for a system without one.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "shattered",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "threat",
+            "in": "query",
+            "description": "The least threat level; `high` includes critical.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "How dangerous a wormhole system has to be at least. A system nobody fights in has no\nlevel to ask for.",
+              "enum": [
+                "high",
+                "critical"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "How many systems to return, 50 unless asked for more (at most 200).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "How many systems to skip, for reading the next page.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WormholeSystemPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/wormhole-types": {
+      "get": {
+        "tags": [
+          "reference"
+        ],
+        "summary": "`GET /api/wormhole-types`: every wormhole type with where it spawns, where it leads, its\nlimits and how many systems have it as a static. Reference data, so no actor check;\nrevalidated by ETag.",
+        "operationId": "list_wormhole_types",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WormholeTypeInfo"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
         ]
       }
     }
@@ -8689,6 +9047,125 @@
           },
           "discord": {
             "$ref": "#/components/schemas/DiscordCapability"
+          }
+        }
+      },
+      "IntelEdit": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "status",
+              "field"
+            ],
+            "properties": {
+              "field": {
+                "type": "string",
+                "enum": [
+                  "status"
+                ]
+              },
+              "status": {
+                "$ref": "#/components/schemas/SystemStatus"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Who lives there, free text. `null` or blank clears it.",
+            "required": [
+              "field"
+            ],
+            "properties": {
+              "field": {
+                "type": "string",
+                "enum": [
+                  "occupier"
+                ]
+              },
+              "occupier": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The notes, markdown. `expected` is what the editor last read, `null` for none: when\nit is no longer what is stored, someone else saved in between and this is a 409.",
+            "required": [
+              "field"
+            ],
+            "properties": {
+              "expected": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "field": {
+                "type": "string",
+                "enum": [
+                  "notes"
+                ]
+              },
+              "notes": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "One line, at most 100 characters, and the minutes until it lapses. `null` or blank\nclears it; without minutes it stands until somebody does.",
+            "required": [
+              "field"
+            ],
+            "properties": {
+              "callout": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "expires_in_minutes": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int32"
+              },
+              "field": {
+                "type": "string",
+                "enum": [
+                  "callout"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "The one thing about a system to change."
+      },
+      "IntelPage": {
+        "type": "object",
+        "description": "One page of a map's intel, and how many systems match in all.",
+        "required": [
+          "total",
+          "systems"
+        ],
+        "properties": {
+          "systems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SystemIntel"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -11112,6 +11589,64 @@
           }
         }
       },
+      "Planet": {
+        "type": "object",
+        "required": [
+          "id",
+          "index",
+          "name",
+          "type_id",
+          "kind",
+          "x",
+          "y",
+          "z",
+          "radius_km",
+          "moons"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "index": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Its number in the system, the IV in `Jita IV`."
+          },
+          "kind": {
+            "type": "string",
+            "description": "What it is: `Gas`, `Barren`, `Lava`."
+          },
+          "moons": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "radius_km": {
+            "type": "number",
+            "format": "double"
+          },
+          "type_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "x": {
+            "type": "number",
+            "format": "double",
+            "description": "Where it is, in AU from the star, on the game's axes: `x` grows to the west (the star\nmap's grows to the east), `y` up and `z` to the north."
+          },
+          "y": {
+            "type": "number",
+            "format": "double"
+          },
+          "z": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
       "PlanetKind": {
         "type": "string",
         "description": "Which reagent a skyhook's planet yields, the only reason anyone sorts them. Derived from\nthe type name rather than a list of type ids, so a new variant classifies itself.",
@@ -12261,6 +12796,27 @@
           }
         }
       },
+      "SetSystemIntel": {
+        "type": "object",
+        "required": [
+          "map_id",
+          "solar_system_id",
+          "edit"
+        ],
+        "properties": {
+          "edit": {
+            "$ref": "#/components/schemas/IntelEdit"
+          },
+          "map_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "solar_system_id": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "SetWatchlistPinned": {
         "type": "object",
         "required": [
@@ -13077,6 +13633,23 @@
           }
         }
       },
+      "Star": {
+        "type": "object",
+        "required": [
+          "spectral_class",
+          "radius_km"
+        ],
+        "properties": {
+          "radius_km": {
+            "type": "number",
+            "format": "double"
+          },
+          "spectral_class": {
+            "type": "string",
+            "description": "The spectral class, such as `G3 V`."
+          }
+        }
+      },
       "Static": {
         "type": "object",
         "description": "A static wormhole a system always has, plus the class it leads to (`dest_class` is the\n`wormhole_class_id` encoding; `None` for the few codes with no fixed destination) and\nthe hole physics for the static tooltip.",
@@ -13447,6 +14020,105 @@
               {
                 "$ref": "#/components/schemas/NotesStamp",
                 "description": "The last change to the notes since they were first written, if there was one."
+              }
+            ]
+          }
+        }
+      },
+      "SystemIntel": {
+        "type": "object",
+        "description": "What a map knows about one solar system, on the map or not.",
+        "required": [
+          "system",
+          "status",
+          "updated_at"
+        ],
+        "properties": {
+          "alias": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "callout": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Callout"
+              }
+            ]
+          },
+          "map_solar_system_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Its node on this tab, when it has one."
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "notes_edited": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/NotesStamp",
+                "description": "The last time the notes were written or changed, and by whom."
+              }
+            ]
+          },
+          "occupying_group": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/SystemStatus"
+          },
+          "system": {
+            "$ref": "#/components/schemas/SystemSearchResult"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When any of it last changed."
+          }
+        }
+      },
+      "SystemLayout": {
+        "type": "object",
+        "required": [
+          "planets",
+          "asteroid_belts"
+        ],
+        "properties": {
+          "asteroid_belts": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "planets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Planet"
+            },
+            "description": "From the star outwards."
+          },
+          "star": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Star"
               }
             ]
           }
@@ -14443,6 +15115,138 @@
           "medium",
           "small"
         ]
+      },
+      "WormholeSystem": {
+        "type": "object",
+        "description": "A wormhole system in the catalogue.",
+        "required": [
+          "system",
+          "is_shattered",
+          "threat_level",
+          "planets",
+          "moons"
+        ],
+        "properties": {
+          "diameter_au": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Twice the distance of the outermost planet from the star, in AU. `None` without planets."
+          },
+          "is_shattered": {
+            "type": "boolean"
+          },
+          "moons": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "planets": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "system": {
+            "$ref": "#/components/schemas/SystemSearchResult"
+          },
+          "threat_level": {
+            "$ref": "#/components/schemas/ThreatLevel"
+          }
+        }
+      },
+      "WormholeSystemPage": {
+        "type": "object",
+        "description": "One page of the systems that match, and how many there are in all.",
+        "required": [
+          "total",
+          "systems"
+        ],
+        "properties": {
+          "systems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WormholeSystem"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "WormholeTypeInfo": {
+        "type": "object",
+        "description": "A wormhole type with everything the catalogue knows about it.",
+        "required": [
+          "code",
+          "source_classes",
+          "static_systems"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "dest_class": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The class it leads to; `None` for `K162`, which says nothing about its other side."
+          },
+          "lifetime_hours": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "mass_regen": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Mass the hole regains over time, kg."
+          },
+          "max_jump_mass": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Max mass of a single ship per jump, kg."
+          },
+          "signature_strength": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Scan signature strength in percent (higher = easier to scan)."
+          },
+          "source_classes": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "The classes it spawns in."
+          },
+          "static_systems": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many systems have it as a static. Zero means it is never one."
+          },
+          "total_mass": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Total mass the hole can pass before collapsing, kg."
+          }
+        }
       }
     },
     "responses": {

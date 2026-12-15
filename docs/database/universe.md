@@ -96,6 +96,20 @@ Each gate is one direction; its paired gate provides the reverse edge.
 | `type_id` | int | planet type (→ [`types`](./types.md)) |
 | `celestial_index` | int | the "IV" in "Jita IV" |
 | `name` | text, null | SDE `unique_name`, when present |
+| `pos_x`, `pos_y`, `pos_z` | double, null | metres from the star: `x` grows west (the opposite of `solar_systems`), `y` up, `z` north |
+| `radius` | double, null | metres |
+
+### `stars`
+
+*Source: SDE `mapStars.jsonl`.* One per system that has one.
+
+| Column | Type | Notes |
+|--------|------|-------|
+| `id` | pk | |
+| `solar_system_id` | fk solar_systems | |
+| `type_id` | int | |
+| `radius` | double | metres |
+| `spectral_class` | text | such as `G3 V` |
 
 ### `moons`
 
@@ -108,6 +122,8 @@ Each gate is one direction; its paired gate provides the reverse edge.
 | `type_id` | int | |
 | `celestial_index` | int | |
 | `name` | text, null | SDE `unique_name`, when present |
+| `planet_id` | fk planets, null | the planet it goes around |
+| `radius` | double, null | metres |
 
 ### `asteroid_belts`
 

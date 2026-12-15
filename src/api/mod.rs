@@ -18,6 +18,7 @@ pub mod extract;
 pub mod history;
 pub mod identity;
 pub mod ignored;
+pub mod intel;
 pub mod killmails;
 pub mod maps;
 pub mod naming;
@@ -341,6 +342,7 @@ fn areas() -> OpenApiRouter<AppState> {
         .merge(signatures::routes())
         .merge(watchlist::routes())
         .merge(ignored::routes())
+        .merge(intel::routes())
         .merge(search::routes())
         .merge(access::routes())
         .merge(history::routes())

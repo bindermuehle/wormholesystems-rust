@@ -2,7 +2,6 @@
 	// Right-clicking a system node: what only a node can do (pin, connect, status, home,
 	// remove, and naming a ghost), around the same system items every other menu offers.
 	import HomeIcon from '@lucide/svelte/icons/home';
-	import MapIcon from '@lucide/svelte/icons/map';
 	import MegaphoneIcon from '@lucide/svelte/icons/megaphone';
 	import PinIcon from '@lucide/svelte/icons/pin';
 	import SearchIcon from '@lucide/svelte/icons/search';
@@ -12,11 +11,20 @@
 	import type { MapSystemView } from '$lib/api/types/MapSystemView';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import { standingCallout } from '$lib/map/callout';
-	import { STATUS_ICONS, STATUS_OPTIONS, statusColor, statusLabel } from '$lib/map/status';
 	import type { MapState } from '../../state/map-state.svelte';
+	import StatusSubmenu from './StatusSubmenu.svelte';
 	import SystemMenuItems from '../system-menu/SystemMenuItems.svelte';
 
-	let { map, system: s }: { map: MapState; system: MapSystemView } = $props();
+	let {
+		map,
+		system: s,
+		// The whole marquee selection when one exists, else just this node.
+		onremove = () => map.removeSelection(s.id),
+	}: {
+		map: MapState;
+		system: MapSystemView;
+		onremove?: () => void;
+	} = $props();
 
 	const canWrite = $derived(map.canWrite);
 	const info = $derived(s.kind === 'system' ? map.systemInfo(s.solar_system_id) : null);
@@ -31,6 +39,8 @@
 
 	function connectFrom() {
 		map.linkFrom = s.id;
+		// From the intel dialog, the palette is what comes next.
+		map.intel.open = false;
 		// Anchor on the source node: the placement helper steps out from there and owns the
 		// spacing, so every way of adding a system leaves the same gap.
 		map.searchAnchor = { x: s.position_x, y: s.position_y };
@@ -55,21 +65,7 @@
 			<WaypointsIcon class="size-4" />
 			Add connection
 		</DropdownMenu.Item>
-		<DropdownMenu.Sub>
-			<DropdownMenu.SubTrigger data-testid="status-subtrigger">
-				<MapIcon class="size-4" />
-				Status
-			</DropdownMenu.SubTrigger>
-			<DropdownMenu.SubContent class="w-40" data-testid="status-submenu">
-				{#each STATUS_OPTIONS as st (st)}
-					{@const Icon = STATUS_ICONS[st]}
-					<DropdownMenu.Item onSelect={() => map.systems.setStatus(s.id, st)}>
-						{statusLabel(st)}
-						<Icon class="ml-auto size-3.5" style="color: {statusColor(st)}" />
-					</DropdownMenu.Item>
-				{/each}
-			</DropdownMenu.SubContent>
-		</DropdownMenu.Sub>
+		<StatusSubmenu onpick={(status) => map.systems.setStatus(s.id, status)} />
 		<DropdownMenu.Item onSelect={() => (map.calloutFor = s.id)} data-testid="menu-callout">
 			<MegaphoneIcon class="size-4" />
 			{standingCallout(s, Date.now()) ? 'Edit callout' : 'Add callout'}
@@ -91,8 +87,7 @@
 
 {#if canWrite && !s.is_pinned && !s.is_home}
 	<DropdownMenu.Separator />
-	<!-- Removes the whole marquee selection when one exists, else just this node. -->
-	<DropdownMenu.Item variant="destructive" onSelect={() => map.removeSelection(s.id)}>
+	<DropdownMenu.Item variant="destructive" onSelect={onremove}>
 		<Trash2Icon class="size-4" />
 		Remove
 	</DropdownMenu.Item>

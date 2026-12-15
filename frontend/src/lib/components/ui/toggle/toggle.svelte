@@ -6,7 +6,8 @@
 		variants: {
 			variant: {
 				default: "bg-transparent",
-				outline: "border border-input bg-transparent hover:bg-muted",
+				// Pressed has to read apart from hovered, also around a label that has its own colour.
+				outline: "border border-input bg-transparent text-muted-foreground hover:bg-muted aria-pressed:inset-ring-1 data-[state=on]:inset-ring-1 aria-pressed:inset-ring-foreground data-[state=on]:inset-ring-foreground aria-pressed:bg-foreground/10 data-[state=on]:bg-foreground/10 aria-pressed:text-foreground data-[state=on]:text-foreground",
 			},
 			size: {
 				default: "h-7 min-w-7 px-2 has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5",

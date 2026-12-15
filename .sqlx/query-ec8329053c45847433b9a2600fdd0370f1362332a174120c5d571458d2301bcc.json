@@ -1,0 +1,170 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select s.name, coalesce(d.status, 'unknown') as \"status!: SystemStatus\",\n                      d.occupying_group as \"occupying_group?\", d.notes as \"notes?\",\n                      d.notes_created_at as \"created_at?\", d.notes_created_by as \"created_by?\",\n                      d.notes_updated_at as \"updated_at?\", d.notes_updated_by as \"updated_by?\",\n                      co.text as \"callout?\", co.set_at as \"set_at?\", co.set_by_id as \"set_by?\",\n                      co.expires_at as \"expires_at?\"\n               from solar_systems s\n               left join map_systems d\n                   on d.map_id = map_root($1) and d.solar_system_id = s.id\n               left join map_system_callouts co\n                   on co.map_id = map_root($1) and co.solar_system_id = s.id\n               where s.id = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "solar_systems",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "status!: SystemStatus",
+        "type_info": {
+          "Custom": {
+            "name": "system_status",
+            "kind": {
+              "Enum": [
+                "unknown",
+                "friendly",
+                "hostile",
+                "active",
+                "unscanned",
+                "empty"
+              ]
+            }
+          }
+        },
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "occupying_group?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "map_systems",
+            "name": "occupying_group"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "notes?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "map_systems",
+            "name": "notes"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "created_at?",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "map_systems",
+            "name": "notes_created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "created_by?",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "map_systems",
+            "name": "notes_created_by"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "updated_at?",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "map_systems",
+            "name": "notes_updated_at"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "updated_by?",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "map_systems",
+            "name": "notes_updated_by"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "callout?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "map_system_callouts",
+            "name": "text"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "set_at?",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "map_system_callouts",
+            "name": "set_at"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "set_by?",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "map_system_callouts",
+            "name": "set_by_id"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "expires_at?",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "map_system_callouts",
+            "name": "expires_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "ec8329053c45847433b9a2600fdd0370f1362332a174120c5d571458d2301bcc"
+}

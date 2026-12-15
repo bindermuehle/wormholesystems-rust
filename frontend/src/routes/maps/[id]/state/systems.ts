@@ -5,6 +5,7 @@ import { ApiError, api } from '$lib/api/client';
 import type { GridConfig } from '$lib/api/types/GridConfig';
 import type { ResolveGhostSystem } from '$lib/api/types/ResolveGhostSystem';
 import type { MapSystemView } from '$lib/api/types/MapSystemView';
+import type { IntelEdit } from '$lib/api/types/IntelEdit';
 import type { SystemStatus } from '$lib/api/types/SystemStatus';
 import type { RunAction } from '$lib/map/actions';
 import { centerWorld, freePosition, type Vec2 } from '$lib/map/geometry';
@@ -24,6 +25,8 @@ export interface SystemsHost {
 	notesLocal(mapSolarSystemId: number, notes: string | null): void;
 	/** Drop that echo and read the notes back from the server. */
 	refetchNotes(mapSolarSystemId: number): void;
+	/** Read back what the map has written down about its systems. */
+	refetchIntel(): void;
 }
 
 /** How a notes save went. `conflict`: someone else saved first, and theirs is kept. */
@@ -152,23 +155,56 @@ export class SystemsApi {
 		notes: string | null,
 		expected: string | null,
 	): Promise<NotesSave> {
-		const write = this.host.run('setNotes', async (): Promise<NotesSave> => {
-			try {
-				await api.setNotes({
-					map_id: this.host.mapId,
-					map_solar_system_id: mapSolarSystemId,
-					notes,
-					expected,
-				});
-				return 'saved';
-			} catch (err) {
-				if (err instanceof ApiError && err.status === 409) return 'conflict';
-				throw err;
-			}
-		});
+		const write = this.writeNotes(() =>
+			api.setNotes({
+				map_id: this.host.mapId,
+				map_solar_system_id: mapSolarSystemId,
+				notes,
+				expected,
+			}),
+		);
 		this.host.notesLocal(mapSolarSystemId, notes);
-		const outcome = await write.catch((): NotesSave => 'failed');
+		const outcome = await write;
 		if (outcome !== 'saved') this.host.refetchNotes(mapSolarSystemId);
+		return outcome;
+	}
+
+	private writeNotes(write: () => Promise<unknown>): Promise<NotesSave> {
+		return this.host
+			.run('setNotes', async (): Promise<NotesSave> => {
+				try {
+					await write();
+					return 'saved';
+				} catch (err) {
+					if (err instanceof ApiError && err.status === 409) return 'conflict';
+					throw err;
+				}
+			})
+			.catch((): NotesSave => 'failed');
+	}
+
+	/** Change one thing the map knows about a solar system, drawn on this tab or not. */
+	setIntel(solarSystemId: number, edit: Exclude<IntelEdit, { field: 'notes' }>) {
+		const action = { status: 'setStatus', occupier: 'setOccupier', callout: 'setCallout' } as const;
+		this.host.run(action[edit.field], () =>
+			api.setSystemIntel({ map_id: this.host.mapId, solar_system_id: solarSystemId, edit }),
+		);
+	}
+
+	/** As [`saveNotes`], by solar system. */
+	async saveIntelNotes(
+		solarSystemId: number,
+		notes: string | null,
+		expected: string | null,
+	): Promise<NotesSave> {
+		const outcome = await this.writeNotes(() =>
+			api.setSystemIntel({
+				map_id: this.host.mapId,
+				solar_system_id: solarSystemId,
+				edit: { field: 'notes', notes, expected },
+			}),
+		);
+		if (outcome !== 'saved') this.host.refetchIntel();
 		return outcome;
 	}
 

@@ -34,13 +34,14 @@ use super::solar_system::{
     RestoreNotes, RestoreRallies, SetAlias, SetCallout, SetHome, SetNotes, SetOccupier, SetPinned,
     SetRally, SetStatus,
 };
+use super::system_intel::{RestoreSystemIntel, SetSystemIntel};
 use super::tracking::TrackJump;
 use super::watchlist::{
     AddWatchlistEntry, RemoveWatchlistEntry, RestoreWatchlistEntry, SetWatchlistPinned,
 };
 use super::{
     Actor, MapConnection, MapSolarSystem, Role, Signature, connection, eve_scout, ghost, ignored,
-    jumps, removed, restore, signatures, solar_system, tracking, watchlist,
+    jumps, removed, restore, signatures, solar_system, system_intel, tracking, watchlist,
 };
 
 /// An open transaction, threaded through every `apply_*` so the write and its audit
@@ -157,6 +158,8 @@ map_commands! {
     RestoreNotes => solar_system::apply_restore_notes,
     SetCallout => solar_system::apply_set_callout,
     RestoreCallout => solar_system::apply_restore_callout,
+    SetSystemIntel => system_intel::apply_set_system_intel,
+    RestoreSystemIntel => system_intel::apply_restore_system_intel,
     SetHome => solar_system::apply_set_home,
     SetRally => solar_system::apply_set_rally,
     RestoreRallies => solar_system::apply_restore_rallies,

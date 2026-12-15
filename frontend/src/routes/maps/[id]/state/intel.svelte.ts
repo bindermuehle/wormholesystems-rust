@@ -1,0 +1,127 @@
+// Where the intel dialog is: which section, what it is filtered to and what is picked. Kept
+// on the map rather than in the dialog, so closing it to look at the chain and opening it
+// again continues the search, and one section can open another.
+
+import type { IntelKind } from '$lib/api/types/IntelKind';
+import type { SystemSearchResult } from '$lib/api/types/SystemSearchResult';
+import { emptyFilter, type SystemFilter, type TypeFilter } from '$lib/map/wormhole-space';
+
+export type IntelSection = 'systems' | 'intel' | 'wormholes';
+
+export const SECTION_LABELS: Record<IntelSection, string> = {
+	systems: 'Wormhole systems',
+	intel: 'Our intel',
+	wormholes: 'Wormhole types',
+};
+
+export type NotedFilter = { term: string; kind: IntelKind | 'all' };
+
+/** Everything a link replaces, for going back to it. */
+type Place = {
+	section: IntelSection;
+	systems: SystemFilter;
+	notes: NotedFilter;
+	types: TypeFilter;
+	system: SystemSearchResult | null;
+	noted: SystemSearchResult | null;
+	code: string | null;
+	/** How far the list was scrolled. */
+	top: number;
+};
+
+const emptyNotes = (): NotedFilter => ({ term: '', kind: 'all' });
+const emptyTypes = (): TypeFilter => ({ term: '', from: null, to: null, size: null });
+
+export class IntelBrowser {
+	open = $state(false);
+	section = $state<IntelSection>('systems');
+	systems = $state<SystemFilter>(emptyFilter());
+	notes = $state<NotedFilter>(emptyNotes());
+	types = $state<TypeFilter>(emptyTypes());
+	/** The system each list has picked; what it says about it is the list's neighbour. */
+	system = $state.raw<SystemSearchResult | null>(null);
+	noted = $state.raw<SystemSearchResult | null>(null);
+	/** The wormhole type picked, by code. */
+	code = $state<string | null>(null);
+	/** Notes or a callout are being written, so Escape and a click outside leave it open. */
+	editing = $state(false);
+
+	/** The element the section's list scrolls in. */
+	scroller: HTMLElement | null = null;
+	#restoreTop = 0;
+
+	/** The places links were followed from, the latest last. */
+	#trail = $state.raw<Place[]>([]);
+	/** The section `back` leads to, if a link was followed to get here. */
+	readonly cameFrom = $derived(this.#trail.at(-1)?.section ?? null);
+
+	/** A section by itself, from its beginning. Following a link is the other way in. */
+	start(section: IntelSection) {
+		this.#trail = [];
+		if (section === 'systems') {
+			this.systems = emptyFilter();
+			this.system = null;
+		} else if (section === 'intel') {
+			this.notes = emptyNotes();
+			this.noted = null;
+		} else {
+			this.types = emptyTypes();
+			this.code = null;
+		}
+		this.section = section;
+	}
+
+	/** Every system that has this hole as a static. */
+	showSystemsWith(code: string) {
+		this.#leave();
+		this.systems = { ...emptyFilter(), statics: [code] };
+		this.system = null;
+		this.section = 'systems';
+	}
+
+	/** One system in the wormhole systems. */
+	showSystem(system: SystemSearchResult) {
+		this.#leave();
+		this.systems = { ...emptyFilter(), term: system.name };
+		this.system = system;
+		this.section = 'systems';
+	}
+
+	showType(code: string) {
+		this.#leave();
+		this.types = emptyTypes();
+		this.code = code;
+		this.section = 'wormholes';
+	}
+
+	/** To where the last link was followed, as it was then. */
+	back() {
+		const place = this.#trail.at(-1);
+		if (!place) return;
+		this.#trail = this.#trail.slice(0, -1);
+		const { top, ...rest } = place;
+		Object.assign(this, rest);
+		this.#restoreTop = top;
+	}
+
+	/** Where a list that just appeared starts. Says it once: after that it is the top. */
+	takeTop(): number {
+		const top = this.#restoreTop;
+		this.#restoreTop = 0;
+		return top;
+	}
+
+	#leave() {
+		const place: Place = {
+			section: this.section,
+			systems: $state.snapshot(this.systems),
+			notes: $state.snapshot(this.notes),
+			types: $state.snapshot(this.types),
+			system: this.system,
+			noted: this.noted,
+			code: this.code,
+			top: this.scroller?.scrollTop ?? 0,
+		};
+		this.#trail = [...this.#trail, place];
+	}
+}

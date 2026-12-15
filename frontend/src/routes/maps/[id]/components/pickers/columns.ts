@@ -25,6 +25,13 @@ export const SYSTEM_LIST_HINT =
 export const SYSTEM_LIST_ACTIONS =
 	'grid grid-cols-[min-content_minmax(0,1fr)_minmax(0,0.8fr)_min-content_min-content_auto] items-center gap-x-2 @[36rem]/routes:grid-cols-[1.5rem_minmax(0,auto)_minmax(0,auto)_min-content_minmax(min-content,1fr)_auto]';
 
+/** The intel dialog's systems: SystemRow, then planets, moons, diameter and threat. */
+export const SYSTEM_LIST_LAYOUT =
+	'grid grid-cols-[min-content_minmax(0,1fr)_minmax(0,0.8fr)_min-content_min-content_min-content_min-content_min-content] items-center gap-x-4';
+/** As SYSTEM_LIST_LAYOUT, with a wide track before the threat for what the map knows. */
+export const SYSTEM_LIST_INTEL =
+	'grid grid-cols-[min-content_minmax(0,0.5fr)_minmax(0,0.4fr)_min-content_min-content_min-content_min-content_minmax(0,1.4fr)_min-content] items-center gap-x-4';
+
 /** A full row inside one of the lists above. */
 export const SYSTEM_ROW = 'col-span-full grid grid-cols-subgrid items-center gap-x-2';
 /** The four SystemRow cells inside a row (the remaining tracks are the list's own). */

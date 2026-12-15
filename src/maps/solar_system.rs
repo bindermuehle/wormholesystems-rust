@@ -532,25 +532,48 @@ pub async fn set_notes(pool: &PgPool, actor: Actor, cmd: SetNotes) -> Result<()>
 
 pub(super) async fn apply_set_notes(tx: &mut Tx<'_>, cmd: SetNotes) -> Result<Effect> {
     let before = notes_of(tx, cmd.map_id, cmd.map_solar_system_id).await?;
-    let stored = before.as_ref().map_or("", |notes| notes.text.as_str());
-    // The map's lock is held, so nothing can land between this read and the write. Empty
-    // and absent are the same note.
-    if let Some(expected) = &cmd.expected
-        && expected.as_deref().unwrap_or_default() != stored
-    {
-        return Err(MapError::Conflict(
-            "someone else edited these notes since you opened them".into(),
-        ));
+    if let Some(expected) = &cmd.expected {
+        still_expected(before.as_ref(), expected.as_deref())?;
     }
-    let notes = match cmd.notes.as_deref().filter(|text| !text.is_empty()) {
+    let notes = stamped_notes(tx, before.as_ref(), cmd.notes.as_deref()).await?;
+    let elsewhere = write_notes(tx, cmd.map_id, cmd.map_solar_system_id, notes.as_ref()).await?;
+    Ok(notes_changed(
+        "systems.notes",
+        "edited notes",
+        cmd.map_id,
+        cmd.map_solar_system_id,
+        before,
+    )
+    .emit_all(elsewhere))
+}
+
+/// Refuse a save made over other notes than the `expected` ones. The map's lock is held, so
+/// nothing can land between the read of `before` and the write. Empty and absent are the
+/// same note.
+pub(super) fn still_expected(before: Option<&StoredNotes>, expected: Option<&str>) -> Result<()> {
+    if expected.unwrap_or_default() == before.map_or("", |notes| notes.text.as_str()) {
+        return Ok(());
+    }
+    Err(MapError::Conflict(
+        "someone else edited these notes since you opened them".into(),
+    ))
+}
+
+/// The notes to store for `text` written over `before`, stamped with who wrote them.
+pub(super) async fn stamped_notes(
+    tx: &mut Tx<'_>,
+    before: Option<&StoredNotes>,
+    text: Option<&str>,
+) -> Result<Option<StoredNotes>> {
+    Ok(match text.filter(|text| !text.is_empty()) {
         None => None,
         // Saved as they stood: nobody edited anything, so nobody is named for it.
-        Some(text) if text == stored => before.clone(),
+        Some(text) if before.is_some_and(|b| b.text == text) => before.cloned(),
         Some(text) => {
             let stamp = sqlx::query!(r#"select now() as "now!", acting_character() as author"#)
                 .fetch_one(&mut **tx)
                 .await?;
-            let (created_at, created_by) = match &before {
+            let (created_at, created_by) = match before {
                 Some(before) => (before.created_at, before.created_by),
                 None => (Some(stamp.now), stamp.author),
             };
@@ -562,16 +585,7 @@ pub(super) async fn apply_set_notes(tx: &mut Tx<'_>, cmd: SetNotes) -> Result<Ef
                 updated_by: stamp.author,
             })
         }
-    };
-    let elsewhere = write_notes(tx, cmd.map_id, cmd.map_solar_system_id, notes.as_ref()).await?;
-    Ok(notes_changed(
-        "systems.notes",
-        "edited notes",
-        cmd.map_id,
-        cmd.map_solar_system_id,
-        before,
-    )
-    .emit_all(elsewhere))
+    })
 }
 
 pub(super) async fn apply_restore_notes(tx: &mut Tx<'_>, cmd: RestoreNotes) -> Result<Effect> {
@@ -730,41 +744,8 @@ pub async fn set_callout(pool: &PgPool, actor: Actor, cmd: SetCallout) -> Result
 }
 
 pub(super) async fn apply_set_callout(tx: &mut Tx<'_>, cmd: SetCallout) -> Result<Effect> {
-    let text = cmd
-        .callout
-        .as_deref()
-        .map(str::trim)
-        .filter(|text| !text.is_empty());
-    if text.is_some_and(|text| text.chars().count() > MAX_CALLOUT_CHARS) {
-        return Err(MapError::Validation(format!(
-            "a callout is at most {MAX_CALLOUT_CHARS} characters"
-        )));
-    }
-    if cmd
-        .expires_in_minutes
-        .is_some_and(|minutes| !(1..=MAX_CALLOUT_MINUTES).contains(&minutes))
-    {
-        return Err(MapError::Validation(
-            "a callout lapses after a minute at the least and a week at the most".into(),
-        ));
-    }
     let before = callout_of(tx, cmd.map_id, cmd.map_solar_system_id).await?;
-    let callout = match text {
-        Some(text) => {
-            let stamp = sqlx::query!(r#"select now() as "now!", acting_character() as set_by"#)
-                .fetch_one(&mut **tx)
-                .await?;
-            Some(StoredCallout {
-                text: text.to_string(),
-                set_at: stamp.now,
-                set_by: stamp.set_by,
-                expires_at: cmd
-                    .expires_in_minutes
-                    .map(|minutes| stamp.now + chrono::Duration::minutes(i64::from(minutes))),
-            })
-        }
-        None => None,
-    };
+    let callout = stamped_callout(tx, cmd.callout.as_deref(), cmd.expires_in_minutes).await?;
     let elsewhere =
         write_callout(tx, cmd.map_id, cmd.map_solar_system_id, callout.as_ref()).await?;
     // Two kinds, so the journal says which without anyone reading the label: the activity
@@ -777,6 +758,41 @@ pub(super) async fn apply_set_callout(tx: &mut Tx<'_>, cmd: SetCallout) -> Resul
         callout_changed(kind, label, cmd.map_id, cmd.map_solar_system_id, before)
             .emit_all(elsewhere),
     )
+}
+
+/// The callout to store for `text`, stamped with who set it and when it lapses, or `None`
+/// to clear it. Refuses one that is too long or stands too long.
+pub(super) async fn stamped_callout(
+    tx: &mut Tx<'_>,
+    text: Option<&str>,
+    expires_in_minutes: Option<i32>,
+) -> Result<Option<StoredCallout>> {
+    let text = text.map(str::trim).filter(|text| !text.is_empty());
+    if text.is_some_and(|text| text.chars().count() > MAX_CALLOUT_CHARS) {
+        return Err(MapError::Validation(format!(
+            "a callout is at most {MAX_CALLOUT_CHARS} characters"
+        )));
+    }
+    if expires_in_minutes.is_some_and(|minutes| !(1..=MAX_CALLOUT_MINUTES).contains(&minutes)) {
+        return Err(MapError::Validation(
+            "a callout lapses after a minute at the least and a week at the most".into(),
+        ));
+    }
+    Ok(match text {
+        Some(text) => {
+            let stamp = sqlx::query!(r#"select now() as "now!", acting_character() as set_by"#)
+                .fetch_one(&mut **tx)
+                .await?;
+            Some(StoredCallout {
+                text: text.to_string(),
+                set_at: stamp.now,
+                set_by: stamp.set_by,
+                expires_at: expires_in_minutes
+                    .map(|minutes| stamp.now + chrono::Duration::minutes(i64::from(minutes))),
+            })
+        }
+        None => None,
+    })
 }
 
 pub(super) async fn apply_restore_callout(tx: &mut Tx<'_>, cmd: RestoreCallout) -> Result<Effect> {

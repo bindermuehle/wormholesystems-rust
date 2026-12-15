@@ -32,6 +32,7 @@
 	import RallyBadge from './canvas/RallyBadge.svelte';
 	import SystemNode from '$lib/components/SystemNode.svelte';
 	import CommandPalette from './overlays/CommandPalette.svelte';
+	import IntelDialog from './intel/IntelDialog.svelte';
 	import LayoutToolbar from './panels/LayoutToolbar.svelte';
 	import PanelGrid from './panels/PanelGrid.svelte';
 	import CalloutDialog from './overlays/CalloutDialog.svelte';
@@ -172,6 +173,10 @@
 			ev.preventDefault();
 			map.paletteOpen = !map.paletteOpen;
 		}
+		if (signedIn && ev.key === 'i' && (ev.metaKey || ev.ctrlKey)) {
+			ev.preventDefault();
+			map.intel.open = !map.intel.open;
+		}
 	}}
 />
 
@@ -181,6 +186,9 @@
 </div>
 
 <CommandPalette {map} bind:open={map.paletteOpen} />
+{#if signedIn}
+	<IntelDialog {map} />
+{/if}
 <CleanMapDialog {map} bind:open={map.cleanPrompt} />
 <CalloutDialog {map} />
 <TrackingDialog {map} {tracker} />

@@ -1,0 +1,112 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select t.code, t.dest_class, t.total_mass, t.max_mass_per_jump as max_jump_mass,\n                  t.mass_regen, t.lifetime_hours, t.signature_strength,\n                  array(select src.wormhole_class_id from wormhole_type_sources src\n                        where src.wormhole_code = t.code\n                        order by src.wormhole_class_id) as \"source_classes!\",\n                  (select count(*) from wormhole_system_statics st\n                   where st.wormhole_code = t.code) as \"static_systems!\"\n           from wormhole_types t\n           order by t.code",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "code",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "wormhole_types",
+            "name": "code"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "dest_class",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "wormhole_types",
+            "name": "dest_class"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "total_mass",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "wormhole_types",
+            "name": "total_mass"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "max_jump_mass",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "wormhole_types",
+            "name": "max_mass_per_jump"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "mass_regen",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "wormhole_types",
+            "name": "mass_regen"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "lifetime_hours",
+        "type_info": "Float8",
+        "origin": {
+          "Table": {
+            "table": "wormhole_types",
+            "name": "lifetime_hours"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "signature_strength",
+        "type_info": "Float8",
+        "origin": {
+          "Table": {
+            "table": "wormhole_types",
+            "name": "signature_strength"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "source_classes!",
+        "type_info": "Int4Array",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "static_systems!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      null,
+      null
+    ]
+  },
+  "hash": "100ddd0b7fad3966bd8fb00ed2774e408ff672f3b6b8e92d2fb08a1819b594b7"
+}
