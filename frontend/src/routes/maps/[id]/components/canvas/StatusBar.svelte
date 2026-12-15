@@ -37,10 +37,6 @@
 
 	const canWrite = $derived(map.canWrite);
 	let rollingOpen = $state(false);
-
-	// A toggle that is on looks the way `Toggle` does. One that is off looks like the buttons
-	// around it: faded, it would read as disabled.
-	const PRESSED = 'inset-ring-1 inset-ring-foreground/70 bg-foreground/10 hover:bg-foreground/15';
 	// Somebody following a share link has no pilot, so the pilot warnings have nobody to be
 	// about.
 	const watching = $derived(page.data.me == null);
@@ -78,16 +74,26 @@
 	<Tooltip.Root>
 		<Tooltip.Trigger>
 			{#snippet child({ props })}
+				<!-- The hairline is what says "on" while the pointer is over it: ghost's hover
+				     repaints the icon, so colour alone cannot carry the state. -->
 				<Button
 					{...props}
 					variant="ghost"
 					size="icon"
-					class={cn('size-7', on && PRESSED)}
+					class={cn(
+						'relative size-7',
+						on
+							? 'text-foreground hover:text-foreground'
+							: 'text-muted-foreground/50 hover:text-muted-foreground',
+					)}
 					aria-pressed={on}
 					data-testid={testid}
 					onclick={() => toggleSetting(key)}
 				>
 					<Icon />
+					{#if on}
+						<span class="absolute inset-x-1.5 bottom-0.5 h-px bg-current"></span>
+					{/if}
 				</Button>
 			{/snippet}
 		</Tooltip.Trigger>
@@ -349,7 +355,7 @@
 						{...props}
 						variant="ghost"
 						size="icon"
-						class={cn('size-7', map.panels.editing && PRESSED)}
+						class={cn('size-7', map.panels.editing && 'bg-accent text-foreground')}
 						aria-pressed={map.panels.editing}
 						data-testid="layout-toggle"
 						onclick={() =>
