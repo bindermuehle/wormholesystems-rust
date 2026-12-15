@@ -54,6 +54,28 @@ test('finds a system by class and static, and follows its static to the type and
 	await expect(dialog.getByTestId('intel-system-term')).toHaveValue('J122515');
 });
 
+test('searches after a class was filtered and scrolled through', async ({ page, api }) => {
+	const mapId = await createMap(api, 'E2E IntelSearch');
+	await gotoApp(page, `/maps/${mapId}`);
+	await page.getByTestId('intel-trigger').click();
+	const dialog = page.getByTestId('intel-dialog');
+	const rows = dialog.getByTestId('intel-system');
+	await dialog.getByTestId('intel-class-C2').click();
+	await expect(rows.first()).toContainText('C2');
+	for (const count of [100, 150]) {
+		await rows.last().scrollIntoViewIfNeeded();
+		await expect.poll(() => rows.count()).toBeGreaterThanOrEqual(count);
+	}
+
+	// Fewer pages than were read before, then none, then all of them again.
+	await dialog.getByTestId('intel-system-term').fill('J122524');
+	await expect(rows).toHaveCount(1);
+	await dialog.getByTestId('intel-system-term').fill('nowhere');
+	await expect(rows).toHaveCount(0);
+	await dialog.getByTestId('intel-reset').click();
+	await expect(rows.first()).toContainText('C1');
+});
+
 test('filters and sorts the wormhole types', async ({ page, api }) => {
 	const mapId = await createMap(api, 'E2E IntelTypes');
 	await gotoApp(page, `/maps/${mapId}`);

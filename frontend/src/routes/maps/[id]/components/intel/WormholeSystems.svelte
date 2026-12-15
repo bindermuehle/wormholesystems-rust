@@ -1,9 +1,8 @@
 <script lang="ts">
 	// Wormhole systems by what they are. The server filters: there are some 2,600 of them and
 	// only the pages scrolled to are ever here.
-	import SkullIcon from '@lucide/svelte/icons/skull';
 	import XIcon from '@lucide/svelte/icons/x';
-	import { createInfiniteQuery, createQueries, keepPreviousData } from '@tanstack/svelte-query';
+	import { createInfiniteQuery, keepPreviousData } from '@tanstack/svelte-query';
 
 	import { q } from '$lib/api/queries';
 	import ClassBadge from '$lib/components/ClassBadge.svelte';
@@ -22,15 +21,12 @@
 		systemQuery,
 		toggled,
 	} from '$lib/map/wormhole-space';
-	import { STATUS_ICONS, statusColor, statusLabel } from '$lib/map/status';
-	import { markdownText } from '$lib/markdown';
 	import { cn } from '$lib/utils';
-	import { SYSTEM_CELLS_4, SYSTEM_LIST, SYSTEM_LIST_INTEL, SYSTEM_ROW } from '../pickers/columns';
-	import SystemRow from '../pickers/SystemRow.svelte';
-	import SystemMenu from '../system-menu/SystemMenu.svelte';
+	import { SYSTEM_LIST, SYSTEM_LIST_INTEL } from '../pickers/columns';
 	import type { MapState } from '../../state/map-state.svelte';
 	import SectionLayout from './SectionLayout.svelte';
 	import SystemDetail from './SystemDetail.svelte';
+	import WormholeSystemRows from './WormholeSystemRows.svelte';
 
 	let { map }: { map: MapState } = $props();
 
@@ -45,25 +41,7 @@
 		placeholderData: keepPreviousData,
 	}));
 	const pages = $derived(results.data?.pages ?? []);
-	const rows = $derived(pages.flatMap((page) => page.systems));
 	const total = $derived(pages.at(-1)?.total ?? null);
-
-	// What the map knows about the systems in the list, read a page at a time as the list is.
-	const known = createQueries(() => ({
-		queries: map.canWrite
-			? pages
-					.filter((page) => page.systems.length > 0)
-					.map((page) =>
-						q.systemsIntel(
-							map.mapId,
-							page.systems.map((row) => row.system.id),
-						),
-					)
-			: [],
-	}));
-	const intelOf = $derived(
-		new Map(known.flatMap((read) => read.data ?? []).map((row) => [row.system.id, row])),
-	);
 
 	let scroller = $state<HTMLElement | null>(null);
 	// Another filter is another list, read from its top.
@@ -197,62 +175,10 @@
 		class={cn(map.canWrite ? SYSTEM_LIST_INTEL : SYSTEM_LIST, 'gap-x-4 p-2')}
 		data-testid="intel-systems"
 	>
-		{#each rows as row (row.system.id)}
-			<!-- Not a button element: the statics in the row are buttons of their own. -->
-			<div
-				role="button"
-				tabindex="0"
-				class={cn(
-					SYSTEM_ROW,
-					'cursor-pointer gap-x-4 rounded-sm px-2 py-1.5 text-left hover:bg-muted/50',
-					intel.system?.id === row.system.id && 'bg-accent hover:bg-accent',
-				)}
-				aria-pressed={intel.system?.id === row.system.id}
-				data-testid="intel-system"
-				onclick={() => (intel.system = row.system)}
-				onkeydown={(ev) => {
-					if (ev.target !== ev.currentTarget || (ev.key !== 'Enter' && ev.key !== ' ')) return;
-					ev.preventDefault();
-					intel.system = row.system;
-				}}
-			>
-				<SystemMenu system={row.system} class={cn(SYSTEM_CELLS_4, 'gap-x-4')}>
-					<SystemRow system={row.system} />
-				</SystemMenu>
-				{#if map.canWrite}
-					{@const written = intelOf.get(row.system.id)}
-					<span class="flex min-w-0 items-center gap-2" data-testid="intel-system-known">
-						{#if written}
-							{@const StatusIcon = STATUS_ICONS[written.status]}
-							{#if written.status !== 'unknown'}
-								<StatusIcon
-									class="size-3.5 shrink-0"
-									style="color: {statusColor(written.status)}"
-									aria-label={statusLabel(written.status)}
-								/>
-							{/if}
-							{#if written.occupying_group}
-								<span class="max-w-[60%] shrink-0 truncate">{written.occupying_group}</span>
-							{/if}
-							<span class="truncate text-muted-foreground">
-								{written.callout?.text ?? markdownText(written.notes ?? '')}
-							</span>
-						{/if}
-					</span>
-				{/if}
-				<span class="flex w-4 justify-end">
-					{#if row.threat_level !== 'unknown'}
-						<SkullIcon
-							class={cn(
-								'size-3.5',
-								row.threat_level === 'critical' ? 'text-red-600' : 'text-orange-500',
-							)}
-							aria-label="{row.threat_level} threat"
-						/>
-					{/if}
-				</span>
-			</div>
-		{:else}
+		{#each pages as page, i (i)}
+			<WormholeSystemRows {map} rows={page.systems} />
+		{/each}
+		{#if total === null || total === 0}
 			<p class="col-span-full p-4 text-center text-muted-foreground">
 				{#if results.isPending}
 					Loading…
@@ -262,7 +188,7 @@
 					No system is like that
 				{/if}
 			</p>
-		{/each}
+		{/if}
 		<LoadMore query={results} root={scroller} class="col-span-full" />
 	</div>
 {/snippet}
