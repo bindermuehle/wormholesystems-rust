@@ -11,6 +11,7 @@ use sqlx::PgPool;
 use super::error::Result;
 use super::solar_system::NotesStamp;
 use super::view::{Callout, SystemSearchResult, systems_for};
+use super::wormhole_space::numbers;
 use super::{SystemStatus, text_enum};
 
 text_enum! {
@@ -37,10 +38,10 @@ pub struct IntelQuery {
     #[param(inline)]
     #[ts(optional)]
     pub kind: Option<IntelKind>,
-    /// Only this solar system.
+    /// Comma-separated solar system ids; only these.
     #[serde(default)]
     #[ts(optional)]
-    pub solar_system_id: Option<i64>,
+    pub solar_system_ids: Option<String>,
     /// How many systems to return, 50 unless asked for more (at most 200).
     #[serde(default)]
     #[ts(optional)]
@@ -82,6 +83,11 @@ pub struct IntelPage {
 /// are in here, so the caller settles that the reader is a member.
 pub async fn list_intel(db: &PgPool, map_id: i64, query: &IntelQuery) -> Result<IntelPage> {
     let term = query.q.as_deref().map(str::trim).filter(|q| !q.is_empty());
+    let ids = query
+        .solar_system_ids
+        .as_deref()
+        .map(|ids| numbers::<i64>(Some(ids), "a solar system id"))
+        .transpose()?;
     let rows = sqlx::query!(
         r#"with matched as (
                select d.solar_system_id, d.status, d.occupying_group, d.notes, d.updated_at,
@@ -108,7 +114,7 @@ pub async fn list_intel(db: &PgPool, map_id: i64, query: &IntelQuery) -> Result<
                       or p.alias ilike '%' || $2 || '%'
                       or d.occupying_group ilike '%' || $2 || '%'
                       or co.text ilike '%' || $2 || '%' or d.notes ilike '%' || $2 || '%')
-                 and ($4::bigint is null or d.solar_system_id = $4)
+                 and ($4::bigint[] is null or d.solar_system_id = any($4))
            ),
            page as (
                select * from matched
@@ -129,7 +135,7 @@ pub async fn list_intel(db: &PgPool, map_id: i64, query: &IntelQuery) -> Result<
         map_id,
         term,
         query.kind.map(IntelKind::as_str),
-        query.solar_system_id,
+        ids.as_deref(),
         query.limit.unwrap_or(50).clamp(1, 200),
         query.offset.unwrap_or(0).max(0),
     )

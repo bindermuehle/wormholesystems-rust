@@ -4,6 +4,7 @@
 //! Reference data and the killmail analysis only; nothing here belongs to a map.
 
 use std::collections::HashMap;
+use std::str::FromStr;
 
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
@@ -82,12 +83,7 @@ pub struct WormholeSystemPage {
 /// numbering but no hole leads there, so they are left out.
 pub async fn find_systems(db: &PgPool, query: &WormholeSystemQuery) -> Result<WormholeSystemPage> {
     let term = query.q.as_deref().map(str::trim).filter(|q| !q.is_empty());
-    let classes = list(query.classes.as_deref())
-        .map(|c| {
-            c.parse::<i32>()
-                .map_err(|_| MapError::Validation(format!("`{c}` is not a wormhole class id")))
-        })
-        .collect::<Result<Vec<i32>>>()?;
+    let classes: Vec<i32> = numbers(query.classes.as_deref(), "a wormhole class id")?;
     let mut static_classes: Vec<i32> = Vec::new();
     let mut static_codes: Vec<String> = Vec::new();
     for wanted in list(query.statics.as_deref()) {
@@ -182,6 +178,16 @@ fn list(value: Option<&str>) -> impl Iterator<Item = &str> {
         .split(',')
         .map(str::trim)
         .filter(|s| !s.is_empty())
+}
+
+/// A comma-separated parameter of numbers; `what` names one in the refusal of anything else.
+pub(super) fn numbers<T: FromStr>(value: Option<&str>, what: &str) -> Result<Vec<T>> {
+    list(value)
+        .map(|n| {
+            n.parse()
+                .map_err(|_| MapError::Validation(format!("`{n}` is not {what}")))
+        })
+        .collect()
 }
 
 /// A wormhole type with everything the catalogue knows about it.

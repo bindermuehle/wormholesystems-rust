@@ -16,6 +16,8 @@ Finds wormhole systems by what they are:
 - **Statics to**: a system has to have **every** static you pick. `C5` and `C3` finds the systems with both.
 - **Effect**, **Shattered** and **Threat**, which comes from the [threat analysis](/documentation/intel/threat-analysis).
 
+Next to each system is what your map has on it: its status, the occupier, and the callout or the start of the notes. Members and above see this.
+
 A picked system shows its statics, its effect with every bonus, who is active there, and what your map knows about it. **Add to map** places it, and a right-click on a row has the usual system menu.
 
 ## Our intel

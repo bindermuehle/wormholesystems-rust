@@ -14,9 +14,9 @@ q?: string,
  */
 kind?: IntelKind, 
 /**
- * Only this solar system.
+ * Comma-separated solar system ids; only these.
  */
-solar_system_id?: number, 
+solar_system_ids?: string, 
 /**
  * How many systems to return, 50 unless asked for more (at most 200).
  */

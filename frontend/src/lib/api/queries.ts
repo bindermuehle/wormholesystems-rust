@@ -241,12 +241,18 @@ export const q = {
 			initialPageParam: 0,
 			getNextPageParam: nextOffset,
 		}),
-	/** What the map has written down about one system, or `null` for nothing. */
-	systemIntel: (id: number, solarSystemId: number) =>
+	/** What the map has written down about these systems, a page of them at most. */
+	systemsIntel: (id: number, solarSystemIds: number[]) =>
 		queryOptions({
-			queryKey: [...key.intel(id), 'system', solarSystemId],
+			queryKey: [...key.intel(id), 'systems', solarSystemIds],
 			queryFn: async ({ signal }) =>
-				(await api.mapIntel(id, { solar_system_id: solarSystemId }, signal)).systems[0] ?? null,
+				(
+					await api.mapIntel(
+						id,
+						{ solar_system_ids: solarSystemIds.join(','), limit: PAGE },
+						signal,
+					)
+				).systems,
 		}),
 	wormholeSystems: (query: Omit<WormholeSystemQuery, 'limit' | 'offset'>) =>
 		infiniteQueryOptions({

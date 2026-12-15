@@ -13,6 +13,7 @@
 	import { timeAgoShort } from '$lib/format';
 	import { STATUS_ICONS, statusColor } from '$lib/map/status';
 	import { tickingMs } from '$lib/now.svelte';
+	import { markdownText } from '$lib/markdown';
 	import { cn } from '$lib/utils';
 	import SystemMenu from '../system-menu/SystemMenu.svelte';
 	import type { MapState } from '../../state/map-state.svelte';
@@ -118,7 +119,7 @@
 					<span class="truncate text-foreground">{row.system.name}</span>
 					<span class="truncate">{row.occupying_group ?? row.alias ?? ''}</span>
 					<span class="truncate text-muted-foreground">
-						{row.callout?.text ?? row.notes ?? ''}
+						{row.callout?.text ?? markdownText(row.notes ?? '')}
 					</span>
 					<span class="text-right font-mono text-[10px] text-muted-foreground tabular-nums">
 						{timeAgoShort(row.updated_at, new Date(clock.current))}

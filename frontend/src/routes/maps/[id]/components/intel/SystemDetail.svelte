@@ -32,10 +32,10 @@
 	}));
 	const threat = createQuery(() => ({ ...q.threatAnalysis(system.id), enabled: wormhole }));
 	const known = createQuery(() => ({
-		...q.systemIntel(map.mapId, system.id),
+		...q.systemsIntel(map.mapId, [system.id]),
 		enabled: map.canWrite,
 	}));
-	const intel = $derived(known.data ?? null);
+	const intel = $derived(known.data?.[0] ?? null);
 
 	const clock = tickingMs(30_000);
 	const now = $derived(new Date(clock.current));

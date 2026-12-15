@@ -106,6 +106,12 @@ test('lists what the map has written down, also after the system is gone', async
 	await expect(rows).toHaveCount(1);
 	await expect(rows.first()).toContainText('Perimeter Watch');
 
+	// The catalogue says it too, in the row.
+	await dialog.getByTestId('intel-section-systems').click();
+	await dialog.getByTestId('intel-system-term').fill('J122515');
+	await expect(dialog.getByTestId('intel-system')).toHaveCount(1);
+	await expect(dialog.getByTestId('intel-system-known')).toHaveText('Farms sites on Sundays');
+
 	// Notes are the members', so a viewer is not offered the section.
 	const viewer = await createIdentity(8);
 	await grantAccess(mapId, viewer.characterId, 'viewer');

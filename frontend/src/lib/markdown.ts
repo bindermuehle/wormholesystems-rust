@@ -16,6 +16,14 @@ export function renderMarkdown(markdown: string, options: { breaks?: boolean } =
 	return DOMPurify.sanitize(html);
 }
 
+/** Markdown as one line of plain text, for a preview in a list. Browser only, as above. */
+export function markdownText(markdown: string): string {
+	if (!DOMPurify.isSupported) return '';
+	const html = marked.parse(markdown, { async: false }) as string;
+	const text = DOMPurify.sanitize(html, { RETURN_DOM_FRAGMENT: true }).textContent ?? '';
+	return text.replace(/\s+/g, ' ').trim();
+}
+
 // Every link leaves the app in a new tab, without handing it this page through `opener`
 // or the URL it was on through the referrer.
 DOMPurify.addHook('afterSanitizeAttributes', (node) => {

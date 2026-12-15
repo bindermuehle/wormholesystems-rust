@@ -2620,13 +2620,12 @@
             }
           },
           {
-            "name": "solar_system_id",
+            "name": "solar_system_ids",
             "in": "query",
-            "description": "Only this solar system.",
+            "description": "Comma-separated solar system ids; only these.",
             "required": false,
             "schema": {
-              "type": "integer",
-              "format": "int64"
+              "type": "string"
             }
           },
           {

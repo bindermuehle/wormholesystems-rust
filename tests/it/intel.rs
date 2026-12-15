@@ -204,7 +204,7 @@ async fn a_map_lists_everything_it_has_written_down() {
     .unwrap();
     let res = get(
         app(&pool),
-        &format!("{path}?solar_system_id={SYS_B}"),
+        &format!("{path}?solar_system_ids={SYS_B},{SYS_C}"),
         Some(&cookie),
     )
     .await;
@@ -214,6 +214,13 @@ async fn a_map_lists_everything_it_has_written_down() {
     assert_eq!(row["callout"]["text"], "Gate camp");
     assert_eq!(row["map_solar_system_id"], b);
     assert_eq!(row["notes"], Value::Null);
+    let bad = get(
+        app(&pool),
+        &format!("{path}?solar_system_ids=jita"),
+        Some(&cookie),
+    )
+    .await;
+    assert_eq!(bad.status, StatusCode::BAD_REQUEST);
     let (ids, _) = listed(&pool, &cookie, &format!("{path}?kind=callout&q=camp")).await;
     assert_eq!(ids, vec![SYS_B]);
 
