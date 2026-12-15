@@ -23,8 +23,10 @@ async function seedStructure(structureId: number) {
 		await db.query("delete from structure_events where dedup_key like 'e2e:%'");
 		await db.query(
 			`insert into corporation_structures
-			     (structure_id, corporation_id, name, type_id, solar_system_id, state, fuel_expires)
-			 values ($1, $2, 'Jita - E2E Home', $3, $4, 'shield_vulnerable', now() + interval '2 days')
+			     (structure_id, corporation_id, name, type_id, solar_system_id, state, fuel_expires,
+			      unanchors_at)
+			 values ($1, $2, 'Jita - E2E Home', $3, $4, 'shield_vulnerable', now() + interval '2 days',
+			         now() + interval '2 days 5 hours')
 			 on conflict (structure_id) do update set fuel_expires = excluded.fuel_expires`,
 			[structureId, E2E_CORPORATION_ID, ASTRAHUS, JITA],
 		);
@@ -76,6 +78,7 @@ test('a map sees a member`s structures only while they share them', async ({ pag
 	const fuel = card.getByTestId('structure-fuel').filter({ hasText: 'Jita - E2E Home' });
 	await expect(fuel).toHaveAttribute('data-tone', 'critical');
 	await expect(fuel).toContainText('1d');
+	await expect(fuel.getByTestId('structure-state')).toContainText('unanchoring, 2d');
 
 	// Done with the sharing popover; it holds the keyboard while it is open.
 	await page.keyboard.press('Escape');

@@ -10637,6 +10637,14 @@
               "null"
             ]
           },
+          "unanchors_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When it will be gone, while it is being unanchored."
+          },
           "updated_at": {
             "type": "string",
             "format": "date-time",
@@ -10665,7 +10673,7 @@
             "items": {
               "$ref": "#/components/schemas/StructureEvent"
             },
-            "description": "The last week, newest first."
+            "description": "The last week, and older ones whose timer is still running, newest first."
           },
           "sharers": {
             "type": "integer",
@@ -13965,6 +13973,7 @@
           "low_power",
           "reagents_low",
           "unanchoring",
+          "unanchored",
           "anchoring",
           "online",
           "high_power",

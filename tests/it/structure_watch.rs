@@ -531,3 +531,147 @@ async fn an_alert_keeps_the_events_it_was_given_and_refuses_the_other_kinds() {
     .await;
     assert_eq!(refused.status, StatusCode::BAD_REQUEST);
 }
+
+/// The list with the structure being unanchored, gone `minutes` from now.
+fn unanchoring(minutes: i64) -> Value {
+    let mut list = structures(10);
+    list[0]["unanchors_at"] = json!((Utc::now() + chrono::Duration::minutes(minutes)).to_rfc3339());
+    list
+}
+
+async fn read_list(pool: &PgPool, list: Value, runtime: &Arc<Runtime>) {
+    let answers = Esi::answering(json!([]), list);
+    watch(pool, answers, Some(Arc::clone(runtime)))
+        .await
+        .pass()
+        .await
+        .unwrap();
+}
+
+/// EVE says when unanchoring starts and nothing when it is over, so the list says it, to
+/// every map a reader of it shares with.
+#[tokio::test]
+async fn a_structure_that_finished_unanchoring_is_told_once() {
+    let (pool, _db) = common::db::fresh().await;
+    let w = world(&pool).await;
+    director(&pool, w.owner, &[STRUCTURES]).await;
+    share(&pool, w.map_id, w.owner).await;
+    // A second director, who shares with a map of their own.
+    let user = common::new_user(&pool).await;
+    common::add_character(&pool, user, 1002, 2001, None).await;
+    let other = Actor {
+        user_id: user,
+        character_id: 1002,
+    };
+    let theirs = wormholesystems::maps::map::create_map(
+        &pool,
+        other,
+        &wormholesystems::allowlist::AffiliationAllowlist::default(),
+        wormholesystems::maps::map::CreateMap {
+            name: "Other".into(),
+            description: None,
+        },
+    )
+    .await
+    .unwrap()
+    .id;
+    director(&pool, other, &[STRUCTURES]).await;
+    share(&pool, theirs, other).await;
+
+    let (url, messages) = inbox().await;
+    alert(&pool, w.map_id, &url, "structure_attack", None).await;
+    alert(&pool, theirs, &url, "structure_attack", None).await;
+    let runtime = Arc::new(
+        Runtime::load(&pool, None, "https://map.example.com".into())
+            .await
+            .unwrap(),
+    );
+
+    read_list(&pool, unanchoring(60), &runtime).await;
+    let card = for_map(&pool, w.map_id).await.unwrap();
+    assert!(card.structures[0].unanchors_at.is_some());
+    assert_eq!(card.events.len(), 0);
+
+    // Over, and the list is an hour old: the card does not wait for the next one.
+    read_list(&pool, unanchoring(-1), &runtime).await;
+    let card = for_map(&pool, w.map_id).await.unwrap();
+    assert_eq!((card.events.len(), card.structures.len()), (0, 0));
+
+    read_list(&pool, json!([]), &runtime).await;
+    read_list(&pool, json!([]), &runtime).await;
+    wait_for(&messages, 2).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let told = "Jita - Home finished unanchoring and is gone";
+    assert_eq!(titles(&messages), vec![told, told]);
+    for map_id in [w.map_id, theirs] {
+        let card = for_map(&pool, map_id).await.unwrap();
+        assert_eq!((card.events.len(), card.structures.len()), (1, 0));
+        assert_eq!(card.events[0].kind, StructureEventKind::Unanchored);
+    }
+}
+
+/// Destroyed before its time, or handed over: not for the list to explain. What EVE says
+/// about it afterwards still has its name.
+#[tokio::test]
+async fn a_structure_gone_early_is_not_called_unanchored_and_keeps_its_name() {
+    let (pool, _db) = common::db::fresh().await;
+    let w = world(&pool).await;
+    director(&pool, w.owner, &[NOTIFICATIONS, STRUCTURES]).await;
+    share(&pool, w.map_id, w.owner).await;
+    let runtime = Arc::new(
+        Runtime::load(&pool, None, "https://map.example.com".into())
+            .await
+            .unwrap(),
+    );
+    read_list(&pool, unanchoring(60), &runtime).await;
+    read_list(&pool, json!([]), &runtime).await;
+    assert_eq!(for_map(&pool, w.map_id).await.unwrap().events.len(), 0);
+
+    let mut destroyed = attack(1);
+    destroyed["type"] = json!("StructureDestroyed");
+    let answers = Esi::answering(json!([destroyed]), json!([]));
+    watch(&pool, answers, None).await.pass().await.unwrap();
+    // Also once retention has taken the list's row.
+    sqlx::query("delete from corporation_structures")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let card = for_map(&pool, w.map_id).await.unwrap();
+    assert_eq!(card.events.len(), 1);
+    assert_eq!(card.events[0].kind, StructureEventKind::Destroyed);
+    assert_eq!(
+        card.events[0].structure_name.as_deref(),
+        Some("Jita - Home")
+    );
+}
+
+/// Unanchoring takes the seven days the card reaches back, so its timer keeps it there.
+#[tokio::test]
+async fn an_event_stays_on_the_card_while_its_timer_runs() {
+    let (pool, _db) = common::db::fresh().await;
+    let w = world(&pool).await;
+    director(&pool, w.owner, &[NOTIFICATIONS]).await;
+    share(&pool, w.map_id, w.owner).await;
+    let mut started = attack(6 * 24 * 60);
+    started["type"] = json!("StructureUnanchoring");
+    started["text"] = json!(format!(
+        "solarsystemID: {}\nstructureID: {STRUCTURE}\nstructureTypeID: 35832\n\
+         timeLeft: {}\n",
+        common::SYS_A,
+        7_i64 * 24 * 3600 * 10_000_000
+    ));
+    let answers = Esi::answering(json!([started]), json!([]));
+    watch(&pool, answers, None).await.pass().await.unwrap();
+
+    for (days, shown) in [(1, 1), (2, 0)] {
+        sqlx::query(
+            "update structure_events set occurred_at = occurred_at - interval '1 day',
+                                         timer_ends_at = timer_ends_at - interval '1 day'",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        let card = for_map(&pool, w.map_id).await.unwrap();
+        assert_eq!(card.events.len(), shown, "{days} days on");
+    }
+}

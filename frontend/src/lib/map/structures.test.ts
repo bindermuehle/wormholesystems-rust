@@ -8,6 +8,7 @@ import {
 	fresh,
 	fuelLeftMs,
 	fuelTone,
+	isGone,
 	matchesQuery,
 	STRUCTURE_EVENTS,
 	defaultEvents,
@@ -76,6 +77,7 @@ describe('labels', () => {
 			'reinforced',
 			'destroyed',
 			'unanchoring',
+			'unanchored',
 		]);
 		expect(defaultEvents('structure_fuel')).toEqual(['fuel_low', 'low_power', 'reagents_low']);
 		expect(eventsOf('structure_fuel').map((e) => e.kind)).toContain('high_power');
@@ -108,6 +110,16 @@ describe('stateNote', () => {
 		expect(
 			stateNote({ ...structure(48), state: 'armor_reinforce', state_timer_end: until }),
 		).toEqual({ label: 'armor timer', until });
+	});
+
+	it('counts down to a structure being gone, unless it is being shot', () => {
+		const unanchors_at = new Date(NOW.getTime() + 2 * HOUR).toISOString();
+		const leaving = { ...structure(48), unanchors_at };
+		expect(stateNote(leaving)).toEqual({ label: 'unanchoring', until: unanchors_at });
+		expect(stateNote({ ...leaving, state: 'hull_reinforce' })?.label).toBe('hull timer');
+		expect(isGone(structure(48), NOW)).toBe(false);
+		expect(isGone(leaving, NOW)).toBe(false);
+		expect(isGone(leaving, new Date(NOW.getTime() + 3 * HOUR))).toBe(true);
 	});
 });
 

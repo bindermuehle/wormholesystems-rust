@@ -55,6 +55,13 @@ EVE caches a character's notifications for ten minutes, so an attack shows up wi
 that long. Several sharing members in one corporation shorten the wait: they are read in
 turn, so three of them see it within about three minutes. Fuel timers are read hourly.
 
+## Unanchoring
+
+A structure being unanchored counts down in its row, and leaves the list when it is done.
+EVE sends a notification when unanchoring starts but none when it is over, so the map
+notices by the structure missing from the corporation's list. That takes up to about an
+hour, and needs the **Corporation structures** permission.
+
 ## Alerts
 
 An attack that just happened shows as a notice on the map for every member who has it

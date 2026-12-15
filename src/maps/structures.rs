@@ -29,6 +29,9 @@ super::text_enum! {
         /// Somebody started taking it down. Not an attack, but the thing a corporation
         /// most wants to hear about when it was not planned.
         Unanchoring => "unanchoring",
+        /// It finished unanchoring and is gone. EVE sends nothing for this one: it is the
+        /// structure leaving its corporation's list.
+        Unanchored => "unanchored",
         /// One of ours started anchoring.
         Anchoring => "anchoring",
         /// It finished anchoring and came online.
@@ -68,13 +71,14 @@ impl StructureEventKind {
         })
     }
 
-    pub const ALL: [StructureEventKind; 13] = [
+    pub const ALL: [StructureEventKind; 14] = [
         StructureEventKind::UnderAttack,
         StructureEventKind::LostShields,
         StructureEventKind::LostArmor,
         StructureEventKind::Reinforced,
         StructureEventKind::Destroyed,
         StructureEventKind::Unanchoring,
+        StructureEventKind::Unanchored,
         StructureEventKind::Anchoring,
         StructureEventKind::Online,
         StructureEventKind::FuelLow,
@@ -220,6 +224,9 @@ pub struct MapStructure {
     pub fuel_expires: Option<DateTime<Utc>>,
     #[ts(optional)]
     pub state_timer_end: Option<DateTime<Utc>>,
+    /// When it will be gone, while it is being unanchored.
+    #[ts(optional)]
+    pub unanchors_at: Option<DateTime<Utc>>,
     /// When ESI last listed it. The list is read hourly, so the state can be that old.
     pub updated_at: DateTime<Utc>,
 }
@@ -239,7 +246,7 @@ impl MapStructure {
 pub struct MapStructures {
     /// How many of the map's members share their structures with it, the caller included.
     pub sharers: i64,
-    /// The last week, newest first.
+    /// The last week, and older ones whose timer is still running, newest first.
     pub events: Vec<StructureEvent>,
     /// Soonest out of fuel first.
     pub structures: Vec<MapStructure>,
@@ -249,7 +256,9 @@ pub struct MapStructures {
 const EVENT_DAYS: i32 = 7;
 const EVENT_LIMIT: i64 = 50;
 
-/// The events a map may see, newest first: the last week's, or only `ids` of them.
+/// The events a map may see, newest first, or only `ids` of them. Those of the last week,
+/// and while a timer an older one started runs, and for a day after it: unanchoring takes
+/// as long as the card reaches back.
 pub async fn events(
     pool: &PgPool,
     map_id: i64,
@@ -257,7 +266,7 @@ pub async fn events(
 ) -> Result<Vec<StructureEvent>> {
     let rows = sqlx::query!(
         r#"select e.id, e.kind, e.type_id, t.name as "type_name?",
-                  coalesce(cs.name, s.name, mo.name, pl.name) as "structure_name?",
+                  coalesce(cs.name, e.structure_name, s.name, mo.name, pl.name) as "structure_name?",
                   pl.celestial_index as "planet_index?",
                   e.solar_system_id, ss.name as "system_name?",
                   ss.security_status as "security?",
@@ -282,7 +291,8 @@ pub async fn events(
            left join characters ac on ac.id = e.aggressor_character_id
            left join corporations acorp on acorp.id = e.aggressor_corporation_id
            left join alliances aal on aal.id = e.aggressor_alliance_id
-           where e.occurred_at > now() - make_interval(days => $3)
+           where (e.occurred_at > now() - make_interval(days => $3)
+                  or e.timer_ends_at > now() - interval '1 day')
              and ($2::bigint[] is null or e.id = any($2))
              and exists(
                  select 1 from structure_event_receipts rc
@@ -340,10 +350,11 @@ pub async fn events(
 
 /// How long a character's read of the list vouches for them. The watch reads hourly; this
 /// rides out a bad afternoon at ESI without showing a list its reader lost long ago.
-const READER_FRESH_HOURS: i32 = 24;
+pub const READER_FRESH_HOURS: i32 = 24;
 
 /// The Upwell structures a map may see, soonest out of fuel first. A corporation's list is
-/// visible through a sharing character who is in it and whom ESI let read it.
+/// visible through a sharing character who is in it and whom ESI let read it. One whose
+/// unanchoring is over is left out without waiting for the next list to say so.
 pub async fn structures(pool: &PgPool, map_id: i64) -> Result<Vec<MapStructure>> {
     Ok(sqlx::query_as!(
         MapStructure,
@@ -354,14 +365,17 @@ pub async fn structures(pool: &PgPool, map_id: i64) -> Result<Vec<MapStructure>>
                   ss.constellation_id as "constellation_id?",
                   ws.wormhole_class_id::bigint as "wormhole_class_id?",
                   cs.corporation_id, oc.name as "corporation_name?",
-                  cs.state, cs.fuel_expires, cs.state_timer_end, cs.updated_at
+                  cs.state, cs.fuel_expires, cs.state_timer_end, cs.unanchors_at,
+                  cs.updated_at
            from corporation_structures cs
            left join types t on t.id = cs.type_id
            left join solar_systems ss on ss.id = cs.solar_system_id
            left join regions rg on rg.id = ss.region_id
            left join wormhole_systems ws on ws.solar_system_id = ss.id
            left join corporations oc on oc.id = cs.corporation_id
-           where exists(
+           where cs.gone_at is null
+             and (cs.unanchors_at is null or cs.unanchors_at > now())
+             and exists(
                select 1 from corporation_structure_readers rd
                join map_structure_sharers sh on sh.character_id = rd.character_id
                where sh.map_id = $1

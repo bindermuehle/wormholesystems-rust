@@ -223,9 +223,10 @@ corporation to their map and read its structures.
 
 **What is read, once a minute for whoever is due:**
 
-- **Structure list, hourly per character.** `GET /corporations/{id}/structures` replaces
+- **Structure list, hourly per character.** `GET /corporations/{id}/structures` updates
   `corporation_structures` for that corporation and stamps the character in
-  `corporation_structure_readers`. A 403 (no Station Manager role) removes the stamp and
+  `corporation_structure_readers`. One no longer listed gets a `gone_at` and is not shown,
+  but keeps its row until retention, so a notification that comes later can name it. A 403 (no Station Manager role) removes the stamp and
   the character is asked again in six hours.
 - **Notifications, every ten minutes per character** (ESI's cache). The ones about
   structures become `structure_events`, one row per corporation however many of its
@@ -240,6 +241,10 @@ adds nothing, whatever a director of the same corporation shares elsewhere.
 
 **Invariants & expected behaviour**
 
+- EVE notifies when unanchoring starts and not when it is over. A structure missing from the
+  list after its `unanchors_at` becomes an `unanchored` event, received by every character
+  who read that list in the last day. Missing before that it was destroyed or handed over,
+  and nothing is made of it. It is news for a day, the list being read only hourly.
 - Nothing is read for a user who shares with no map, and turning the switch off hides
   everything that came through them at once. The rows stay until retention removes them.
 - Each change publishes `structures_changed` to the maps the character shares with.
@@ -296,7 +301,7 @@ Once a day (`retention::sweep`), rows that only ever accumulate are dropped:
 | Table | Removed | Why that long |
 |---|---|---|
 | `map_alert_deliveries` | `killmail:`, `structure_event:` and `fuel:` keys older than 30 days; `placement:` keys older than 30 days whose placement no longer exists | a delivery is the dedup record, so it stays while its occasion can recur; a killmail is only offered once |
-| `structure_events` | older than 30 days | the card shows a week |
+| `structure_events` | older than 30 days | the card shows a week, and older ones while their timer runs |
 | `corporation_structures` | not listed for 7 days | nobody reads for that corporation any more |
 | `map_alert_events` | older than 90 days | the alert settings page shows the newest 50 to 200 |
 | `sessions` | past `expires_at` | already refused at the door |

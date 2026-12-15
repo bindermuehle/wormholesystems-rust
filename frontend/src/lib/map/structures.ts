@@ -73,6 +73,14 @@ export const STRUCTURE_EVENTS: StructureEventMeta[] = [
 		byDefault: true,
 	},
 	{
+		kind: 'unanchored',
+		label: 'Unanchoring finished',
+		verb: 'finished unanchoring and is gone',
+		alert: 'structure_attack',
+		tone: 'attack',
+		byDefault: true,
+	},
+	{
 		kind: 'anchoring',
 		label: 'Anchoring started',
 		verb: 'started anchoring',
@@ -203,7 +211,16 @@ const REINFORCED: Record<string, string> = {
 /** What a structure is waiting on besides fuel, and until when, if anything. */
 export function stateNote(structure: MapStructure): { label: string; until: string | null } | null {
 	const label = REINFORCED[structure.state];
-	return label ? { label, until: structure.state_timer_end ?? null } : null;
+	if (label) return { label, until: structure.state_timer_end ?? null };
+	return structure.unanchors_at ? { label: 'unanchoring', until: structure.unanchors_at } : null;
+}
+
+/** Whether it finished unanchoring since the list was read, which is up to an hour ago. */
+export function isGone(structure: MapStructure, now: Date): boolean {
+	return (
+		structure.unanchors_at !== undefined &&
+		new Date(structure.unanchors_at).getTime() <= now.getTime()
+	);
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;

@@ -72,6 +72,8 @@ pub struct CorporationStructure {
     pub fuel_expires: Option<DateTime<Utc>>,
     /// When the current reinforcement or anchoring timer runs out.
     pub state_timer_end: Option<DateTime<Utc>>,
+    /// When it will be gone. Only there while it is being unanchored.
+    pub unanchors_at: Option<DateTime<Utc>>,
 }
 
 impl EsiClient {

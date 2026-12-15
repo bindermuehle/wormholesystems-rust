@@ -33,6 +33,7 @@
 		fuelLeftMs,
 		fuelTone,
 		eventMeta,
+		isGone,
 		matchesQuery,
 		type EventTone,
 		stateNote,
@@ -58,7 +59,11 @@
 	const clock = ticking(60_000);
 	const now = $derived(clock.current);
 
-	const data = $derived(map.queries.structures.data ?? null);
+	const read = $derived(map.queries.structures.data ?? null);
+	// One that finishes unanchoring leaves the list on its own time, not on the next read.
+	const data = $derived(
+		read && { ...read, structures: read.structures.filter((s) => !isGone(s, now)) },
+	);
 	// What the header's filters and the search leave of the two lists.
 	let shown = $state<EventTone[]>(['attack', 'fuel', 'routine']);
 	let query = $state('');

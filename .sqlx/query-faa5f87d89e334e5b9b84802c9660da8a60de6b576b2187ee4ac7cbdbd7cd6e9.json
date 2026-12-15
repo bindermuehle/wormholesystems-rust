@@ -1,0 +1,43 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "with gone as (\n               update corporation_structures set gone_at = now()\n               where corporation_id = $1 and structure_id <> all($2) and gone_at is null\n               returning *\n           ), events as (\n               insert into structure_events\n                   (corporation_id, kind, notification_type, structure_id, structure_name,\n                    type_id, solar_system_id, occurred_at, dedup_key)\n               select corporation_id, $3, 'StructureUnanchored', structure_id, name, type_id,\n                      solar_system_id, unanchors_at,\n                      format('%s:StructureUnanchored:%s:%s', corporation_id, structure_id,\n                             extract(epoch from unanchors_at)::bigint)\n               from gone where unanchors_at <= now()\n               on conflict (dedup_key) do nothing\n               returning id, occurred_at\n           ), receipts as (\n               insert into structure_event_receipts (structure_event_id, character_id)\n               select e.id, rd.character_id\n               from events e\n               cross join corporation_structure_readers rd\n               join characters c on c.id = rd.character_id\n                                and c.corporation_id = rd.corporation_id\n               where rd.corporation_id = $1\n                 and rd.read_at > now() - make_interval(hours => $4)\n           )\n           select id as event_id, occurred_at from events",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "event_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "structure_events",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "occurred_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "structure_events",
+            "name": "occurred_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8Array",
+        "Text",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "faa5f87d89e334e5b9b84802c9660da8a60de6b576b2187ee4ac7cbdbd7cd6e9"
+}

@@ -139,6 +139,7 @@ fn event_embed(event: &StructureEvent, public_url: &str, map_id: i64) -> Embed {
         StructureEventKind::LowPower => "ran out of fuel",
         StructureEventKind::ReagentsLow => "is running out of reagents",
         StructureEventKind::Unanchoring => "is being unanchored",
+        StructureEventKind::Unanchored => "finished unanchoring and is gone",
         StructureEventKind::Anchoring => "started anchoring",
         StructureEventKind::Online => "came online",
         StructureEventKind::HighPower => "is back at full power",

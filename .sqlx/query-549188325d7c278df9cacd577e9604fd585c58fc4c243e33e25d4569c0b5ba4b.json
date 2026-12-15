@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into corporation_structures\n                 (structure_id, corporation_id, name, type_id, solar_system_id, state,\n                  fuel_expires, state_timer_end, unanchors_at)\n             values ($1, $2, $3, $4, $5, $6, $7, $8, $9)\n             on conflict (structure_id) do update set\n                 corporation_id = excluded.corporation_id, name = excluded.name,\n                 type_id = excluded.type_id, solar_system_id = excluded.solar_system_id,\n                 state = excluded.state, fuel_expires = excluded.fuel_expires,\n                 state_timer_end = excluded.state_timer_end,\n                 unanchors_at = excluded.unanchors_at, gone_at = null, updated_at = now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Text",
+        "Int8",
+        "Int8",
+        "Text",
+        "Timestamptz",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "549188325d7c278df9cacd577e9604fd585c58fc4c243e33e25d4569c0b5ba4b"
+}
