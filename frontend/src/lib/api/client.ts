@@ -50,6 +50,7 @@ import type { MapView } from './types/MapView';
 import type { MoveSystems } from './types/MoveSystems';
 import type { PasteSignatures } from './types/PasteSignatures';
 import type { RemoveConnection } from './types/RemoveConnection';
+import type { JumpLogQuery } from './types/JumpLogQuery';
 import type { RemoveConnectionJump } from './types/RemoveConnectionJump';
 import type { RemoveSignature } from './types/RemoveSignature';
 import type { RemovedOffer } from './types/RemovedOffer';
@@ -348,8 +349,18 @@ export function createApi(
 			post<MapConnection>(`/api/maps/${cmd.map_id}/connections/set-status`, cmd),
 		removeConnection: (cmd: RemoveConnection) =>
 			post<null>(`/api/maps/${cmd.map_id}/connections/remove`, cmd),
-		listConnectionJumps: (mapId: number, connectionId: number, signal?: AbortSignal) =>
-			get<ConnectionJump[]>(`/api/maps/${mapId}/connections/${connectionId}/jumps`, signal),
+		listConnectionJumps: (
+			mapId: number,
+			connectionId: number,
+			query: JumpLogQuery,
+			signal?: AbortSignal,
+		) =>
+			get<ConnectionJump[]>(
+				`/api/maps/${mapId}/connections/${connectionId}/jumps?${new URLSearchParams(
+					Object.entries(query).map(([k, v]) => [k, String(v)]),
+				)}`,
+				signal,
+			),
 		addConnectionJump: (cmd: AddConnectionJump) =>
 			post<ConnectionJump>(`/api/maps/${cmd.map_id}/connections/jumps/add`, cmd),
 		updateConnectionJump: (cmd: UpdateConnectionJump) =>

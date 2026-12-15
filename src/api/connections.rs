@@ -16,7 +16,7 @@ use crate::maps::connection::{
     AddConnection, CleanStaleConnections, RemoveConnection, SetConnectionStatus, StaleConnection,
 };
 use crate::maps::jumps::{
-    AddConnectionJump, ConnectionJump, RemoveConnectionJump, UpdateConnectionJump,
+    AddConnectionJump, ConnectionJump, JumpLogQuery, RemoveConnectionJump, UpdateConnectionJump,
 };
 
 /// A ship type matched by the manual-jump ship search.
@@ -101,12 +101,13 @@ pub async fn remove_connection(
     Ok(Json(()))
 }
 
-/// `GET /api/maps/{id}/connections/{cid}/jumps`: the latest 10 jump-log rows.
+/// `GET /api/maps/{id}/connections/{cid}/jumps`: a page of the jump log, newest first unless
+/// asked otherwise. A page shorter than `limit` is the last one.
 #[utoipa::path(
     get,
     path = "/api/maps/{id}/connections/{cid}/jumps",
     tag = "connections",
-    params(("id" = i64, Path, description = "The map"), ("cid" = i64, Path, description = "The connection"), ShareQuery),
+    params(("id" = i64, Path, description = "The map"), ("cid" = i64, Path, description = "The connection"), JumpLogQuery, ShareQuery),
     responses((status = 200, body = Vec<ConnectionJump>, description = "OK"), super::SharedReadErrors),
     security((), ("bearer" = []), ("session" = [])),
 )]
@@ -114,10 +115,11 @@ pub async fn list_connection_jumps(
     State(state): State<AppState>,
     creds: Credentials,
     Path((map_id, connection_id)): Path<(i64, i64)>,
+    Query(query): Query<JumpLogQuery>,
     Query(share): Query<ShareQuery>,
 ) -> ApiResult<Vec<ConnectionJump>> {
     read_map_as(&state, &creds, map_id, &share).await?;
-    let jumps = crate::maps::jumps::read_jumps(&state.db, map_id, connection_id).await?;
+    let jumps = crate::maps::jumps::read_jumps(&state.db, map_id, connection_id, &query).await?;
     Ok(Json(jumps))
 }
 

@@ -1,6 +1,6 @@
 import { expect, gotoApp, test } from './fixtures';
 import { addSystem, connect, createMap } from './arrange';
-import { createIdentity, grantAccess } from './db';
+import { createIdentity, grantAccess, withDb } from './db';
 
 // The connection details popover: left-click an edge → signatures, status, wormhole
 // properties, and mass tracking with the jump log.
@@ -211,6 +211,53 @@ test('manual jump flow: log, edit direction, delete', async ({ page, api }) => {
 	await page.getByRole('menuitem', { name: 'Delete' }).click();
 	await expect(log.getByTestId('jump-row')).toHaveCount(0);
 	await expect(log.getByText('No jumps logged yet')).toBeVisible();
+});
+
+test('a long jump log loads as it scrolls, sorts and filters', async ({ page, api }) => {
+	const mapId = await createMap(api, 'E2E ConnLongLog');
+	const a = await addSystem(api, mapId, J122515, { x: 200, y: 200 });
+	const b = await addSystem(api, mapId, JITA, { x: 560, y: 200 });
+	const conn = await connect(api, mapId, a, b);
+	// 119 Rifters out, then one heavier Megathron back, two minutes apart.
+	await withDb((db) =>
+		db.query(
+			`insert into map_connection_jumps
+			     (map_id, connection_id, from_solar_system_id, to_solar_system_id,
+			      ship_type_id, mass, is_manual, created_at)
+			 select $1, $2, case when n = 120 then $4::bigint else $3 end,
+			        case when n = 120 then $3::bigint else $4 end,
+			        case when n = 120 then 641 else 587 end,
+			        case when n = 120 then 98400000 else 1067000 + n end,
+			        true, now() - (n * interval '2 minutes')
+			 from generate_series(1, 120) n`,
+			[mapId, conn, J122515, JITA],
+		),
+	);
+
+	await gotoApp(page, `/maps/${mapId}`);
+	const popover = await openPopover(page);
+	await popover.getByTestId('jump-log-trigger').click();
+	const log = page.getByTestId('jump-log');
+	const rows = log.getByTestId('jump-row');
+	await expect(rows).toHaveCount(50);
+
+	await rows.last().scrollIntoViewIfNeeded();
+	await expect(rows).toHaveCount(100);
+	await rows.last().scrollIntoViewIfNeeded();
+	await expect(rows).toHaveCount(120);
+	await expect(log.getByTestId('jump-log-more')).toHaveCount(0);
+
+	// The oldest jump is the heaviest, so it only comes first if the server sorted.
+	await log.getByTestId('jump-sort-mass').click();
+	await log.getByTestId('jump-sort-mass').click();
+	await expect(rows.first()).toContainText('Megathron');
+	await expect(rows.first()).toBeInViewport();
+
+	await log.getByTestId('jump-filter').fill('battleship');
+	await expect(rows).toHaveCount(1);
+	await expect(log.getByTestId('jump-matches')).toContainText('1 of 120 match');
+	await log.getByTestId('jump-direction-filter').getByLabel('Outbound').click();
+	await expect(log.getByText('No jumps match')).toBeVisible();
 });
 
 test('viewers get a read-only popover', async ({ page, api, browser }) => {

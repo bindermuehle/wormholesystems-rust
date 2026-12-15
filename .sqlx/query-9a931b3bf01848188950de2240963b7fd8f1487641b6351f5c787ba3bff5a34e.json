@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select j.id, j.map_id, j.connection_id, j.character_id,\n                  c.name as \"character_name?\", j.ship_type_id, t.name as \"ship_type_name?\",\n                  j.mass, j.is_manual, j.from_solar_system_id, j.to_solar_system_id,\n                  j.created_at\n           from map_connection_jumps j\n           left join characters c on c.id = j.character_id\n           left join types t on t.id = j.ship_type_id\n           where j.map_id = $1 and j.connection_id = $2\n           order by j.id desc limit 10",
+  "query": "select j.id, j.map_id, j.connection_id, j.character_id,\n                  c.name as \"character_name?\", j.ship_type_id, t.name as \"ship_type_name?\",\n                  j.mass, j.is_manual, j.from_solar_system_id, j.to_solar_system_id,\n                  j.created_at\n           from map_connection_jumps j\n           left join characters c on c.id = j.character_id\n           left join types t on t.id = j.ship_type_id\n           left join groups g on g.id = t.group_id\n           cross join lateral (\n               select case $5::text when 'ship' then lower(t.name)\n                                    when 'pilot' then lower(c.name) end as name,\n                      case $5::text when 'mass' then j.mass end as mass\n           ) k\n           where j.map_id = $1 and j.connection_id = $2\n             and ($3::text is null or t.name ilike '%' || $3 || '%'\n                  or g.name ilike '%' || $3 || '%' or c.name ilike '%' || $3 || '%')\n             and ($4::boolean is null\n                  or $4 = (j.from_solar_system_id = (\n                      select f.solar_system_id\n                      from map_connections mc\n                      join map_solar_systems f on f.id = mc.from_system\n                      where mc.id = $2)))\n           order by case when not $6::boolean then k.name end asc nulls last,\n                    case when $6 then k.name end desc nulls last,\n                    case when not $6 then k.mass end asc,\n                    case when $6 then k.mass end desc,\n                    case when $6 and $5 = 'age' then j.created_at end asc,\n                    case when $6 and $5 = 'age' then j.id end asc,\n                    j.created_at desc, j.id desc\n           limit $7 offset $8",
   "describe": {
     "columns": [
       {
@@ -139,6 +139,12 @@
     "parameters": {
       "Left": [
         "Int8",
+        "Int8",
+        "Text",
+        "Bool",
+        "Text",
+        "Bool",
+        "Int8",
         "Int8"
       ]
     },
@@ -157,5 +163,5 @@
       false
     ]
   },
-  "hash": "adf0ac7ac814c4839fa8a06361153ad489a716bfd3e0c5aa5cc3a3cf256c5037"
+  "hash": "9a931b3bf01848188950de2240963b7fd8f1487641b6351f5c787ba3bff5a34e"
 }

@@ -374,7 +374,9 @@ Mark a connection's wormhole life-cycle state — works whether or not a signatu
   outbound/inbound resolves the endpoints from the connection; `is_manual = true`.
 - `update_jump`: partial edit; a changed ship type without an explicit mass
   re-derives the hull mass; `is_manual` never flips.
-- `list_jumps`: the latest 10, newest first (aggregates ride on the connection).
+- `list_jumps`: a page of the log, newest first by default. Sorts by age, ship, pilot or
+  mass, and filters on direction and on ship, ship class or pilot name (aggregates ride on
+  the connection and ignore the filter).
 - Automatic capture and claiming/pruning are documented in
   [the table spec](../database/mapping.md#map_connection_jumps).
 

@@ -6,8 +6,9 @@ use common::map::{connect, place};
 use common::{SYS_A, SYS_B, SYS_C, member_with_role, world};
 use sqlx::PgPool;
 use wormholesystems::maps::jumps::{
-    AddConnectionJump, JumpDirection, RemoveConnectionJump, UpdateConnectionJump, add_jump,
-    claim_pending, list_jumps, prune_unclaimed, record_transit, remove_jump, update_jump,
+    AddConnectionJump, JumpDirection, JumpLogQuery, JumpSort, RemoveConnectionJump, SortOrder,
+    UpdateConnectionJump, add_jump, claim_pending, list_jumps, prune_unclaimed, record_transit,
+    remove_jump, update_jump,
 };
 use wormholesystems::maps::{MapError, Role};
 
@@ -169,7 +170,9 @@ async fn manual_jump_crud() {
     assert_eq!(rederived.mass, 1_067_000);
 
     // The log lists newest first; aggregates land on the connection payload.
-    let jumps = list_jumps(&pool, w.owner, w.map_id, conn).await.unwrap();
+    let jumps = list_jumps(&pool, w.owner, w.map_id, conn, &JumpLogQuery::default())
+        .await
+        .unwrap();
     assert_eq!(jumps.len(), 2);
     assert_eq!(jumps[0].id, heavy.id);
     let agg = sqlx::query!(
@@ -194,12 +197,126 @@ async fn manual_jump_crud() {
     .await
     .unwrap();
     assert_eq!(
-        list_jumps(&pool, w.owner, w.map_id, conn)
+        list_jumps(&pool, w.owner, w.map_id, conn, &JumpLogQuery::default())
             .await
             .unwrap()
             .len(),
         1
     );
+}
+
+/// The log pages, sorts and filters on the server, so a long one never has to be read whole.
+#[tokio::test]
+async fn jump_log_pages_sorts_and_filters() {
+    let (pool, _db) = common::db::fresh().await;
+    let w = world(&pool).await;
+    seed_ship(&pool, 587, "Rifter", 1_000_000.0).await;
+    seed_ship(&pool, 603, "Merlin", 2_000_000.0).await;
+    let a = place(&pool, w.owner, w.map_id, SYS_A).await;
+    let b = place(&pool, w.owner, w.map_id, SYS_B).await;
+    let conn = connect(&pool, w.owner, w.map_id, a, b).await.id;
+
+    let mut ids = Vec::new();
+    for (ship_type_id, mass, direction) in [
+        (Some(587), None, JumpDirection::Outbound),
+        (Some(603), None, JumpDirection::Inbound),
+        (None, Some(3_000_000), JumpDirection::Outbound),
+        (Some(587), None, JumpDirection::Inbound),
+    ] {
+        let cmd = AddConnectionJump {
+            map_id: w.map_id,
+            connection_id: conn,
+            direction,
+            ship_type_id,
+            mass,
+        };
+        ids.push(add_jump(&pool, w.owner, cmd).await.unwrap().id);
+    }
+    let [rifter_out, merlin_in, bare_out, rifter_in] = ids[..] else {
+        panic!("four jumps were logged");
+    };
+    // One has a pilot, to sort and filter on.
+    sqlx::query("update map_connection_jumps set character_id = $1 where id = $2")
+        .bind(w.owner.character_id)
+        .bind(merlin_in)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let pilot: String = sqlx::query_scalar("select name from characters where id = $1")
+        .bind(w.owner.character_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+
+    let sorted = |sort, order| JumpLogQuery {
+        sort: Some(sort),
+        order: Some(order),
+        ..Default::default()
+    };
+    let matching = |q: &str| JumpLogQuery {
+        q: Some(q.to_owned()),
+        ..Default::default()
+    };
+    let page = |offset| JumpLogQuery {
+        limit: Some(3),
+        offset: Some(offset),
+        ..Default::default()
+    };
+    let cases = [
+        (page(0), vec![rifter_in, bare_out, merlin_in]),
+        (page(3), vec![rifter_out]),
+        (
+            sorted(JumpSort::Age, SortOrder::Desc),
+            vec![rifter_out, merlin_in, bare_out, rifter_in],
+        ),
+        // Ties are newest first, and a jump without a ship is last both ways.
+        (
+            sorted(JumpSort::Ship, SortOrder::Asc),
+            vec![merlin_in, rifter_in, rifter_out, bare_out],
+        ),
+        (
+            sorted(JumpSort::Ship, SortOrder::Desc),
+            vec![rifter_in, rifter_out, merlin_in, bare_out],
+        ),
+        (
+            sorted(JumpSort::Pilot, SortOrder::Desc),
+            vec![merlin_in, rifter_in, bare_out, rifter_out],
+        ),
+        (
+            sorted(JumpSort::Mass, SortOrder::Asc),
+            vec![rifter_in, rifter_out, merlin_in, bare_out],
+        ),
+        (
+            sorted(JumpSort::Mass, SortOrder::Desc),
+            vec![bare_out, merlin_in, rifter_in, rifter_out],
+        ),
+        (matching(" rift "), vec![rifter_in, rifter_out]),
+        (matching("frigate"), vec![rifter_in, merlin_in, rifter_out]),
+        (matching(&pilot), vec![merlin_in]),
+        (
+            JumpLogQuery {
+                direction: Some(JumpDirection::Outbound),
+                ..Default::default()
+            },
+            vec![bare_out, rifter_out],
+        ),
+        (
+            JumpLogQuery {
+                direction: Some(JumpDirection::Inbound),
+                ..matching("rifter")
+            },
+            vec![rifter_in],
+        ),
+    ];
+    for (query, expected) in cases {
+        let got: Vec<i64> = list_jumps(&pool, w.owner, w.map_id, conn, &query)
+            .await
+            .unwrap()
+            .iter()
+            .map(|j| j.id)
+            .collect();
+        assert_eq!(got, expected, "{query:?}");
+    }
 }
 
 #[tokio::test]
