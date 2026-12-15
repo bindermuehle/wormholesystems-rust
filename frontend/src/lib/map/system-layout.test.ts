@@ -36,10 +36,13 @@ describe('system layout', () => {
 		expect(drawnOrbit(0, 0, false)).toBe(0);
 	});
 
-	it('looks from above, with z up the page', () => {
-		const at = drawnAt(planet(0, 0, 10), 10, true);
-		expect(at.x).toBeCloseTo(0);
-		expect(at.y).toBeCloseTo(-1);
+	it('looks from above with north up: +z is north, and +x is west', () => {
+		const north = drawnAt(planet(0, 0, 10), 10, true);
+		expect(north.x).toBeCloseTo(0);
+		expect(north.y).toBeCloseTo(-1);
+		const west = drawnAt(planet(10, 0, 0), 10, true);
+		expect(west.x).toBeCloseTo(-1);
+		expect(west.y).toBeCloseTo(0);
 	});
 
 	it('draws a giant bigger, within bounds', () => {

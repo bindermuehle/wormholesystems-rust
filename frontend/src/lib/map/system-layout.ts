@@ -24,12 +24,17 @@ export function drawnOrbit(au: number, outer: number, toScale: boolean): number 
 	return toScale ? share : share ** 0.4;
 }
 
-/** Where a planet goes, as shares of the picture's radius from its centre, seen from above. */
+/**
+ * Where a planet goes, as shares of the picture's radius from its centre, seen from above
+ * with north up, as the game's own map has it. Within a solar system `+x` is west, the
+ * opposite of the star map's, and `+z` is north; on the page x grows to the right and y
+ * downwards, so both turn around.
+ */
 export function drawnAt(planet: Planet, outer: number, toScale: boolean): { x: number; y: number } {
-	// `y` points at the viewer, so what is left is x to the right and z up the page.
-	const angle = Math.atan2(planet.z, planet.x);
+	// `y` points at the viewer and only counts towards the distance.
+	const angle = Math.atan2(-planet.z, -planet.x);
 	const r = drawnOrbit(orbit(planet), outer, toScale);
-	return { x: r * Math.cos(angle), y: -r * Math.sin(angle) };
+	return { x: r * Math.cos(angle), y: r * Math.sin(angle) };
 }
 
 /** A planet's drawn radius between 2.5 and 8: bigger ones bigger, nothing near to scale. */

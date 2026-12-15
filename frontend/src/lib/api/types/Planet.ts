@@ -10,6 +10,7 @@ index: number, name: string, type_id: number,
  */
 kind: string, 
 /**
- * Where it is, in AU from the star. `y` points out of the plane the planets share.
+ * Where it is, in AU from the star, on the game's axes: `x` grows to the west (the star
+ * map's grows to the east), `y` up and `z` to the north.
  */
 x: number, y: number, z: number, radius_km: number, moons: number, };

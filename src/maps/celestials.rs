@@ -27,7 +27,8 @@ pub struct Planet {
     pub type_id: i64,
     /// What it is: `Gas`, `Barren`, `Lava`.
     pub kind: String,
-    /// Where it is, in AU from the star. `y` points out of the plane the planets share.
+    /// Where it is, in AU from the star, on the game's axes: `x` grows to the west (the star
+    /// map's grows to the east), `y` up and `z` to the north.
     pub x: f64,
     pub y: f64,
     pub z: f64,

@@ -11635,7 +11635,7 @@
           "x": {
             "type": "number",
             "format": "double",
-            "description": "Where it is, in AU from the star. `y` points out of the plane the planets share."
+            "description": "Where it is, in AU from the star, on the game's axes: `x` grows to the west (the star\nmap's grows to the east), `y` up and `z` to the north."
           },
           "y": {
             "type": "number",

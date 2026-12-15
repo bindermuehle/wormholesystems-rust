@@ -96,7 +96,7 @@ Each gate is one direction; its paired gate provides the reverse edge.
 | `type_id` | int | planet type (→ [`types`](./types.md)) |
 | `celestial_index` | int | the "IV" in "Jita IV" |
 | `name` | text, null | SDE `unique_name`, when present |
-| `pos_x`, `pos_y`, `pos_z` | double, null | metres from the star; `y` points out of the plane |
+| `pos_x`, `pos_y`, `pos_z` | double, null | metres from the star: `x` grows west (the opposite of `solar_systems`), `y` up, `z` north |
 | `radius` | double, null | metres |
 
 ### `stars`
