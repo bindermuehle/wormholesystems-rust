@@ -74,6 +74,7 @@ import type { SetConnectionStatus } from './types/SetConnectionStatus';
 import type { SetHome } from './types/SetHome';
 import type { SetCallout } from './types/SetCallout';
 import type { SetNotes } from './types/SetNotes';
+import type { SystemLayout } from './types/SystemLayout';
 import type { SetSystemIntel } from './types/SetSystemIntel';
 import type { SetOccupier } from './types/SetOccupier';
 import type { SetPinned } from './types/SetPinned';
@@ -253,6 +254,8 @@ export function createApi(
 		// Config / reference data
 		instance: (signal?: AbortSignal) => get<Instance>('/api/instance', signal),
 		gridConfig: (signal?: AbortSignal) => get<GridConfig>('/api/grid-config', signal),
+		systemLayout: (solarSystemId: number, signal?: AbortSignal) =>
+			get<SystemLayout>(`/api/systems/${solarSystemId}/layout`, signal),
 		effectModifiers: (name: string, wormholeClassId: number, signal?: AbortSignal) =>
 			get<EffectModifier[]>(
 				`/api/effects?name=${encodeURIComponent(name)}&class=${wormholeClassId}`,

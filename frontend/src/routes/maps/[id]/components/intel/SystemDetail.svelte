@@ -10,6 +10,7 @@
 	import ClassBadge from '$lib/components/ClassBadge.svelte';
 	import EffectModifiers from '$lib/components/EffectModifiers.svelte';
 	import SovereigntyBadge from '$lib/components/SovereigntyBadge.svelte';
+	import SystemLayout from '$lib/components/SystemLayout.svelte';
 	import ThreatEntities from '$lib/components/ThreatEntities.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { effectTextColor, isWormholeClass } from '$lib/map/classes';
@@ -28,6 +29,7 @@
 		enabled: system.effect_name !== null && system.wormhole_class_id !== null,
 	}));
 	const threat = createQuery(() => ({ ...q.threatAnalysis(system.id), enabled: wormhole }));
+	const layout = createQuery(() => q.systemLayout(system.id));
 	const known = createQuery(() => ({
 		...q.systemsIntel(map.mapId, [system.id]),
 		enabled: map.canWrite,
@@ -114,6 +116,13 @@
 					</span>
 				</button>
 			{/each}
+		</section>
+	{/if}
+
+	{#if layout.data && layout.data.planets.length > 0}
+		<section class="flex flex-col gap-1.5">
+			{@render heading('Layout')}
+			<SystemLayout layout={layout.data} />
 		</section>
 	{/if}
 

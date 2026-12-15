@@ -96,7 +96,7 @@ pub async fn ensure_seeded(pool: &PgPool) -> Result<bool, BoxError> {
 
 /// Bump when the seed logic or bundled static data changes in a way that requires
 /// re-seeding an already-loaded SDE build.
-const SEED_REVISION: i32 = 13;
+const SEED_REVISION: i32 = 14;
 
 /// The SDE build currently unpacked in `data/sde` (from its `_sde.jsonl` marker).
 #[derive(Deserialize)]
@@ -452,6 +452,23 @@ async fn seed_dogma(tx: &mut sqlx::PgConnection) -> Result<(), BoxError> {
 
 async fn seed_celestials(tx: &mut sqlx::PgConnection) -> Result<(), BoxError> {
     {
+        let stars = crate::sde::load_all::<universe::Star>()?;
+        let n = bulk!(
+            tx,
+            "stars (id, solar_system_id, type_id, radius, spectral_class)",
+            "on conflict (id) do update set solar_system_id = excluded.solar_system_id, type_id = excluded.type_id, radius = excluded.radius, spectral_class = excluded.spectral_class",
+            &stars,
+            |b, s| {
+                b.push_bind(s.id)
+                    .push_bind(s.solar_system_id)
+                    .push_bind(s.type_id)
+                    .push_bind(s.radius)
+                    .push_bind(&s.statistics.spectral_class)
+            }
+        );
+        tracing::info!("stars: {n}");
+    }
+    {
         let stargates = crate::sde::load_all::<universe::Stargate>()?;
         let n = bulk!(
             tx,
@@ -472,8 +489,8 @@ async fn seed_celestials(tx: &mut sqlx::PgConnection) -> Result<(), BoxError> {
         let planets = crate::sde::load_all::<universe::Planet>()?;
         let n = bulk!(
             tx,
-            "planets (id, solar_system_id, type_id, celestial_index, name)",
-            "on conflict (id) do update set solar_system_id = excluded.solar_system_id, type_id = excluded.type_id, celestial_index = excluded.celestial_index, name = excluded.name",
+            "planets (id, solar_system_id, type_id, celestial_index, name, pos_x, pos_y, pos_z, radius)",
+            "on conflict (id) do update set solar_system_id = excluded.solar_system_id, type_id = excluded.type_id, celestial_index = excluded.celestial_index, name = excluded.name, pos_x = excluded.pos_x, pos_y = excluded.pos_y, pos_z = excluded.pos_z, radius = excluded.radius",
             &planets,
             |b, p| {
                 b.push_bind(p.id)
@@ -481,6 +498,10 @@ async fn seed_celestials(tx: &mut sqlx::PgConnection) -> Result<(), BoxError> {
                     .push_bind(p.type_id)
                     .push_bind(p.celestial_index)
                     .push_bind(p.unique_name.as_ref().map(en))
+                    .push_bind(p.position.x)
+                    .push_bind(p.position.y)
+                    .push_bind(p.position.z)
+                    .push_bind(f64::from(p.radius))
             }
         );
         tracing::info!("planets: {n}");
@@ -489,8 +510,8 @@ async fn seed_celestials(tx: &mut sqlx::PgConnection) -> Result<(), BoxError> {
         let moons = crate::sde::load_all::<universe::Moon>()?;
         let n = bulk!(
             tx,
-            "moons (id, solar_system_id, type_id, celestial_index, name)",
-            "on conflict (id) do update set solar_system_id = excluded.solar_system_id, type_id = excluded.type_id, celestial_index = excluded.celestial_index, name = excluded.name",
+            "moons (id, solar_system_id, type_id, celestial_index, name, planet_id, radius)",
+            "on conflict (id) do update set solar_system_id = excluded.solar_system_id, type_id = excluded.type_id, celestial_index = excluded.celestial_index, name = excluded.name, planet_id = excluded.planet_id, radius = excluded.radius",
             &moons,
             |b, m| {
                 b.push_bind(m.id)
@@ -498,6 +519,8 @@ async fn seed_celestials(tx: &mut sqlx::PgConnection) -> Result<(), BoxError> {
                     .push_bind(m.type_id)
                     .push_bind(m.celestial_index)
                     .push_bind(m.unique_name.as_ref().map(en))
+                    .push_bind(m.orbit_id)
+                    .push_bind(m.radius)
             }
         );
         tracing::info!("moons: {n}");

@@ -7,6 +7,7 @@
 pub mod access;
 pub mod alerts;
 pub mod background;
+pub mod celestials;
 pub mod command;
 pub mod connection;
 pub mod error;

@@ -267,6 +267,12 @@ export const q = {
 			getNextPageParam: nextOffset,
 			staleTime: FIVE_MINUTES,
 		}),
+	systemLayout: (solarSystemId: number) =>
+		queryOptions({
+			queryKey: ['system-layout', solarSystemId],
+			queryFn: ({ signal }) => api.systemLayout(solarSystemId, signal),
+			staleTime: Infinity,
+		}),
 	wormholeTypes: () =>
 		queryOptions({
 			queryKey: ['wormhole-types'],

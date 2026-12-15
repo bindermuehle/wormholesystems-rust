@@ -340,3 +340,45 @@ async fn intel_is_written_on_a_system_whether_or_not_it_is_drawn() {
     let viewer = session_cookie(&pool, viewer).await;
     assert_eq!(edit(&viewer, SYS_B, status).await, StatusCode::FORBIDDEN);
 }
+
+#[tokio::test]
+async fn a_system_layout_says_where_its_planets_are() {
+    let (pool, _db) = common::db::fresh().await;
+    world(&pool).await;
+    seed_catalog(&pool).await;
+    run(
+        &pool,
+        &[
+            "insert into types (id, group_id, name) values (3797, 988, 'Sun G3'),
+                 (13, 988, 'Planet (Gas)'), (2016, 988, 'Planet (Barren)'), (14, 988, 'Moon')",
+            "insert into stars (id, solar_system_id, type_id, radius, spectral_class)
+             values (1, 30000142, 3797, 798400000, 'G3 V')",
+            // Not seeded again since the positions came: there is nowhere to draw it.
+            "insert into planets (id, solar_system_id, type_id, celestial_index)
+             values (9, 30000142, 13, 9)",
+            "insert into planets (id, solar_system_id, type_id, celestial_index,
+                                  pos_x, pos_y, pos_z, radius)
+             values (3, 30000142, 13, 4, -299195741400, 0, 149597870700, 47150000),
+                    (2, 30000142, 2016, 1, 0, 0, 74798935350, 5330000)",
+            "insert into moons (id, solar_system_id, type_id, celestial_index, planet_id, radius)
+             values (10, 30000142, 14, 1, 3, 1), (11, 30000142, 14, 2, 3, 1)",
+        ],
+    )
+    .await;
+    // Reference data, like the effects: no session needed.
+    let res = get(app(&pool), "/api/systems/30000142/layout", None).await;
+    assert_eq!(res.status, StatusCode::OK);
+    assert_eq!(res.body["star"]["spectral_class"], "G3 V");
+    let planets = res.body["planets"].as_array().unwrap();
+    assert_eq!(planets.len(), 2);
+    assert_eq!(planets[0]["name"], "Jita I");
+    assert_eq!(planets[0]["kind"], "Barren");
+    assert_eq!(planets[0]["z"], 0.5);
+    assert_eq!(planets[0]["moons"], 0);
+    assert_eq!(planets[1]["name"], "Jita IV");
+    assert_eq!(planets[1]["x"], -2.0);
+    assert_eq!(planets[1]["radius_km"], 47150.0);
+    assert_eq!(planets[1]["moons"], 2);
+    let nowhere = get(app(&pool), "/api/systems/1/layout", None).await;
+    assert_eq!(nowhere.status, StatusCode::NOT_FOUND);
+}

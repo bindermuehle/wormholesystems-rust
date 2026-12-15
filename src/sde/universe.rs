@@ -181,7 +181,7 @@ pub struct StarStatistics {
 pub struct Star {
     #[serde(rename = "_key")]
     pub id: i64,
-    pub radius: i64,
+    pub radius: f64,
     #[serde(rename = "solarSystemID")]
     pub solar_system_id: i64,
     pub statistics: StarStatistics,

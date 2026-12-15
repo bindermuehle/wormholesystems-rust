@@ -1,0 +1,59 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select s.name, st.spectral_class as \"spectral_class?\", st.radius as \"radius?\",\n                  (select count(*) from asteroid_belts b\n                   where b.solar_system_id = s.id) as \"asteroid_belts!\"\n           from solar_systems s\n           left join stars st on st.solar_system_id = s.id\n           where s.id = $1\n           limit 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "solar_systems",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "spectral_class?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "stars",
+            "name": "spectral_class"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "radius?",
+        "type_info": "Float8",
+        "origin": {
+          "Table": {
+            "table": "stars",
+            "name": "radius"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "asteroid_belts!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "38fde02dcb173e49a91465f2afafc97651aa2fab52c6fef06cb61a5beb6ed8a7"
+}

@@ -20,6 +20,12 @@ Next to each system is what your map has on it: its status, its alias, the occup
 
 A picked system shows its statics, its effect with every bonus, who is active there, and what your map knows about it. **Add to map** places it, and a right-click on a row has the usual system menu.
 
+## System layout
+
+Every system you pick comes with a picture of it from above: the star in the middle and the planets on their orbits, with each planet's distance from the star in AU, its diameter and its number of moons in the list below. Point at a planet to find it in the list, or the other way round.
+
+Directions are true, but near orbits are drawn further apart so you can tell them from each other. **To scale** shows the real distances.
+
 ## Editing intel
 
 A picked system's status, occupier, callout and notes can be changed right there, whether or not it is on the map. Status and occupier save as you set them; the callout and the notes have a save button. It is the same intel the map shows, and undo takes it back like any other change. This takes the member role.

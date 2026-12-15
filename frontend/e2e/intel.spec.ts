@@ -32,6 +32,13 @@ test('finds a system by class and static, and follows its static to the type and
 
 	const detail = dialog.getByTestId('intel-system-detail');
 	await expect(detail).toContainText('J122515');
+	await expect(detail.getByTestId('layout-summary')).toContainText('10 planets, 55 moons');
+	const giant = detail.getByTestId('layout-planet').nth(6);
+	await expect(giant).toContainText('Gas');
+	await expect(giant).toContainText('263,040 km');
+	// Pointing at one in the list names it in the picture.
+	await giant.hover();
+	await expect(detail.getByTestId('system-layout').locator('svg text')).toHaveText('VII');
 	await detail.getByTestId('intel-detail-static').filter({ hasText: 'H296' }).click();
 	const type = dialog.getByTestId('intel-type-detail');
 	await expect(type).toContainText('H296');
