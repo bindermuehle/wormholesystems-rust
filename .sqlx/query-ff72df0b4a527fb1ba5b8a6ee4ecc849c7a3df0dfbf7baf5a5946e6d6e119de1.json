@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update map_structures\n         set structure_id = $8, solar_system_id = $2, type_id = $3, name = $4, owner = $5, notes = $6,\n             gone_at = case when $7 then coalesce(gone_at, now()) end,\n             updated_at = now(), updated_by = acting_character()\n         where id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8",
+        "Text",
+        "Text",
+        "Text",
+        "Bool",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ff72df0b4a527fb1ba5b8a6ee4ecc849c7a3df0dfbf7baf5a5946e6d6e119de1"
+}

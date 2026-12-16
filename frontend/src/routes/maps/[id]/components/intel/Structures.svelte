@@ -5,6 +5,7 @@
 	import { createQuery } from '@tanstack/svelte-query';
 
 	import { q } from '$lib/api/queries';
+	import type { StructureFields } from '$lib/api/types/StructureFields';
 	import type { SystemSearchResult } from '$lib/api/types/SystemSearchResult';
 	import ClassBadge from '$lib/components/ClassBadge.svelte';
 	import EveImage from '$lib/components/EveImage.svelte';
@@ -14,10 +15,12 @@
 	import { timeAgoShort } from '$lib/format';
 	import {
 		matchesStructure,
+		parseStructureLink,
 		sightingStatus,
 		structureName,
 		structureStatus,
 		TONE_CLASS,
+		type StructureLink,
 		type StructureStatus,
 	} from '$lib/map/structure-intel';
 	import { toSearchResult } from '$lib/map/system';
@@ -149,8 +152,35 @@
 		if (!intel.editing) intel.structure = next;
 	}
 
-	async function add(fields: Parameters<typeof map.structures.add>[0]) {
-		const id = await map.structures.add(fields);
+	/**
+	 * A link copied from EVE's chat. Caught on its way down: the signatures panel takes every
+	 * other paste. The form takes its own.
+	 */
+	function onpaste(ev: ClipboardEvent) {
+		if (!intel.open || intel.editing) return;
+		const link = parseStructureLink(ev.clipboardData?.getData('text/plain') ?? '');
+		if (!link) return;
+		ev.preventDefault();
+		ev.stopPropagation();
+		intel.structures = { term: '', view: 'map' };
+		if (!openKnown(link)) intel.structure = { kind: 'new', link };
+	}
+
+	const isKnown = (link: StructureLink) =>
+		known.data?.some((s) => s.structure_id === link.id) ?? false;
+
+	/** Go to the entry the map has for the link, if it has one. */
+	function openKnown(link: StructureLink): boolean {
+		const entry = known.data?.find((s) => s.structure_id === link.id);
+		if (!entry) return false;
+		// Only when the link has something to add to it.
+		if (!entry.shared_by_me || structureName(entry) === null) intel.relink = link;
+		intel.structure = { kind: 'known', id: entry.id };
+		return true;
+	}
+
+	async function add(fields: StructureFields, _expected: string, linked: number | null) {
+		const id = await map.structures.add(fields, linked);
 		if (id !== null) intel.structure = { kind: 'known', id };
 		return id === null ? ('failed' as const) : ('saved' as const);
 	}
@@ -163,6 +193,8 @@
 	const ROW =
 		'grid grid-cols-[1.5rem_minmax(0,1.4fr)_2rem_6rem_minmax(0,1fr)_6rem_2.5rem] items-center gap-x-3 px-2 py-1.5';
 </script>
+
+<svelte:window onpastecapture={onpaste} />
 
 <SectionLayout
 	{intel}
@@ -252,8 +284,8 @@
 				{:else if term}
 					No structure matches
 				{:else if view === 'map'}
-					Nothing written down yet. Add a structure by hand, or look under "With my items" for the
-					ones you left something in.
+					Nothing written down yet. Add a structure by hand, paste its link from EVE's chat, or look
+					under "With my items" for the ones you left something in.
 				{:else if mine.data?.characters.some((c) => c.reads_assets)}
 					None of your items are in a player structure.
 				{:else}
@@ -297,7 +329,7 @@
 
 {#snippet detail()}
 	{#if picked?.kind === 'new'}
-		<StructureForm {map} onsave={add} onclose={closeNew} />
+		<StructureForm {map} link={picked.link} {isKnown} {openKnown} onsave={add} onclose={closeNew} />
 	{:else if pickedKnown}
 		<!-- Made anew per structure, so a draft never ends up on another one. -->
 		{#key pickedKnown.id}

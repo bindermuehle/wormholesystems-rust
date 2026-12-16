@@ -19,8 +19,8 @@ use wormholesystems::esi::sso::{Sso, SsoConfig};
 use wormholesystems::esi::{EsiClient, Token, TokenCache, TokenStore};
 use wormholesystems::maps::history::{MapIdBody, undo};
 use wormholesystems::maps::structure_intel::{
-    RemoveMapStructure, SightingState, StructureFields, UpdateMapStructure, add, list, mine, seed,
-    unseed,
+    EsiSays, RemoveMapStructure, SightingState, StructureFields, UpdateMapStructure, add,
+    add_linked, list, mine, seed, unseed,
 };
 use wormholesystems::maps::{Actor, MapError, Role, run};
 
@@ -335,6 +335,7 @@ async fn one_written_down_by_hand_is_edited_removed_and_put_back() {
             gone: true,
             ..named(name)
         },
+        structure_id: None,
         expected: Some(before[0].updated_at),
     };
     run(&pool, w.owner, edit("Renamed")).await.unwrap();
@@ -387,4 +388,90 @@ async fn the_routes_are_the_members() {
         let allowed = fetch(app(&pool), &path, Some(&owner)).await;
         assert_eq!(allowed.status, StatusCode::OK);
     }
+}
+
+#[tokio::test]
+async fn a_link_watches_for_an_item_and_gives_nothing_away_before_that() {
+    let (pool, _db) = common::db::fresh().await;
+    let w = world(&pool).await;
+    let member = member_with_role(&pool, w.owner, w.map_id, 1002, 2001, Role::Member).await;
+    grant(&pool, w.owner.character_id, &[ASSETS, NAMES]).await;
+    grant(&pool, member.character_id, &[ASSETS]).await;
+    let pages: Pages = Arc::default();
+    set(&pages, vec![json!([item(ITEM, STRUCTURE, "Hangar")])]);
+    pass(&pool, &pages).await;
+    // Both have one by now, so take the member's away: they only know the id.
+    sqlx::query("delete from asset_structures where character_id = $1")
+        .bind(member.character_id)
+        .execute(&pool)
+        .await
+        .expect("forget the item");
+
+    let fields = named("What the link said");
+    let id = add_linked(&pool, member, w.map_id, STRUCTURE, fields, EsiSays::Nothing)
+        .await
+        .unwrap();
+    let seen = list(&pool, w.map_id, member.user_id).await.unwrap();
+    assert_eq!(seen[0].facts.name, None);
+    assert_eq!(seen[0].facts.owner, None);
+    assert!(seen[0].sighting.is_none() && seen[0].shared_by_me);
+
+    // An item of theirs turns up in it.
+    pass(&pool, &pages).await;
+    let seen = list(&pool, w.map_id, member.user_id).await.unwrap();
+    assert_eq!(
+        seen[0].sighting.as_ref().map(|s| s.state),
+        Some(SightingState::Standing)
+    );
+    assert_eq!(seen[0].facts.owner.as_deref(), Some("Evictors"));
+
+    // Somebody else pasting it gets the same entry, and a station is no structure.
+    let again = add_linked(
+        &pool,
+        w.owner,
+        w.map_id,
+        STRUCTURE,
+        named("Other"),
+        EsiSays::Nothing,
+    )
+    .await;
+    assert_eq!(again.unwrap(), id);
+    let station = add_linked(
+        &pool,
+        w.owner,
+        w.map_id,
+        60_003_760,
+        named("Jita"),
+        EsiSays::Nothing,
+    )
+    .await;
+    assert!(matches!(station, Err(MapError::Validation(_))));
+}
+
+#[tokio::test]
+async fn one_written_down_by_hand_can_be_given_its_link() {
+    let (pool, _db) = common::db::fresh().await;
+    let w = world(&pool).await;
+    let id = add(&pool, w.owner, w.map_id, named("Evil Lair"))
+        .await
+        .unwrap();
+    let link = |structure_id: i64| UpdateMapStructure {
+        map_id: w.map_id,
+        id,
+        fields: named("Evil Lair"),
+        structure_id: Some(structure_id),
+        expected: None,
+    };
+    run(&pool, w.owner, link(STRUCTURE)).await.unwrap();
+    let seen = list(&pool, w.map_id, w.owner.user_id).await.unwrap();
+    assert_eq!(seen[0].structure_id, Some(STRUCTURE));
+    assert!(matches!(
+        run(&pool, w.owner, link(LOCKED)).await,
+        Err(MapError::Validation(_))
+    ));
+    undo(&pool, w.owner, MapIdBody { map_id: w.map_id })
+        .await
+        .unwrap();
+    let seen = list(&pool, w.map_id, w.owner.user_id).await.unwrap();
+    assert_eq!(seen[0].structure_id, None);
 }

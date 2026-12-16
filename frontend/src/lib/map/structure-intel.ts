@@ -29,6 +29,38 @@ export const STRUCTURE_TYPES: { id: number; name: string }[] = [
 	{ id: 16214, name: 'Minmatar Control Tower' },
 ];
 
+/** A structure as a link in EVE's chat names it. */
+export interface StructureLink {
+	id: number;
+	typeId: number;
+	name: string;
+	/** The system its name begins with, as EVE makes every structure's name. */
+	system: string | null;
+}
+
+/** Ids from here on are things players put into space. Stations are far below. */
+const FIRST_SPAWNED = 1_000_000_000_000;
+
+/**
+ * The first structure linked in text copied from EVE. A line of chat has it as
+ * `<url=showinfo:35833//1056548451428>J120455 - Home</url>`, mails and bios as an `<a href>`.
+ */
+export function parseStructureLink(text: string): StructureLink | null {
+	const links = text.matchAll(/<(?:url=|a href=")showinfo:(\d+)\/\/(\d+)"?>([^<]*)</gi);
+	for (const [, typeId, id, label] of links) {
+		if (Number(id) < FIRST_SPAWNED) continue;
+		const name = label.trim();
+		const dash = name.indexOf(' - ');
+		return {
+			id: Number(id),
+			typeId: Number(typeId),
+			name,
+			system: dash > 0 ? name.slice(0, dash) : null,
+		};
+	}
+	return null;
+}
+
 export interface StructureStatus {
 	/** For the list. */
 	label: string;
@@ -91,7 +123,7 @@ export function sightingStatus(sighting: Sighting, now: Date): StructureStatus {
 }
 
 export function structureStatus(
-	structure: Pick<KnownStructure, 'gone_at' | 'sighting'>,
+	structure: Pick<KnownStructure, 'gone_at' | 'sighting' | 'shared_by_me'>,
 	now: Date,
 ): StructureStatus {
 	if (structure.gone_at !== null) {
@@ -103,6 +135,16 @@ export function structureStatus(
 		};
 	}
 	if (structure.sighting) return sightingStatus(structure.sighting, now);
+	if (structure.shared_by_me) {
+		return {
+			label: 'Waiting',
+			tone: 'muted',
+			at: null,
+			why:
+				'None of your items have been seen in it yet. Leave one there and it shows up ' +
+				'within about an hour, if your character has granted Assets.',
+		};
+	}
 	return {
 		label: 'Unconfirmed',
 		tone: 'muted',

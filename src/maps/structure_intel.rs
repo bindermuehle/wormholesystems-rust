@@ -9,7 +9,7 @@
 //! pilot's items speak for a structure is theirs to say and to take back, so it lives in a
 //! table of its own that no undo touches.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -70,13 +70,15 @@ impl StructureFields {
     }
 }
 
-/// Write a structure down. `structure_id` is only set by [`seed`], which has checked that
-/// the actor has items there: naming any id here would hand out what ESI told others.
+/// Write a structure down.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AddMapStructure {
     pub map_id: i64,
     pub structure_id: Option<i64>,
     pub fields: StructureFields,
+    /// The actor has shown they know this id, see [`vouch`].
+    #[serde(default)]
+    pub vouched: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS, utoipa::ToSchema)]
@@ -85,6 +87,10 @@ pub struct UpdateMapStructure {
     pub map_id: i64,
     pub id: i64,
     pub fields: StructureFields,
+    /// EVE's id for one written down without it. An id once set stays.
+    #[serde(default)]
+    #[ts(optional)]
+    pub structure_id: Option<i64>,
     /// The `updated_at` the editor last read. When it is no longer that, someone else
     /// saved in between and this is a 409.
     #[serde(default)]
@@ -122,13 +128,27 @@ pub struct StoredStructure {
     pub created_by: Option<i64>,
     pub updated_at: DateTime<Utc>,
     pub updated_by: Option<i64>,
+    #[serde(default)]
+    pub vouched: bool,
+}
+
+/// Ids from here on are things players put into space. Stations are far below.
+const FIRST_SPAWNED: i64 = 1_000_000_000_000;
+
+fn check_id(structure_id: Option<i64>) -> Result<()> {
+    if structure_id.is_some_and(|id| id < FIRST_SPAWNED) {
+        return Err(MapError::Validation(
+            "that is not a player structure".into(),
+        ));
+    }
+    Ok(())
 }
 
 async fn read_row(tx: &mut Tx<'_>, map_id: i64, id: i64) -> Result<Option<StoredStructure>> {
     Ok(sqlx::query_as!(
         StoredStructure,
         "select id, structure_id, solar_system_id, type_id, name, owner, notes, gone_at,
-                created_at, created_by, updated_at, updated_by
+                created_at, created_by, updated_at, updated_by, vouched
          from map_structures where map_id = map_root($1) and id = $2",
         map_id,
         id,
@@ -143,7 +163,7 @@ async fn label(tx: &mut Tx<'_>, id: i64) -> Result<String> {
     Ok(sqlx::query_scalar!(
         r#"select coalesce(m.name, s.name, t.name, 'a structure') as "label!"
            from map_structures m
-           left join structures s on s.id = m.structure_id
+           left join structures s on s.id = m.structure_id and m.vouched
            left join types t on t.id = coalesce(m.type_id, s.type_id)
            where m.id = $1"#,
         id,
@@ -182,6 +202,7 @@ async fn announced(tx: &mut Tx<'_>, map_id: i64, effect: Effect) -> Result<Effec
 }
 
 pub(super) async fn apply_add_structure(tx: &mut Tx<'_>, cmd: AddMapStructure) -> Result<Effect> {
+    check_id(cmd.structure_id)?;
     let fields = cmd.fields.cleaned()?;
     if cmd.structure_id.is_none() && fields.solar_system_id.is_none() {
         return Err(MapError::Validation("pick the system it is in".into()));
@@ -190,9 +211,9 @@ pub(super) async fn apply_add_structure(tx: &mut Tx<'_>, cmd: AddMapStructure) -
     let id = sqlx::query_scalar!(
         "insert into map_structures
              (map_id, structure_id, solar_system_id, type_id, name, owner, notes, gone_at,
-              created_by, updated_by)
+              created_by, updated_by, vouched)
          values (map_root($1), $2, $3, $4, $5, $6, $7, case when $8 then now() end,
-                 acting_character(), acting_character())
+                 acting_character(), acting_character(), $9)
          on conflict (map_id, structure_id) do nothing
          returning id",
         cmd.map_id,
@@ -203,6 +224,7 @@ pub(super) async fn apply_add_structure(tx: &mut Tx<'_>, cmd: AddMapStructure) -
         fields.owner,
         fields.notes,
         fields.gone,
+        cmd.vouched && cmd.structure_id.is_some(),
     )
     .fetch_optional(&mut **tx)
     .await?
@@ -232,14 +254,24 @@ pub(super) async fn apply_update_structure(
             "someone else edited this structure since you opened it".into(),
         ));
     }
+    check_id(cmd.structure_id)?;
+    if cmd.structure_id.is_some()
+        && before.structure_id.is_some()
+        && cmd.structure_id != before.structure_id
+    {
+        return Err(MapError::Validation(
+            "that link is to another structure".into(),
+        ));
+    }
+    let structure_id = before.structure_id.or(cmd.structure_id);
     let fields = cmd.fields.cleaned()?;
-    if before.structure_id.is_none() && fields.solar_system_id.is_none() {
+    if structure_id.is_none() && fields.solar_system_id.is_none() {
         return Err(MapError::Validation("pick the system it is in".into()));
     }
     check_references(tx, &fields).await?;
-    sqlx::query!(
+    let updated = sqlx::query!(
         "update map_structures
-         set solar_system_id = $2, type_id = $3, name = $4, owner = $5, notes = $6,
+         set structure_id = $8, solar_system_id = $2, type_id = $3, name = $4, owner = $5, notes = $6,
              gone_at = case when $7 then coalesce(gone_at, now()) end,
              updated_at = now(), updated_by = acting_character()
          where id = $1",
@@ -250,9 +282,19 @@ pub(super) async fn apply_update_structure(
         fields.owner,
         fields.notes,
         fields.gone,
+        structure_id,
     )
     .execute(&mut **tx)
-    .await?;
+    .await;
+    match updated {
+        Ok(_) => {}
+        Err(sqlx::Error::Database(err)) if err.is_unique_violation() => {
+            return Err(MapError::Validation(
+                "the map already has this structure".into(),
+            ));
+        }
+        Err(err) => return Err(err.into()),
+    }
     let label = label(tx, cmd.id).await?;
     let effect = Effect::new(
         "structures.updated",
@@ -298,13 +340,14 @@ pub(super) async fn apply_restore_structure(
     let restored = sqlx::query!(
         "insert into map_structures
              (id, map_id, structure_id, solar_system_id, type_id, name, owner, notes, gone_at,
-              created_at, created_by, updated_at, updated_by)
+              created_at, created_by, updated_at, updated_by, vouched)
          overriding system value
          -- A character deleted since cannot be named by what is put back.
          values ($1, map_root($2), $3, $4, $5, $6, $7, $8, $9,
                  $10, (select id from characters where id = $11),
-                 $12, (select id from characters where id = $13))
+                 $12, (select id from characters where id = $13), $14)
          on conflict (id) do update set
+             structure_id = excluded.structure_id, vouched = excluded.vouched,
              solar_system_id = excluded.solar_system_id, type_id = excluded.type_id,
              name = excluded.name, owner = excluded.owner, notes = excluded.notes,
              gone_at = excluded.gone_at, updated_at = excluded.updated_at,
@@ -322,6 +365,7 @@ pub(super) async fn apply_restore_structure(
         structure.created_by,
         structure.updated_at,
         structure.updated_by,
+        structure.vouched,
     )
     .execute(&mut **tx)
     .await;
@@ -364,6 +408,7 @@ pub async fn add(pool: &PgPool, actor: Actor, map_id: i64, fields: StructureFiel
             map_id,
             structure_id: None,
             fields,
+            vouched: false,
         },
     )
     .await?;
@@ -402,6 +447,7 @@ pub async fn seed(pool: &PgPool, actor: Actor, map_id: i64, structure_id: i64) -
         .await
     };
     if let Some(id) = entry().await? {
+        vouch(pool, map_id, structure_id).await?;
         announce(pool, map_id).await?;
         return Ok(id);
     }
@@ -409,6 +455,7 @@ pub async fn seed(pool: &PgPool, actor: Actor, map_id: i64, structure_id: i64) -
         map_id,
         structure_id: Some(structure_id),
         fields: StructureFields::default(),
+        vouched: true,
     };
     match run(pool, actor, cmd).await {
         Ok(id) => Ok(i64::try_from(id).unwrap_or_default()),
@@ -416,6 +463,133 @@ pub async fn seed(pool: &PgPool, actor: Actor, map_id: i64, structure_id: i64) -
         Err(MapError::Conflict(_)) => entry().await?.ok_or(MapError::NotFound),
         Err(err) => Err(err),
     }
+}
+
+/// Whether ESI describes a structure to the actor's own characters, as
+/// [`crate::structures::confirm_for`] found out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EsiSays {
+    Known,
+    Nothing,
+}
+
+/// Write down the structure a link from EVE names, and let the map know of the actor's items
+/// in it, now or once they leave one there. Member+. Returns the entry's id, the one there already if the map has it.
+pub async fn add_linked(
+    pool: &PgPool,
+    actor: Actor,
+    map_id: i64,
+    structure_id: i64,
+    mut fields: StructureFields,
+    esi: EsiSays,
+) -> Result<i64> {
+    super::access::require_role(pool, map_id, actor.user_id, super::Role::Member).await?;
+    check_id(Some(structure_id))?;
+    let vouched = esi == EsiSays::Known || has_items(pool, actor.user_id, structure_id).await?;
+    if vouched {
+        leave_to_esi(pool, structure_id, &mut fields).await?;
+    }
+    let existing = sqlx::query_scalar!(
+        "select id from map_structures where map_id = map_root($1) and structure_id = $2",
+        map_id,
+        structure_id,
+    )
+    .fetch_optional(pool)
+    .await?;
+    let id = if let Some(id) = existing {
+        id
+    } else {
+        let cmd = AddMapStructure {
+            map_id,
+            structure_id: Some(structure_id),
+            fields,
+            vouched,
+        };
+        i64::try_from(run(pool, actor, cmd).await?).unwrap_or_default()
+    };
+    watch_for(pool, actor, map_id, structure_id, esi).await?;
+    Ok(id)
+}
+
+/// Let the map know of whatever items the actor's characters have in the structure, or will.
+/// For an entry that has just been given its id.
+pub async fn watch_for(
+    pool: &PgPool,
+    actor: Actor,
+    map_id: i64,
+    structure_id: i64,
+    esi: EsiSays,
+) -> Result<()> {
+    sqlx::query!(
+        "insert into map_structure_seeds (map_id, structure_id, character_id)
+         select map_root($1), $2, id from characters where user_id = $3
+         on conflict do nothing",
+        map_id,
+        structure_id,
+        actor.user_id,
+    )
+    .execute(pool)
+    .await?;
+    if esi == EsiSays::Known || has_items(pool, actor.user_id, structure_id).await? {
+        vouch(pool, map_id, structure_id).await?;
+    }
+    announce(pool, map_id).await
+}
+
+async fn has_items(pool: &PgPool, user_id: i64, structure_id: i64) -> Result<bool> {
+    Ok(sqlx::query_scalar!(
+        r#"select exists(
+               select 1 from asset_structures a
+               join characters c on c.id = a.character_id
+               where a.structure_id = $1 and c.user_id = $2
+           ) as "has!""#,
+        structure_id,
+        user_id,
+    )
+    .fetch_one(pool)
+    .await?)
+}
+
+/// A member has shown they know the structure, so the map may see what ESI says about it.
+async fn vouch(pool: &PgPool, map_id: i64, structure_id: i64) -> Result<()> {
+    sqlx::query!(
+        "update map_structures set vouched = true
+         where map_id = map_root($1) and structure_id = $2 and not vouched",
+        map_id,
+        structure_id,
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// Leave out what only repeats ESI, so that a structure renamed later is not stuck with the
+/// name its link had.
+async fn leave_to_esi(
+    pool: &PgPool,
+    structure_id: i64,
+    fields: &mut StructureFields,
+) -> Result<()> {
+    let Some(facts) = sqlx::query!(
+        "select name, solar_system_id, type_id from structures
+         where id = $1 and name is not null",
+        structure_id,
+    )
+    .fetch_optional(pool)
+    .await?
+    else {
+        return Ok(());
+    };
+    if fields.name == facts.name {
+        fields.name = None;
+    }
+    if fields.solar_system_id == facts.solar_system_id {
+        fields.solar_system_id = None;
+    }
+    if fields.type_id == facts.type_id {
+        fields.type_id = None;
+    }
+    Ok(())
 }
 
 /// Take back what [`seed`] shared. The entry stays: what was written about it is the map's.
@@ -534,13 +708,53 @@ pub struct KnownStructure {
     pub type_id: Option<i64>,
     pub type_name: Option<String>,
     pub sighting: Option<Sighting>,
-    /// Whether the viewer's own items are among those shared.
+    /// Whether the viewer lets the map know of their items in it, also while there are none.
     pub shared_by_me: bool,
     pub gone_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
     pub created_by: Option<String>,
     pub updated_at: DateTime<Utc>,
     pub updated_by: Option<String>,
+}
+
+/// What pilots let the map know of their items, by structure, and the structures the viewer
+/// is one of those pilots for.
+async fn seeds(
+    pool: &PgPool,
+    map_id: i64,
+    user_id: i64,
+) -> Result<(HashMap<i64, Vec<Trace>>, HashSet<i64>)> {
+    let mut traces: HashMap<i64, Vec<Trace>> = HashMap::new();
+    let mut mine = HashSet::new();
+    for r in sqlx::query!(
+        r#"select sd.structure_id, a.last_seen_at as "last_seen_at?", a.missing_at as "missing_at?",
+                  a.missing as "missing?", coalesce(c.user_id = $2, false) as "mine!"
+           from map_structure_seeds sd
+           left join asset_structures a on a.structure_id = sd.structure_id
+                                       and a.character_id = sd.character_id
+           join characters c on c.id = sd.character_id
+           -- Someone who lost access stops telling the map anything.
+           join map_user_roles r on r.map_id = sd.map_id and r.user_id = c.user_id
+           where sd.map_id = map_root($1)"#,
+        map_id,
+        user_id,
+    )
+    .fetch_all(pool)
+    .await?
+    {
+        if r.mine {
+            mine.insert(r.structure_id);
+        }
+        let Some(last_seen_at) = r.last_seen_at else {
+            continue;
+        };
+        traces.entry(r.structure_id).or_default().push(Trace {
+            last_seen_at,
+            missing_at: r.missing_at,
+            missing: r.missing,
+        });
+    }
+    Ok((traces, mine))
 }
 
 /// Every structure the map has written down, latest change first.
@@ -558,6 +772,7 @@ pub async fn list(pool: &PgPool, map_id: i64, user_id: i64) -> Result<Vec<KnownS
            left join characters cb on cb.id = m.created_by
            left join characters ub on ub.id = m.updated_by
            left join structures s on s.id = m.structure_id and s.name is not null
+                and m.vouched
            left join corporations co on co.id = s.owner_corporation_id
            left join alliances al on al.id = co.alliance_id
            left join types t on t.id = coalesce(m.type_id, s.type_id)
@@ -568,32 +783,7 @@ pub async fn list(pool: &PgPool, map_id: i64, user_id: i64) -> Result<Vec<KnownS
     .fetch_all(pool)
     .await?;
 
-    let mut traces: HashMap<i64, Vec<Trace>> = HashMap::new();
-    let mut mine: HashMap<i64, bool> = HashMap::new();
-    for r in sqlx::query!(
-        r#"select a.structure_id, a.last_seen_at, a.missing_at, a.missing,
-                  coalesce(c.user_id = $2, false) as "mine!"
-           from map_structure_seeds sd
-           join asset_structures a on a.structure_id = sd.structure_id
-                                  and a.character_id = sd.character_id
-           join characters c on c.id = a.character_id
-           -- Someone who lost access stops telling the map anything.
-           join map_user_roles r on r.map_id = sd.map_id and r.user_id = c.user_id
-           where sd.map_id = map_root($1)"#,
-        map_id,
-        user_id,
-    )
-    .fetch_all(pool)
-    .await?
-    {
-        *mine.entry(r.structure_id).or_default() |= r.mine;
-        traces.entry(r.structure_id).or_default().push(Trace {
-            last_seen_at: r.last_seen_at,
-            missing_at: r.missing_at,
-            missing: r.missing,
-        });
-    }
-
+    let (traces, mine) = seeds(pool, map_id, user_id).await?;
     let ids: Vec<i64> = rows
         .iter()
         .filter_map(|r| r.solar_system_id.or(r.esi_system))
@@ -613,9 +803,7 @@ pub async fn list(pool: &PgPool, map_id: i64, user_id: i64) -> Result<Vec<KnownS
                 type_id: r.kind_id,
                 type_name: r.kind,
                 sighting: known.and_then(|traces| sighting(traces)),
-                shared_by_me: r
-                    .structure_id
-                    .is_some_and(|id| mine.get(&id).copied().unwrap_or(false)),
+                shared_by_me: r.structure_id.is_some_and(|id| mine.contains(&id)),
                 fields: StructureFields {
                     solar_system_id: r.solar_system_id,
                     type_id: r.type_id,

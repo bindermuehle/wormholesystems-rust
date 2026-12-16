@@ -384,7 +384,8 @@ their jumps land), reads Viewer+; every change publishes
 |---|---|---|
 | `id` | pk | |
 | `map_id` | fk maps | the root |
-| `structure_id` | bigint, null | EVE's id, for one that came from a pilot's items |
+| `structure_id` | bigint, null | EVE's id, for one that came from a pilot's items or a pasted link |
+| `vouched` | bool | a member has shown they know that id, so the map sees what ESI said about it |
 | `solar_system_id`, `type_id`, `name`, `owner`, `notes` | null | as members wrote them; notes are markdown |
 | `gone_at` | timestamptz, null | a member marked it as gone |
 | `created_at`, `created_by`, `updated_at`, `updated_by` | | who wrote it and who changed it last |
@@ -394,6 +395,9 @@ their jumps land), reads Viewer+; every change publishes
 - Unique `(map_id, structure_id)`.
 - A blank column falls back to what ESI said ([`structures`](./universe.md#structures)), so
   one without a `structure_id` needs a `solar_system_id`.
+- Anyone can type an id, and [`structures`](./universe.md#structures) holds what ESI told
+  other people. So an id from a link shows none of that until a member has items in the
+  structure or ESI describes it to one of their characters (`vouched`).
 - Every change is a map command with an undo, which puts authors and times back as well.
 
 ## `map_structure_seeds` and `asset_structures`
@@ -401,7 +405,7 @@ their jumps land), reads Viewer+; every change publishes
 `asset_structures` is where a character has items in player structures, kept by the
 [asset watch](../processes.md#asset-watch) and private to its user. A
 `map_structure_seeds` row `(map_id, structure_id, character_id)` lets one map know of one of
-them. It is not part of the history, so nobody's undo shares what its pilot took back, and
+them, and can be there before the item is, which is what pasting a link does. It is not part of the history, so nobody's undo shares what its pilot took back, and
 it outlives the `map_structures` row for the same structure.
 
 ---

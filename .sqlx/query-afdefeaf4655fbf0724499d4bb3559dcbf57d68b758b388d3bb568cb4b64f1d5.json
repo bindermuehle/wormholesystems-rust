@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into map_structure_seeds (map_id, structure_id, character_id)\n         select map_root($1), $2, id from characters where user_id = $3\n         on conflict do nothing",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "afdefeaf4655fbf0724499d4bb3559dcbf57d68b758b388d3bb568cb4b64f1d5"
+}

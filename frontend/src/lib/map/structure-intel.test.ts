@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import type { Sighting } from '$lib/api/types/Sighting';
-import { matchesStructure, structureName, structureStatus } from './structure-intel';
+import {
+	matchesStructure,
+	parseStructureLink,
+	structureName,
+	structureStatus,
+} from './structure-intel';
 
 const now = new Date('2026-12-16T20:00:00Z');
 const seen = (state: Sighting['state'], last_seen_at: string): Sighting => ({
@@ -10,14 +15,15 @@ const seen = (state: Sighting['state'], last_seen_at: string): Sighting => ({
 	missing_at: state === 'standing' ? null : '2026-12-16T19:30:00Z',
 	characters: 1,
 });
-const label = (sighting: Sighting | null, gone_at: string | null = null) =>
-	structureStatus({ sighting, gone_at }, now).label;
+const label = (sighting: Sighting | null, gone_at: string | null = null, shared_by_me = false) =>
+	structureStatus({ sighting, gone_at, shared_by_me }, now).label;
 
 describe('structureStatus', () => {
 	it('only vouches for a structure while the items in it are being read', () => {
 		expect(label(seen('standing', '2026-12-16T19:10:00Z'))).toBe('Standing');
 		expect(label(seen('standing', '2026-12-14T19:10:00Z'))).toBe('Last seen');
 		expect(label(null)).toBe('Unconfirmed');
+		expect(label(null, null, true)).toBe('Waiting');
 	});
 
 	it('tells a lost structure from items that were taken out', () => {
@@ -29,6 +35,31 @@ describe('structureStatus', () => {
 
 	it('takes a member at their word over the items', () => {
 		expect(label(seen('standing', '2026-12-16T19:10:00Z'), '2026-12-16T19:50:00Z')).toBe('Gone');
+	});
+});
+
+describe('parseStructureLink', () => {
+	it('reads the link out of a line of chat', () => {
+		const line =
+			'[19:28:46] A Pilot > <url=showinfo:35833//1056548451428>J120455 - Welcome to the Hoot</url>';
+		expect(parseStructureLink(line)).toEqual({
+			id: 1056548451428,
+			typeId: 35833,
+			name: 'J120455 - Welcome to the Hoot',
+			system: 'J120455',
+		});
+	});
+
+	it('reads one from a mail, past links to other things', () => {
+		const text =
+			'<a href="showinfo:5//30000142">Jita</a> <url=showinfo:1377//95465499>A Pilot</url> ' +
+			'<a href="showinfo:35832//1035811287521">Home - sweet - home</a>';
+		expect(parseStructureLink(text)).toMatchObject({ id: 1035811287521, system: 'Home' });
+	});
+
+	it('finds none in plain text or in a link to a station', () => {
+		expect(parseStructureLink('J120455 - Welcome to the Hoot')).toBeNull();
+		expect(parseStructureLink('<url=showinfo:1531//60003760>Jita IV</url>')).toBeNull();
 	});
 });
 

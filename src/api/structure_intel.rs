@@ -10,11 +10,12 @@ use utoipa_axum::routes;
 use super::ApiResult;
 use super::extract::{Credentials, acting_on, require_actor, require_role_on_map};
 use crate::app::AppState;
-use crate::maps::Role;
+use crate::maps::access::require_role;
 use crate::maps::structure_intel::{
-    self as intel, KnownStructure, MyAssetStructures, RemoveMapStructure, StructureFields,
+    self as intel, EsiSays, KnownStructure, MyAssetStructures, RemoveMapStructure, StructureFields,
     UpdateMapStructure,
 };
+use crate::maps::{Actor, Role};
 
 pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
@@ -32,6 +33,28 @@ pub fn routes() -> OpenApiRouter<AppState> {
 pub struct AddStructureBody {
     pub map_id: i64,
     pub fields: StructureFields,
+    /// EVE's id, from a link copied out of its chat.
+    #[serde(default)]
+    #[ts(optional)]
+    pub structure_id: Option<i64>,
+}
+
+/// Whether ESI describes the structure to one of the actor's own characters.
+async fn ask_esi(state: &AppState, actor: Actor, structure_id: i64) -> EsiSays {
+    let known = crate::structures::confirm_for(
+        &state.db,
+        &state.sso,
+        &state.tokens,
+        &state.esi,
+        actor.user_id,
+        structure_id,
+    )
+    .await;
+    if known {
+        EsiSays::Known
+    } else {
+        EsiSays::Nothing
+    }
 }
 
 /// `GET /api/maps/{id}/structure-intel`: every structure the map has written down, latest
@@ -53,7 +76,8 @@ pub async fn list_structure_intel(
 }
 
 /// `POST /api/maps/{id}/structure-intel/add`: write a structure down by hand, and get its
-/// id back. Member+, and undoable.
+/// id back. With a `structure_id` the map also hears of the caller's items in it, and gets the
+/// entry it already has if there is one. Member+, and undoable.
 #[utoipa::path(
     post,
     path = "/api/maps/{id}/structure-intel/add",
@@ -69,9 +93,15 @@ pub async fn add_structure_intel(
     Json(body): Json<AddStructureBody>,
 ) -> ApiResult<i64> {
     let actor = acting_on(&state.db, &creds, map_id, body.map_id).await?;
-    Ok(Json(
-        intel::add(&state.db, actor, map_id, body.fields).await?,
-    ))
+    let Some(structure_id) = body.structure_id else {
+        return Ok(Json(
+            intel::add(&state.db, actor, map_id, body.fields).await?,
+        ));
+    };
+    require_role(&state.db, map_id, actor.user_id, Role::Member).await?;
+    let esi = ask_esi(&state, actor, structure_id).await;
+    let id = intel::add_linked(&state.db, actor, map_id, structure_id, body.fields, esi).await?;
+    Ok(Json(id))
 }
 
 /// `POST /api/maps/{id}/structure-intel/update`: replace what is written about a
@@ -91,7 +121,12 @@ pub async fn update_structure_intel(
     Json(cmd): Json<UpdateMapStructure>,
 ) -> ApiResult<()> {
     let actor = acting_on(&state.db, &creds, map_id, cmd.map_id).await?;
+    let linked = cmd.structure_id;
     crate::maps::run(&state.db, actor, cmd).await?;
+    if let Some(structure_id) = linked {
+        let esi = ask_esi(&state, actor, structure_id).await;
+        intel::watch_for(&state.db, actor, map_id, structure_id, esi).await?;
+    }
     Ok(Json(()))
 }
 

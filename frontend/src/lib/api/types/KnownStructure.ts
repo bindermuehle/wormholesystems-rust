@@ -21,6 +21,6 @@ system: SystemSearchResult | null,
  */
 type_id: number | null, type_name: string | null, sighting: Sighting | null, 
 /**
- * Whether the viewer's own items are among those shared.
+ * Whether the viewer lets the map know of their items in it, also while there are none.
  */
 shared_by_me: boolean, gone_at: string | null, created_at: string, created_by: string | null, updated_at: string, updated_by: string | null, };

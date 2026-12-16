@@ -4,4 +4,8 @@ import type { StructureFields } from "./StructureFields";
 /**
  * A structure to write down by hand.
  */
-export type AddStructureBody = { map_id: number, fields: StructureFields, };
+export type AddStructureBody = { map_id: number, fields: StructureFields, 
+/**
+ * EVE's id, from a link copied out of its chat.
+ */
+structure_id?: number, };

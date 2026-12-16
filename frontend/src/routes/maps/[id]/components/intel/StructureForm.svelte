@@ -3,6 +3,7 @@
 	// offered as the blank field's placeholder, so only what is missing needs typing.
 	import { untrack } from 'svelte';
 
+	import { api } from '$lib/api/client';
 	import type { KnownStructure } from '$lib/api/types/KnownStructure';
 	import type { StructureFields } from '$lib/api/types/StructureFields';
 	import { Button } from '$lib/components/ui/button';
@@ -10,7 +11,11 @@
 	import * as Select from '$lib/components/ui/select';
 	import { Switch } from '$lib/components/ui/switch';
 	import { Textarea } from '$lib/components/ui/textarea';
-	import { STRUCTURE_TYPES } from '$lib/map/structure-intel';
+	import {
+		parseStructureLink,
+		STRUCTURE_TYPES,
+		type StructureLink,
+	} from '$lib/map/structure-intel';
 	import type { MapState } from '../../state/map-state.svelte';
 	import type { StructureSave } from '../../state/structure-intel';
 	import { pickerSuggestions } from '../panels/navigation/suggestions';
@@ -19,13 +24,26 @@
 	let {
 		map,
 		structure = null,
+		link = null,
+		isKnown,
+		openKnown,
 		onsave,
 		onclose,
 	}: {
 		map: MapState;
 		/** What is being changed. Left out for a new one. */
 		structure?: KnownStructure | null;
-		onsave: (fields: StructureFields, expected: string) => Promise<StructureSave>;
+		/** A link from EVE to start from. */
+		link?: StructureLink | null;
+		/** For a new one: whether the map has the link's structure already, and going there. */
+		isKnown?: (link: StructureLink) => boolean;
+		openKnown?: (link: StructureLink) => void;
+		/** `linked` is EVE's id when a link was pasted, which also shares the viewer's items. */
+		onsave: (
+			fields: StructureFields,
+			expected: string,
+			linked: number | null,
+		) => Promise<StructureSave>;
 		onclose: () => void;
 	} = $props();
 
@@ -44,12 +62,56 @@
 	let conflict = $state(false);
 	let saving = $state(false);
 
+	/** EVE's id from a pasted link. Not set by an ordinary edit, which shares no items. */
+	let linked = $state<number | null>(null);
+	let linkText = $state('');
+	let linkProblem = $state<string | null>(null);
+
+	/** Fill in what the link says. On one already written down, only what is blank. */
+	async function fill(from: StructureLink) {
+		if (structure && structure.structure_id !== null && structure.structure_id !== from.id) {
+			linkProblem = 'That link is to another structure.';
+			return;
+		}
+		linkProblem = null;
+		linked = from.id;
+		const blank = (field: 'name' | 'type_id' | 'solar_system_id') =>
+			!structure || (fields[field] === null && structure.facts[field] === null);
+		if (blank('name')) fields.name = from.name.slice(0, 100) || null;
+		if (blank('type_id') && STRUCTURE_TYPES.some((t) => t.id === from.typeId)) {
+			fields.type_id = from.typeId;
+		}
+		if (from.system === null || !blank('solar_system_id')) return;
+		const wanted = from.system.toLowerCase();
+		const hits = await api.searchSystems(from.system).catch(() => []);
+		const system = hits.find((s) => s.name.toLowerCase() === wanted);
+		// Unless another link was pasted meanwhile.
+		if (system && linked === from.id) fields.solar_system_id = system.id;
+	}
+	untrack(() => {
+		if (link) void fill(link);
+	});
+
+	/** A link pasted into any of the fields is for the form, not for the field. */
+	function onpaste(ev: ClipboardEvent) {
+		const pasted = parseStructureLink(ev.clipboardData?.getData('text/plain') ?? '');
+		if (!pasted) return;
+		ev.preventDefault();
+		ev.stopPropagation();
+		if (!isKnown?.(pasted)) void fill(pasted);
+		// Going there would drop what is written here.
+		else if (fields.owner || fields.notes) linkProblem = 'This map already has that structure.';
+		else openKnown?.(pasted);
+	}
+
 	const facts = $derived(structure?.facts ?? null);
 	const suggestions = $derived(pickerSuggestions(map));
 	const typeName = (id: number | null) =>
 		STRUCTURE_TYPES.find((t) => t.id === id)?.name ?? structure?.type_name ?? null;
 	const placed = $derived(
-		fields.solar_system_id !== null || (structure !== null && structure.structure_id !== null),
+		fields.solar_system_id !== null ||
+			linked !== null ||
+			(structure?.structure_id ?? null) !== null,
 	);
 
 	$effect(() => {
@@ -59,7 +121,7 @@
 
 	async function save() {
 		saving = true;
-		const outcome = await onsave($state.snapshot(fields), base);
+		const outcome = await onsave($state.snapshot(fields), base, linked);
 		saving = false;
 		if (outcome === 'saved') onclose();
 		conflict = outcome === 'conflict';
@@ -80,6 +142,7 @@
 <form
 	class="flex flex-col gap-3"
 	data-testid="structure-form"
+	onpastecapture={onpaste}
 	onsubmit={(ev) => {
 		ev.preventDefault();
 		if (placed && !saving) void save();
@@ -100,6 +163,34 @@
 			<Button variant="ghost" size="sm" onclick={loadTheirs}>Load theirs</Button>
 			<Button variant="ghost" size="sm" onclick={overwrite}>Overwrite</Button>
 		</div>
+	{/if}
+
+	{#if linked !== null}
+		<p class="text-muted-foreground" data-testid="structure-linked">
+			Linked. Once you save, this map sees whether items you have in it are still there, which is
+			how it knows the structure still stands. If you have none in it, leave one.
+		</p>
+	{:else if (structure?.structure_id ?? null) === null}
+		<label class="flex flex-col gap-1">
+			<span class="text-muted-foreground">Link from EVE</span>
+			<Input
+				bind:value={
+					() => linkText,
+					(value) => {
+						linkText = value;
+						linkProblem = value ? 'That is not a link to a structure.' : null;
+					}
+				}
+				placeholder="Paste it here"
+				data-testid="structure-link"
+			/>
+			<span class="text-[10px] text-muted-foreground">
+				Drag the structure into chat, send it and copy the line.
+			</span>
+		</label>
+	{/if}
+	{#if linkProblem}
+		<p class="text-destructive" role="alert" data-testid="structure-link-problem">{linkProblem}</p>
 	{/if}
 
 	<div class="flex flex-col gap-1">

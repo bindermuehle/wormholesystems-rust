@@ -1,3 +1,5 @@
+import type { Locator } from '@playwright/test';
+
 import { expect, gotoApp, test } from './fixtures';
 import { createMap } from './arrange';
 import { E2E_CHARACTER_ID, withDb } from './db';
@@ -114,4 +116,82 @@ test('a structure with your items in it is yours to share', async ({ page, api }
 	await detail.getByTestId('structure-unshare').click();
 	await expect(rows.getByTestId('structures-status')).toHaveText('Unconfirmed');
 	await expect(rows).toContainText('Seeded one');
+});
+
+/** Paste text into an element, as the browser would hand it over. */
+async function paste(target: Locator, text: string) {
+	await target.evaluate((el, text) => {
+		const clipboardData = new DataTransfer();
+		clipboardData.setData('text/plain', text);
+		el.dispatchEvent(
+			new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }),
+		);
+	}, text);
+}
+
+test('a link from chat writes a structure down and waits for an item', async ({ page, api }) => {
+	const mapId = await createMap(api, 'E2E StructureLink');
+	const structureId = 1_050_000_000_000 + mapId;
+	const line = `[19:28:46] A Pilot > <url=showinfo:35833//${structureId}>J122515 - Welcome to the Hoot</url>`;
+	await gotoApp(page, `/maps/${mapId}`);
+	await page.keyboard.press('Control+i');
+	const dialog = page.getByTestId('intel-dialog');
+	await dialog.getByTestId('intel-section-structures').click();
+	const rows = dialog.getByTestId('structures-row');
+	await expect(dialog.getByTestId('structures-list')).toContainText('Nothing written down yet');
+
+	await paste(dialog, line);
+	const form = dialog.getByTestId('structure-form');
+	await expect(form.getByTestId('structure-linked')).toBeVisible();
+	await expect(form.getByTestId('structure-name')).toHaveValue('J122515 - Welcome to the Hoot');
+	await expect(form.getByTestId('structure-type')).toContainText('Fortizar');
+	await expect(form.getByTestId('system-picker-system')).toContainText('J122515');
+	await form.getByTestId('structure-save').click();
+	const detail = dialog.getByTestId('structure-detail');
+	await expect(detail.getByTestId('structure-standing')).toContainText('Waiting');
+
+	// The same link again goes to the entry there is, from the list and from a new form.
+	await dialog.getByTestId('structures-add').click();
+	await paste(form.getByTestId('structure-link'), line);
+	await expect(form).toBeHidden();
+	await expect(detail).toContainText('Welcome to the Hoot');
+	await expect(rows).toHaveCount(1);
+
+	await leaveItem(structureId);
+	await gotoApp(page, `/maps/${mapId}`);
+	await page.keyboard.press('Control+i');
+	await dialog.getByTestId('intel-section-structures').click();
+	await expect(rows.getByTestId('structures-status')).toHaveText('Standing');
+});
+
+test('a link can be added later, and only the right one', async ({ page, api }) => {
+	const mapId = await createMap(api, 'E2E StructureRelink');
+	const link = (id: number) => `<url=showinfo:35833//${id}>J122515 - From the link</url>`;
+	const structureId = 1_060_000_000_000 + mapId;
+	await gotoApp(page, `/maps/${mapId}`);
+	await page.keyboard.press('Control+i');
+	const dialog = page.getByTestId('intel-dialog');
+	await dialog.getByTestId('intel-section-structures').click();
+	await dialog.getByTestId('structures-add').click();
+	const form = dialog.getByTestId('structure-form');
+	await form.getByTestId('system-picker-system').click();
+	await page.getByPlaceholder('Search…').fill('J122515');
+	await page.getByTestId('picker-result').first().click();
+	await form.getByTestId('structure-name').fill('Evil Lair');
+	await form.getByTestId('structure-save').click();
+
+	const detail = dialog.getByTestId('structure-detail');
+	await detail.getByTestId('structure-edit').click();
+	await form.getByTestId('structure-link').fill('Evil Lair');
+	await expect(form.getByTestId('structure-link-problem')).toContainText('not a link');
+	await paste(form.getByTestId('structure-link'), link(structureId));
+	await expect(form.getByTestId('structure-linked')).toBeVisible();
+	// What was written stays.
+	await expect(form.getByTestId('structure-name')).toHaveValue('Evil Lair');
+	await form.getByTestId('structure-save').click();
+	await expect(detail.getByTestId('structure-standing')).toContainText('Waiting');
+
+	await detail.getByTestId('structure-edit').click();
+	await paste(form.getByTestId('structure-name'), link(structureId + 1));
+	await expect(form.getByTestId('structure-link-problem')).toContainText('another structure');
 });

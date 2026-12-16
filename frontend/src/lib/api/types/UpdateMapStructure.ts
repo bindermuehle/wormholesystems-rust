@@ -3,6 +3,10 @@ import type { StructureFields } from "./StructureFields";
 
 export type UpdateMapStructure = { map_id: number, id: number, fields: StructureFields, 
 /**
+ * EVE's id for one written down without it. An id once set stays.
+ */
+structure_id?: number, 
+/**
  * The `updated_at` the editor last read. When it is no longer that, someone else
  * saved in between and this is a 409.
  */

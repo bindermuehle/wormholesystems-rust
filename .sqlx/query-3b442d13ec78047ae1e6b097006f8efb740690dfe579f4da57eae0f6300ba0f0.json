@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "insert into map_structures\n             (map_id, structure_id, solar_system_id, type_id, name, owner, notes, gone_at,\n              created_by, updated_by)\n         values (map_root($1), $2, $3, $4, $5, $6, $7, case when $8 then now() end,\n                 acting_character(), acting_character())\n         on conflict (map_id, structure_id) do nothing\n         returning id",
+  "query": "insert into map_structures\n             (map_id, structure_id, solar_system_id, type_id, name, owner, notes, gone_at,\n              created_by, updated_by, vouched)\n         values (map_root($1), $2, $3, $4, $5, $6, $7, case when $8 then now() end,\n                 acting_character(), acting_character(), $9)\n         on conflict (map_id, structure_id) do nothing\n         returning id",
   "describe": {
     "columns": [
       {
@@ -24,6 +24,7 @@
         "Text",
         "Text",
         "Text",
+        "Bool",
         "Bool"
       ]
     },
@@ -31,5 +32,5 @@
       false
     ]
   },
-  "hash": "0ab034a2c9900943b463dcae2728d1d0881b665bd9702a9eddca814f7dd58ce1"
+  "hash": "3b442d13ec78047ae1e6b097006f8efb740690dfe579f4da57eae0f6300ba0f0"
 }

@@ -4,6 +4,7 @@
 
 import type { IntelKind } from '$lib/api/types/IntelKind';
 import type { SystemSearchResult } from '$lib/api/types/SystemSearchResult';
+import type { StructureLink } from '$lib/map/structure-intel';
 import { emptyFilter, type SystemFilter, type TypeFilter } from '$lib/map/wormhole-space';
 
 export type IntelSection = 'systems' | 'intel' | 'structures' | 'wormholes';
@@ -26,7 +27,7 @@ export type StructureFilter = { term: string; view: 'map' | 'mine' };
  * viewer has items in, or the one about to be written down.
  */
 export type StructurePick =
-	{ kind: 'known' | 'corporation' | 'mine'; id: number } | { kind: 'new' };
+	{ kind: 'known' | 'corporation' | 'mine'; id: number } | { kind: 'new'; link?: StructureLink };
 
 export type NotedFilter = { term: string; kind: IntelKind | 'all' };
 
@@ -60,6 +61,8 @@ export class IntelBrowser {
 	system = $state.raw<SystemSearchResult | null>(null);
 	noted = $state.raw<SystemSearchResult | null>(null);
 	structure = $state.raw<StructurePick | null>(null);
+	/** A link pasted for a structure the map has, for its panel to open the form with. */
+	relink = $state.raw<StructureLink | null>(null);
 	/** The wormhole type picked, by code. */
 	code = $state<string | null>(null);
 	/** Notes, a callout or a structure are being written, so Escape and a click outside leave it open. */

@@ -4159,7 +4159,7 @@
         "tags": [
           "structures"
         ],
-        "summary": "`POST /api/maps/{id}/structure-intel/add`: write a structure down by hand, and get its\nid back. Member+, and undoable.",
+        "summary": "`POST /api/maps/{id}/structure-intel/add`: write a structure down by hand, and get its\nid back. With a `structure_id` the map also hears of the caller's items in it, and gets the\nentry it already has if there is one. Member+, and undoable.",
         "operationId": "add_structure_intel",
         "parameters": [
           {
@@ -8306,6 +8306,14 @@
           "map_id": {
             "type": "integer",
             "format": "int64"
+          },
+          "structure_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "EVE's id, from a link copied out of its chat."
           }
         }
       },
@@ -9839,7 +9847,7 @@
           },
           "shared_by_me": {
             "type": "boolean",
-            "description": "Whether the viewer's own items are among those shared."
+            "description": "Whether the viewer lets the map know of their items in it, also while there are none."
           },
           "sighting": {
             "oneOf": [
@@ -15512,6 +15520,14 @@
           "map_id": {
             "type": "integer",
             "format": "int64"
+          },
+          "structure_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "EVE's id for one written down without it. An id once set stays."
           }
         }
       },

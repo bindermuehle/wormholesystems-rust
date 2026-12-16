@@ -314,6 +314,17 @@ async fn store(
         .execute(&mut *tx)
         .await?;
     }
+    // A map that was given the structure's link before there was an item in it.
+    sqlx::query!(
+        "update map_structures m set vouched = true
+         from map_structure_seeds s
+         where s.character_id = $1 and s.structure_id = any($2)
+           and m.map_id = s.map_id and m.structure_id = s.structure_id and not m.vouched",
+        character_id,
+        &ids,
+    )
+    .execute(&mut *tx)
+    .await?;
     let left = sqlx::query!(
         "select structure_id, item_ids from asset_structures
          where character_id = $1 and structure_id <> all($2) and missing_at is null",

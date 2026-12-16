@@ -13,6 +13,7 @@ use std::time::Duration;
 use sqlx::PgPool;
 
 use crate::db::PgTokenStore;
+use crate::entities::{self, EntityKind};
 use crate::esi::entities::Structure;
 use crate::esi::{EsiClient, EsiError, Scope, Sso, TokenCache};
 use crate::pilots::poller::run_bounded;
@@ -192,6 +193,55 @@ pub async fn is_named(pool: &PgPool, structure_id: i64) -> sqlx::Result<bool> {
     )
     .fetch_one(pool)
     .await
+}
+
+/// Whether ESI describes the structure to one of the user's characters, and if so what it says
+/// is stored, owner included. Somebody is waiting on this, so it gives up quickly.
+pub async fn confirm_for(
+    pool: &PgPool,
+    sso: &Sso,
+    tokens: &TokenCache,
+    esi: &EsiClient,
+    user_id: i64,
+    structure_id: i64,
+) -> bool {
+    let ask = async {
+        let characters = sqlx::query_scalar!(
+            "select distinct c.id from characters c
+             join esi_tokens t on t.character_id = c.id and t.rejected_at is null
+             join esi_token_scopes ts on ts.token_id = t.id
+             join esi_scopes s on s.id = ts.scope_id
+             where c.user_id = $1 and s.name = $2
+             limit 5",
+            user_id,
+            Scope::ReadStructures.as_str(),
+        )
+        .fetch_all(pool)
+        .await?;
+        let tokens_of = PgTokenStore::new(pool.clone());
+        for id in characters {
+            let wanted = [Scope::ReadStructures];
+            let Ok(token) = tokens.token(sso, &tokens_of, id, &wanted).await else {
+                continue;
+            };
+            let Ok(structure) = esi.structure(&token.access_token, structure_id).await else {
+                continue;
+            };
+            let owner = [structure.owner_id];
+            entities::ensure(pool, esi, EntityKind::Corporation, &owner).await;
+            store(pool, structure_id, &structure).await?;
+            return Ok(true);
+        }
+        Ok::<_, sqlx::Error>(false)
+    };
+    match tokio::time::timeout(Duration::from_secs(5), ask).await {
+        Ok(Ok(confirmed)) => confirmed,
+        Ok(Err(err)) => {
+            tracing::error!("confirming structure {structure_id}: {err}");
+            false
+        }
+        Err(_) => false,
+    }
 }
 
 /// Record what ESI said about the structure. A type or owner we do not have is left out

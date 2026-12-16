@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select m.id, m.structure_id, m.solar_system_id, m.type_id, m.name, m.owner, m.notes,\n                  m.gone_at, m.created_at, cb.name as \"created_by?\",\n                  m.updated_at, ub.name as \"updated_by?\",\n                  s.name as \"esi_name?\", s.solar_system_id as \"esi_system?\",\n                  s.type_id as \"esi_type?\", s.updated_at as \"esi_at?\",\n                  co.id as \"corporation_id?\", co.name as \"corporation?\",\n                  al.id as \"alliance_id?\", al.name as \"alliance?\",\n                  t.id as \"kind_id?\", t.name as \"kind?\"\n           from map_structures m\n           left join characters cb on cb.id = m.created_by\n           left join characters ub on ub.id = m.updated_by\n           left join structures s on s.id = m.structure_id and s.name is not null\n           left join corporations co on co.id = s.owner_corporation_id\n           left join alliances al on al.id = co.alliance_id\n           left join types t on t.id = coalesce(m.type_id, s.type_id)\n           where m.map_id = map_root($1)\n           order by m.updated_at desc, m.id desc",
+  "query": "select m.id, m.structure_id, m.solar_system_id, m.type_id, m.name, m.owner, m.notes,\n                  m.gone_at, m.created_at, cb.name as \"created_by?\",\n                  m.updated_at, ub.name as \"updated_by?\",\n                  s.name as \"esi_name?\", s.solar_system_id as \"esi_system?\",\n                  s.type_id as \"esi_type?\", s.updated_at as \"esi_at?\",\n                  co.id as \"corporation_id?\", co.name as \"corporation?\",\n                  al.id as \"alliance_id?\", al.name as \"alliance?\",\n                  t.id as \"kind_id?\", t.name as \"kind?\"\n           from map_structures m\n           left join characters cb on cb.id = m.created_by\n           left join characters ub on ub.id = m.updated_by\n           left join structures s on s.id = m.structure_id and s.name is not null\n                and m.vouched\n           left join corporations co on co.id = s.owner_corporation_id\n           left join alliances al on al.id = co.alliance_id\n           left join types t on t.id = coalesce(m.type_id, s.type_id)\n           where m.map_id = map_root($1)\n           order by m.updated_at desc, m.id desc",
   "describe": {
     "columns": [
       {
@@ -276,5 +276,5 @@
       false
     ]
   },
-  "hash": "870044c5b69ce22468cd3c968d82feebce1df7c3965b3a771dedf0339a16f104"
+  "hash": "e6123cac39c0ff4dcf8bb2b4c27cb51f5b7d39a20b8c41f4f6f4b7becb49ebd4"
 }

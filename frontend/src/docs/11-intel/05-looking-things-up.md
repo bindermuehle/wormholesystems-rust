@@ -42,13 +42,21 @@ The search looks at the system's name and alias, the occupier, the callout and t
 
 ## Structures
 
-Structures worth remembering, whoever owns them, with their system, owner and notes. **Add structure** writes one down by hand, and the structures members [share from their corporations](/documentation/intel/structures) are listed along with them. Members and above see this section, and undo takes a change back like any other.
+Structures worth remembering, whoever owns them, with their system, owner and notes. **Add structure** writes one down by hand or from its link, and the structures members [share from their corporations](/documentation/intel/structures) are listed along with them. Members and above see this section, and undo takes a change back like any other.
 
 ### Knowing that one still stands
 
 Leave an item in a structure and it stays on your asset list for as long as the structure does, also when its owners no longer let you dock. With the optional **Assets** permission the app reads that list once an hour, and **With my items** shows every structure you have something in. Only you see that list. What is kept is which structures they are, never what you own.
 
-**Add to this map** puts one on the map's list. Its members then see one of these, though not whose items say so:
+The quickest way to set this up:
+
+1. Put any item into the structure.
+2. Drag the structure into chat, send it, and copy the line.
+3. Paste it anywhere in this section. The link fills in name, type and system.
+
+Once you save, the map sees whether your items are still in there. The order does not matter: without an item it says **Waiting** until one shows up.
+
+**Add to this map** puts one from your own list on the map's. Its members then see one of these, though not whose items say so:
 
 | Shows               | Means                                                                                                                                                                                                  |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -57,6 +65,7 @@ Leave an item in a structure and it stays on your asset list for as long as the 
 | **Gone**            | The items went to asset safety, or a member marked it as gone.                                                                                                                                         |
 | **Items lost**      | The items no longer exist. In wormhole space, where there is no asset safety, that is how a destroyed structure looks. So does a ship that undocked and was lost, so leave something you will not use. |
 | **Items taken out** | You moved them, so they say nothing about the structure any more.                                                                                                                                      |
+| **Waiting**         | You pasted its link, but none of your items have been seen in it yet.                                                                                                                                  |
 | **Unconfirmed**     | Nobody with items in it has shared them.                                                                                                                                                               |
 
 EVE gives a structure's name, system and owner only to pilots who may dock there. If you grant **Structure names** as well, the app asks for them while you still can, and they stay known after you are locked out. Otherwise edit the structure and type them in.

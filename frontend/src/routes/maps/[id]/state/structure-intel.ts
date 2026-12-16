@@ -17,10 +17,17 @@ export type StructureSave = 'saved' | 'conflict' | 'failed';
 export class StructureIntelApi {
 	constructor(private host: StructureIntelHost) {}
 
-	/** Write one down. Resolves to its id once the list has it, or `null` when that failed. */
-	add(fields: StructureFields): Promise<number | null> {
+	/**
+	 * Write one down, with EVE's id when a link gave it: then the map also hears of the
+	 * viewer's items in it. Resolves to its id once the list has it, or `null` when that failed.
+	 */
+	add(fields: StructureFields, structureId: number | null): Promise<number | null> {
 		return this.listed('addStructure', () =>
-			api.addStructureIntel({ map_id: this.host.mapId, fields }),
+			api.addStructureIntel({
+				map_id: this.host.mapId,
+				fields,
+				...(structureId !== null && { structure_id: structureId }),
+			}),
 		);
 	}
 
@@ -39,11 +46,22 @@ export class StructureIntelApi {
 	}
 
 	/** `expected` is the `updated_at` the editor opened on. */
-	async save(id: number, fields: StructureFields, expected: string): Promise<StructureSave> {
+	async save(
+		id: number,
+		fields: StructureFields,
+		expected: string,
+		structureId: number | null,
+	): Promise<StructureSave> {
 		const outcome = await this.host
 			.run('saveStructure', async (): Promise<StructureSave> => {
 				try {
-					await api.updateStructureIntel({ map_id: this.host.mapId, id, fields, expected });
+					await api.updateStructureIntel({
+						map_id: this.host.mapId,
+						id,
+						fields,
+						expected,
+						...(structureId !== null && { structure_id: structureId }),
+					});
 					return 'saved';
 				} catch (err) {
 					if (err instanceof ApiError && err.status === 409) return 'conflict';

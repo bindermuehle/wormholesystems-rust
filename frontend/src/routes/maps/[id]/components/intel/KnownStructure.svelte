@@ -8,7 +8,7 @@
 	import EveImage from '$lib/components/EveImage.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { timeAgo } from '$lib/format';
-	import { structureName, structureStatus } from '$lib/map/structure-intel';
+	import { structureName, structureStatus, type StructureLink } from '$lib/map/structure-intel';
 	import { renderMarkdown } from '$lib/markdown';
 	import type { MapState } from '../../state/map-state.svelte';
 	import StructureForm from './StructureForm.svelte';
@@ -18,6 +18,14 @@
 	let { map, structure, now }: { map: MapState; structure: KnownStructure; now: Date } = $props();
 
 	let editing = $state(false);
+	let link = $state.raw<StructureLink | null>(null);
+	// A link to it was pasted: the form says what that does, and saves it.
+	$effect(() => {
+		if (!map.intel.relink) return;
+		link = map.intel.relink;
+		editing = true;
+		map.intel.relink = null;
+	});
 	const name = $derived(structureName(structure));
 	const facts = $derived(structure.facts);
 	const unknown = $derived(
@@ -33,8 +41,13 @@
 	<StructureForm
 		{map}
 		{structure}
-		onsave={(fields, expected) => map.structures.save(structure.id, fields, expected)}
-		onclose={() => (editing = false)}
+		{link}
+		onsave={(fields, expected, linked) =>
+			map.structures.save(structure.id, fields, expected, linked)}
+		onclose={() => {
+			editing = false;
+			link = null;
+		}}
 	/>
 {:else}
 	<div class="flex flex-col gap-5" data-testid="structure-detail">
