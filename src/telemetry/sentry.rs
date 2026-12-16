@@ -14,11 +14,16 @@ use regex::Regex;
 use sentry::protocol::{Context, Event, Value};
 use sentry::{Breadcrumb, ClientInitGuard, ClientOptions};
 
-/// `wormholesystems-api@0.1.0`, plus the commit when the build was given one (the images
-/// are, through the `GIT_SHA` build argument).
+/// The commit this was built from, when the build was told (the images are, through the
+/// `GIT_SHA` build argument).
+pub fn commit() -> Option<&'static str> {
+    option_env!("GIT_SHA").filter(|sha| !sha.is_empty())
+}
+
+/// `wormholesystems-api@0.1.0`, plus the [`commit`] if it is known.
 pub fn release() -> String {
     let version = env!("CARGO_PKG_VERSION");
-    match option_env!("GIT_SHA").filter(|sha| !sha.is_empty()) {
+    match commit() {
         Some(sha) => format!("wormholesystems-api@{version}+{sha}"),
         None => format!("wormholesystems-api@{version}"),
     }

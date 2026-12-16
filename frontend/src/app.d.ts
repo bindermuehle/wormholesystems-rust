@@ -1,6 +1,9 @@
 // See https://svelte.dev/docs/kit/types#app.d.ts
 // for information about these interfaces
 declare global {
+	/** Set by `vite.config.ts`. */
+	const __APP_COMMIT__: string;
+
 	namespace App {
 		/**
 		 * What an error page is handed. `message` is always something written for a person,
