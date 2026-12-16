@@ -4,29 +4,20 @@
 use super::extract::Credentials;
 use axum::Json;
 use axum::extract::{Path, Query, State};
-use serde::{Deserialize, Serialize};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use super::ApiResult;
 use super::extract::{acting_on, require_actor};
 use super::reference::SearchQuery;
+use crate::access_subjects::{self, AccessSubject, AccessSubjectLookup};
 use crate::app::AppState;
 use crate::maps::access::{AccessEntry, RevokeAccess, SetAccess};
-
-/// A grantable subject from the access-subject search.
-#[derive(Clone, Debug, Serialize, Deserialize, ts_rs::TS, utoipa::ToSchema)]
-#[ts(export)]
-pub struct AccessSubject {
-    pub subject_type: crate::maps::SubjectType,
-    pub subject_id: i64,
-    pub name: String,
-    pub ticker: Option<String>,
-}
 
 pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(search_access_subjects))
+        .routes(routes!(lookup_access_subjects))
         .routes(routes!(list_access))
         .routes(routes!(set_access))
         .routes(routes!(revoke_access))
@@ -34,10 +25,9 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(rotate_share_token, revoke_share_token))
 }
 
-/// `GET /api/access-subjects/search?q=`, characters, corporations and alliances that can
-/// be granted access. Only entities WormholeSystems has already cached are searchable (a character
-/// who has signed in, or a corp/alliance one of them belongs to), hence the UI also
-/// accepting a raw EVE id.
+/// `GET /api/access-subjects/search?q=`: the characters, corporations and alliances the app
+/// knows whose name or ticker contains it, or whose id it is, best match first. Fast enough
+/// for every keystroke.
 #[utoipa::path(
     get,
     path = "/api/access-subjects/search",
@@ -51,41 +41,36 @@ pub async fn search_access_subjects(
     Query(query): Query<SearchQuery>,
 ) -> ApiResult<Vec<AccessSubject>> {
     require_actor(&state.db, &creds).await?;
-    let q = query.q.trim();
-    if q.len() < 2 {
-        return Ok(Json(Vec::new()));
-    }
-    let contains = format!("%{q}%");
-    let prefix = format!("{q}%");
-    let rows = sqlx::query!(
-        // The `!` overrides restate what the source tables guarantee: sqlx cannot see
-        // through the union and widens every column to nullable.
-        r#"select id as "id!", name as "name!",
-                  kind as "kind!: crate::maps::SubjectType", ticker
-           from (
-               select id, name, 'character' as kind, null::text as ticker from characters
-               union all
-               select id, name, 'corporation', ticker from corporations
-               union all
-               select id, name, 'alliance', ticker from alliances
-           ) s
-           where s.name ilike $1 or s.ticker ilike $1
-           order by (s.name ilike $2) desc, length(s.name), s.name
-           limit 20"#,
-        contains,
-        prefix,
-    )
-    .fetch_all(&state.db)
-    .await?;
+    Ok(Json(access_subjects::search(&state.db, &query.q).await?))
+}
+
+/// `GET /api/access-subjects/lookup?q=`: the same search after asking EVE for the ones the
+/// app does not know yet. By part of a name if one of the caller's characters granted
+/// `esi-search.search_structures.v1`, otherwise only for this exact name or id. From three
+/// letters.
+#[utoipa::path(
+    get,
+    path = "/api/access-subjects/lookup",
+    tag = "access",
+    params(SearchQuery),
+    responses((status = 200, body = AccessSubjectLookup, description = "OK"), super::AuthedErrors),
+)]
+pub async fn lookup_access_subjects(
+    State(state): State<AppState>,
+    creds: Credentials,
+    Query(query): Query<SearchQuery>,
+) -> ApiResult<AccessSubjectLookup> {
+    let actor = require_actor(&state.db, &creds).await?;
     Ok(Json(
-        rows.into_iter()
-            .map(|r| AccessSubject {
-                subject_type: r.kind,
-                subject_id: r.id,
-                name: r.name,
-                ticker: r.ticker,
-            })
-            .collect(),
+        access_subjects::lookup(
+            &state.db,
+            &state.sso,
+            &state.tokens,
+            &state.esi,
+            actor.user_id,
+            &query.q,
+        )
+        .await?,
     ))
 }
 

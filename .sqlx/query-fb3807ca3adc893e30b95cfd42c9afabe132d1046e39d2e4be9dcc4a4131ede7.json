@@ -1,0 +1,55 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select s.kind as \"subject_type!: SubjectType\", s.id as \"subject_id!\",\n                  s.name as \"name!\", s.ticker, coalesce(co.name, al.name) as member_of\n           from (\n               select 'character' as kind, id, name, null::text as ticker,\n                      corporation_id, null::bigint as alliance_id\n               from characters where name ilike $1 or id = $4\n               union all\n               select 'corporation', id, name, ticker, null, alliance_id\n               from corporations where name ilike $1 or ticker ilike $1 or id = $4\n               union all\n               select 'alliance', id, name, ticker, null, null\n               from alliances where name ilike $1 or ticker ilike $1 or id = $4\n           ) s\n           left join corporations co on co.id = s.corporation_id\n           left join alliances al on al.id = s.alliance_id\n           order by coalesce(s.id = $4, false) desc,\n                    (lower(s.name) = lower($3) or coalesce(lower(s.ticker) = lower($3), false)) desc,\n                    (s.name ilike $2) desc, length(s.name), s.name, s.kind\n           limit $5",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "subject_type!: SubjectType",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "subject_id!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "name!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "ticker",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "member_of",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "fb3807ca3adc893e30b95cfd42c9afabe132d1046e39d2e4be9dcc4a4131ede7"
+}

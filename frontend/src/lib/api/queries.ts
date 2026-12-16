@@ -322,6 +322,12 @@ export const q = {
 			queryKey: ['search', 'access-subjects', term],
 			queryFn: ({ signal }) => api.searchAccessSubjects(term, signal),
 		}),
+	/** The same after asking EVE, so slower. */
+	lookupAccessSubjects: (term: string) =>
+		queryOptions({
+			queryKey: ['search', 'access-subjects-in-eve', term],
+			queryFn: ({ signal }) => api.lookupAccessSubjects(term, signal),
+		}),
 
 	effectModifiers: (name: string, wormholeClassId: number) =>
 		queryOptions({

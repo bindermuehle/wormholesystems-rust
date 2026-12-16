@@ -1,7 +1,7 @@
 use serde::Deserialize;
 
 use super::{EsiClient, Result};
-use crate::organizations::OrganizationKind;
+use crate::entities::EntityKind;
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct Corporation {
@@ -61,6 +61,7 @@ pub struct UniverseName {
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 struct Named {
+    characters: Vec<NamedId>,
     corporations: Vec<NamedId>,
     alliances: Vec<NamedId>,
 }
@@ -73,16 +74,21 @@ struct NamedId {
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 struct Found {
+    character: Vec<i64>,
     corporation: Vec<i64>,
     alliance: Vec<i64>,
 }
 
 impl EsiClient {
-    /// The corporations and the alliances with exactly this name, upper and lower case alike.
-    pub async fn ids_named(&self, name: &str) -> Result<(Vec<i64>, Vec<i64>)> {
+    /// The pilots, corporations and alliances with exactly this name, upper and lower case
+    /// alike.
+    pub async fn ids_named(&self, name: &str) -> Result<Vec<(EntityKind, i64)>> {
         let named: Named = self.post_json("/universe/ids", &[name], None).await?;
-        let ids = |of: Vec<NamedId>| of.into_iter().map(|n| n.id).collect();
-        Ok((ids(named.corporations), ids(named.alliances)))
+        let of = |kind, ids: Vec<NamedId>| ids.into_iter().map(move |n| (kind, n.id));
+        Ok(of(EntityKind::Character, named.characters)
+            .chain(of(EntityKind::Corporation, named.corporations))
+            .chain(of(EntityKind::Alliance, named.alliances))
+            .collect())
     }
 
     /// Those whose name contains `term`, at least three letters. Needs
@@ -92,7 +98,7 @@ impl EsiClient {
         &self,
         token: &str,
         character_id: i64,
-        kind: OrganizationKind,
+        kind: EntityKind,
         term: &str,
     ) -> Result<Vec<i64>> {
         let path = format!("/characters/{character_id}/search");
@@ -105,8 +111,9 @@ impl EsiClient {
             .json()
             .await?;
         Ok(match kind {
-            OrganizationKind::Corporation => found.corporation,
-            OrganizationKind::Alliance => found.alliance,
+            EntityKind::Character => found.character,
+            EntityKind::Corporation => found.corporation,
+            EntityKind::Alliance => found.alliance,
         })
     }
 

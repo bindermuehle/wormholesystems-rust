@@ -26,7 +26,7 @@ The first three power [character tracking](/documentation/tracking/character-pre
 | `esi-characters.read_notifications.v1` | Attacks on your corporation's structures, for the maps you [share structures](/documentation/intel/structures) with. |
 | `esi-corporations.read_structures.v1`  | Your corporation's structure fuel timers, for the same maps. Needs the Station Manager role in game.                 |
 | `esi-assets.read_assets.v1`            | Which structures you have items in, to [tell when one is gone](/documentation/intel/looking-things-up).              |
-| `esi-search.search_structures.v1`      | Finding a structure's owner by part of its name. Used for corporations and alliances only.                           |
+| `esi-search.search_structures.v1`      | Finding a pilot, corporation or alliance by part of the name, to give access or pick an owner.                       |
 
 Not asked for when you sign in, and never flagged as missing. Grant them from the characters settings page if you want them. The notifications and corporation structures permissions read nothing until you turn sharing on for a map. Public structures are named anyway; a private one is visible only to pilots on its docking list, so the pilots list shows it as an unknown structure until someone with this scope docks in it.
 

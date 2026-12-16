@@ -1,3 +1,4 @@
+pub mod access_subjects;
 pub mod affiliation;
 pub mod alerts;
 pub mod allowlist;
@@ -13,6 +14,7 @@ pub mod db;
 pub mod discord;
 pub mod entities;
 pub mod esi;
+pub mod eve_search;
 pub mod identity;
 pub mod integrations;
 pub mod killmails;

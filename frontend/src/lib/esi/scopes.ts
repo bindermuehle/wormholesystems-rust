@@ -112,11 +112,12 @@ export const OPTIONAL_SCOPES: EsiScope[] = [
 	{
 		scope: SEARCH_SCOPE,
 		name: 'Search',
-		blurb: 'Finds any corporation or alliance by part of its name.',
+		blurb: 'Finds any pilot, corporation or alliance by part of the name.',
 		body:
-			"Searches EVE as you when you pick a structure's owner, so one nobody here has met yet " +
-			'turns up by part of its name. Without it you type the full name. EVE calls this ' +
-			'permission searching for structures; it is only used for corporations and alliances.',
+			"Searches EVE as you when you give someone access to a map or pick a structure's owner, " +
+			'so one nobody here has met yet turns up by part of the name. Without it you type the ' +
+			'full name. EVE calls this permission searching for structures, but it is never used ' +
+			'for those.',
 		icon: SearchIcon,
 	},
 ];

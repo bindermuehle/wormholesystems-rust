@@ -8,12 +8,13 @@
 	import type { AccessSubject } from '$lib/api/types/AccessSubject';
 	import type { Role } from '$lib/api/types/Role';
 	import EveImage from '$lib/components/EveImage.svelte';
+	import EveSearchNote from '$lib/components/EveSearchNote.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Calendar } from '$lib/components/ui/calendar';
 	import * as Command from '$lib/components/ui/command';
 	import * as Popover from '$lib/components/ui/popover';
 	import * as Select from '$lib/components/ui/select';
-	import { searchQuery } from '$lib/search-query.svelte';
+	import { eveSearch } from '$lib/eve-search.svelte';
 	import { ROLE_HELP, ROLE_LABEL } from '$lib/map/roles';
 
 	let {
@@ -37,11 +38,21 @@
 	const ROLES: Role[] = ['viewer', 'member', 'manager'];
 	const ALL_ROLES: Role[] = ['viewer', 'member', 'manager', 'owner'];
 
-	const search = searchQuery({
+	const search = eveSearch({
 		term: () => query,
-		query: (settled) => q.searchAccessSubjects(settled),
+		// Also with the list closed: a pasted id can be granted without picking it.
+		open: () => true,
+		known: (settled) => q.searchAccessSubjects(settled),
+		lookup: (settled) => q.lookupAccessSubjects(settled),
+		rows: (answer) => answer.subjects,
 	});
-	const matches = $derived(search.results);
+
+	/** A typed id, and what it turned out to belong to. */
+	const typedId = $derived(Number(query.trim()));
+	const typed = $derived(
+		typedId > 0 ? (search.results.find((s) => s.subject_id === typedId) ?? null) : null,
+	);
+	const subject = $derived(picked ?? typed);
 
 	function choose(subject: AccessSubject) {
 		picked = subject;
@@ -83,11 +94,6 @@
 	}
 
 	function grant() {
-		// A pasted id has no cached name; grant it as a character and let the next load resolve
-		// whatever it turns out to be.
-		const raw = Number(query.trim());
-		const subject =
-			picked ?? (raw > 0 ? { subject_type: 'character' as const, subject_id: raw } : null);
 		if (!subject) return;
 		ongrant({
 			subject_type: subject.subject_type,
@@ -110,13 +116,13 @@
 	<div class="flex items-center gap-2">
 		<Popover.Root bind:open={picking}>
 			<Popover.Trigger
-				class="flex h-7 min-w-0 flex-1 items-center rounded-md border border-input bg-input/20 px-2 text-left text-xs/relaxed {picked
+				class="flex h-7 min-w-0 flex-1 items-center rounded-md border border-input bg-input/20 px-2 text-left text-xs/relaxed {subject
 					? ''
 					: 'text-muted-foreground'}"
 				data-testid="grant-search"
 			>
 				<span class="block truncate">
-					{picked ? picked.name : 'Name, ticker, or an EVE id'}
+					{subject ? subject.name : 'Name, ticker, or an EVE id'}
 				</span>
 			</Popover.Trigger>
 			<Popover.Content class="w-96 p-0" align="start">
@@ -124,13 +130,9 @@
 				<Command.Root shouldFilter={false}>
 					<Command.Input placeholder="Name, ticker, or an EVE id…" bind:value={query} />
 					<Command.List data-testid="grant-matches">
-						<Command.Empty>
-							{query.trim().length < 2
-								? 'Type at least two characters.'
-								: 'Nothing found. An EVE id works too.'}
-						</Command.Empty>
+						<Command.Empty>{search.empty}</Command.Empty>
 						<Command.Group>
-							{#each matches as m (m.subject_type + m.subject_id)}
+							{#each search.results as m (m.subject_type + m.subject_id)}
 								<Command.Item
 									value={`${m.subject_type}-${m.subject_id}`}
 									onSelect={() => choose(m)}
@@ -143,7 +145,12 @@
 										title={m.name}
 										class="size-6 rounded-sm"
 									/>
-									<span class="flex-1 truncate">{m.name}</span>
+									<span class="flex min-w-0 flex-1 flex-col">
+										<span class="truncate">{m.name}</span>
+										{#if m.member_of}
+											<span class="truncate text-[10px] text-muted-foreground">{m.member_of}</span>
+										{/if}
+									</span>
 									{#if m.ticker}
 										<span class="text-xs text-muted-foreground">[{m.ticker}]</span>
 									{/if}
@@ -153,6 +160,7 @@
 						</Command.Group>
 					</Command.List>
 				</Command.Root>
+				<EveSearchNote {search} />
 			</Popover.Content>
 		</Popover.Root>
 		<Select.Root type="single" bind:value={newRole}>
@@ -209,9 +217,7 @@
 				/>
 			</Popover.Content>
 		</Popover.Root>
-		<Button onclick={grant} disabled={!picked && !Number(query.trim())} data-testid="grant-button">
-			Grant
-		</Button>
+		<Button onclick={grant} disabled={!subject} data-testid="grant-button">Grant</Button>
 	</div>
 </div>
 

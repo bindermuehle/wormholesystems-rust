@@ -1,19 +1,14 @@
 <script lang="ts">
-	// Picks a corporation or an alliance by name or ticker. What the app knows answers on every
-	// keystroke; EVE is asked as well once the typing pauses, and what it adds comes in below
-	// the cursor without another key.
+	// Picks a corporation or an alliance by name or ticker.
 	import XIcon from '@lucide/svelte/icons/x';
-	import { createQuery } from '@tanstack/svelte-query';
 
-	import { page } from '$app/state';
 	import { q } from '$lib/api/queries';
 	import type { Organization } from '$lib/api/types/Organization';
 	import EveImage from '$lib/components/EveImage.svelte';
+	import EveSearchNote from '$lib/components/EveSearchNote.svelte';
 	import * as Command from '$lib/components/ui/command';
 	import * as Popover from '$lib/components/ui/popover';
-	import { debounced } from '$lib/debounced.svelte';
-	import { SEARCH_SCOPE } from '$lib/esi/scopes';
-	import { searchQuery } from '$lib/search-query.svelte';
+	import { eveSearch } from '$lib/eve-search.svelte';
 
 	let {
 		value,
@@ -30,33 +25,16 @@
 		testid: string;
 	} = $props();
 
-	/** EVE searches for no fewer. */
-	const EVE_MIN = 3;
-
 	let open = $state(false);
 	let term = $state('');
 
-	const known = searchQuery({
+	const search = eveSearch({
 		term: () => term,
-		query: (settled) => q.searchOrganizations(settled),
-		enabled: () => open,
-		debounceMs: 40,
+		open: () => open,
+		known: (settled) => q.searchOrganizations(settled),
+		lookup: (settled) => q.lookupOrganizations(settled),
+		rows: (answer) => answer.organizations,
 	});
-	const settled = debounced(() => term.trim(), 300);
-	const eve = createQuery(() => ({
-		...q.lookupOrganizations(settled.current),
-		enabled: open && settled.current.length >= EVE_MIN,
-	}));
-	/** EVE's answer, unless the typing has gone on since. It has everything `known` has. */
-	const answer = $derived(
-		open && settled.current === term.trim() && term.trim().length >= EVE_MIN ? eve.data : undefined,
-	);
-	const results = $derived(answer?.organizations ?? known.results);
-	const asking = $derived(term.trim().length >= EVE_MIN && !answer && !eve.isError);
-	const grantUrl = $derived(
-		`/auth/login?scopes=${encodeURIComponent(SEARCH_SCOPE)}` +
-			`&return_to=${encodeURIComponent(page.url.pathname)}`,
-	);
 
 	$effect(() => {
 		if (open) term = '';
@@ -93,7 +71,7 @@
 					data-testid="{testid}-search"
 				/>
 				<Command.List class="max-h-64 p-1">
-					{#each results as o (o.kind + o.id)}
+					{#each search.results as o (o.kind + o.id)}
 						<Command.Item
 							value={`${o.kind}-${o.id}`}
 							onSelect={() => choose(o)}
@@ -110,41 +88,11 @@
 							<span class="text-muted-foreground">[{o.ticker}]</span>
 						</Command.Item>
 					{:else}
-						<p class="py-6 text-center text-muted-foreground">
-							{#if !known.searching}
-								Type at least two characters.
-							{:else if asking}
-								Asking EVE…
-							{:else if term.trim().length < EVE_MIN}
-								None we know of. Type one more character to ask EVE.
-							{:else}
-								Nothing found.
-							{/if}
-						</p>
+						<p class="py-6 text-center text-muted-foreground">{search.empty}</p>
 					{/each}
 				</Command.List>
 			</Command.Root>
-			{#if known.searching && (asking || eve.isError || answer?.by_part === false)}
-				<p
-					class="border-t border-border/50 px-3 py-2 text-[10px] text-muted-foreground"
-					data-testid="organization-eve"
-				>
-					{#if asking}
-						{results.length > 0 ? 'Asking EVE for more…' : ''}
-					{:else if eve.isError}
-						Could not ask EVE. These are the ones we know.
-					{:else}
-						<!-- In a tab of its own: what is written in the form stays. -->
-						Not listed? Type its full name, or
-						<a
-							href={grantUrl}
-							target="_blank"
-							class="text-foreground underline underline-offset-2"
-							data-testid="grant-search-eve">let us search EVE as you</a
-						> to find it by part of it.
-					{/if}
-				</p>
-			{/if}
+			<EveSearchNote {search} />
 		</Popover.Content>
 	</Popover.Root>
 	{#if value}

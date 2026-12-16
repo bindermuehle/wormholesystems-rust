@@ -10,12 +10,55 @@
     "version": "0.1.0"
   },
   "paths": {
+    "/api/access-subjects/lookup": {
+      "get": {
+        "tags": [
+          "access"
+        ],
+        "summary": "`GET /api/access-subjects/lookup?q=`: the same search after asking EVE for the ones the\napp does not know yet. By part of a name if one of the caller's characters granted\n`esi-search.search_structures.v1`, otherwise only for this exact name or id. From three\nletters.",
+        "operationId": "lookup_access_subjects",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "What to look for; at least two characters.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessSubjectLookup"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/access-subjects/search": {
       "get": {
         "tags": [
           "access"
         ],
-        "summary": "`GET /api/access-subjects/search?q=`, characters, corporations and alliances that can\nbe granted access. Only entities WormholeSystems has already cached are searchable (a character\nwho has signed in, or a corp/alliance one of them belongs to), hence the UI also\naccepting a raw EVE id.",
+        "summary": "`GET /api/access-subjects/search?q=`: the characters, corporations and alliances the app\nknows whose name or ticker contains it, or whose id it is, best match first. Fast enough\nfor every keystroke.",
         "operationId": "search_access_subjects",
         "parameters": [
           {
@@ -8138,13 +8181,20 @@
       },
       "AccessSubject": {
         "type": "object",
-        "description": "A grantable subject from the access-subject search.",
+        "description": "Someone access can be granted to.",
         "required": [
           "subject_type",
           "subject_id",
           "name"
         ],
         "properties": {
+          "member_of": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What tells two alike apart: a pilot's corporation, a corporation's alliance."
+          },
           "name": {
             "type": "string"
           },
@@ -8160,6 +8210,27 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "AccessSubjectLookup": {
+        "type": "object",
+        "description": "What EVE had to add to a search.",
+        "required": [
+          "subjects",
+          "by_part"
+        ],
+        "properties": {
+          "by_part": {
+            "type": "boolean",
+            "description": "Whether EVE could search by part of a name, which takes a character that granted it.\nOtherwise it was only asked for this exact name."
+          },
+          "subjects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccessSubject"
+            },
+            "description": "Everything that matches by now, best first."
           }
         }
       },

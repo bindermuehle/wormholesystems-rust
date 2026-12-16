@@ -111,6 +111,7 @@ import type { StaleConnection } from './types/StaleConnection';
 import type { MapSearchHit } from './types/MapSearchHit';
 import type { CleanStaleConnections } from './types/CleanStaleConnections';
 import type { AccessSubject } from './types/AccessSubject';
+import type { AccessSubjectLookup } from './types/AccessSubjectLookup';
 import type { Organization } from './types/Organization';
 import type { OrganizationLookup } from './types/OrganizationLookup';
 import type { SetAccess } from './types/SetAccess';
@@ -492,6 +493,11 @@ export function createApi(
 			get<OrganizationLookup>(`/api/organizations/lookup?q=${encodeURIComponent(query)}`, signal),
 		searchAccessSubjects: (query: string, signal?: AbortSignal) =>
 			get<AccessSubject[]>(`/api/access-subjects/search?q=${encodeURIComponent(query)}`, signal),
+		lookupAccessSubjects: (query: string, signal?: AbortSignal) =>
+			get<AccessSubjectLookup>(
+				`/api/access-subjects/lookup?q=${encodeURIComponent(query)}`,
+				signal,
+			),
 		setAccess: (cmd: SetAccess) => post<null>(`/api/maps/${cmd.map_id}/access/set`, cmd),
 		shareMap: (mapId: number) => post<string>(`/api/maps/${mapId}/share`, {}),
 		unshareMap: (mapId: number) => del<null>(`/api/maps/${mapId}/share`),

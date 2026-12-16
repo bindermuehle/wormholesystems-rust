@@ -65,7 +65,6 @@ pub use crate::maps::user_settings::panels::{
 };
 pub use crate::maps::user_settings::{MapUserSettings, UpdateMapUserSettings};
 pub use crate::maps::view::SystemSearchResult;
-pub use access::AccessSubject;
 pub use connections::ShipSearchResult;
 pub use reference::{ThreatAnalysis, ThreatEntity};
 pub use signatures::{SignatureCatalog, SignatureCategoryInfo, SignatureTypeInfo};
