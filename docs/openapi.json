@@ -9986,6 +9986,7 @@
         "description": "A structure the map has written down.",
         "required": [
           "id",
+          "friendly",
           "fields",
           "facts",
           "shared_by_me",
@@ -10009,6 +10010,10 @@
           "fields": {
             "$ref": "#/components/schemas/StructureFields",
             "description": "What members wrote. Where it is blank, `facts` fills in."
+          },
+          "friendly": {
+            "type": "boolean",
+            "description": "The owner is on this map, see [`friends`]."
           },
           "gone_at": {
             "type": [

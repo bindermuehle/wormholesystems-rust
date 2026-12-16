@@ -68,9 +68,9 @@ describe('keysFor', () => {
 		]);
 	});
 
-	it('routes map and access changes to the view alone', () => {
+	it('routes a map change to the view alone, and access also to whose structures are friendly', () => {
 		expect(keysFor(1, event('map_updated'))).toEqual([key.mapView(1)]);
-		expect(keysFor(1, event('access_changed'))).toEqual([key.mapView(1)]);
+		expect(keysFor(1, event('access_changed'))).toEqual([key.mapView(1), key.structureIntel(1)]);
 	});
 
 	it('routes every structural change to view, history and what is on offer to restore', () => {

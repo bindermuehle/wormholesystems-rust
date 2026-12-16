@@ -46,6 +46,8 @@ The search looks at the system's name and alias, the occupier, the callout and t
 
 Structures worth remembering, whoever owns them, with their system, owner and notes. **Add structure** writes one down by hand or from its link, and the structures members [share from their corporations](/documentation/intel/structures) are listed along with them. Members and above see this section, and undo takes a change back like any other.
 
+An owner who is on this map is marked as friendly. That is every corporation and alliance with access, and those of the pilots and corporations with access. There is nothing to set up, and searching for `friendly` finds them.
+
 ### Knowing that one still stands
 
 Leave an item in a structure and it stays on your asset list for as long as the structure does, also when its owners no longer let you dock. With the optional **Assets** permission the app reads that list once an hour, and **With my items** shows every structure you have something in. Only you see that list. What is kept is which structures they are, never what you own.

@@ -303,3 +303,42 @@ test('an owner nobody has met is looked up in EVE', async ({ page, api }) => {
 	await search.fill('looked up');
 	await expect(results).toHaveCount(1);
 });
+
+test('an owner who is on the map is marked as friendly', async ({ page, api }) => {
+	const mapId = await createMap(api, 'E2E StructureFriends');
+	await withDb((db) =>
+		db.query(
+			`insert into corporations (id, name, ticker)
+			 values (98177020, 'E2E Friends', 'E2EFR'), (98177021, 'E2E Strangers', 'E2EST')
+			 on conflict do nothing`,
+		),
+	);
+	await withDb((db) =>
+		db.query(
+			`insert into map_access (map_id, subject_type, subject_id, role)
+			 values ($1, 'corporation', 98177020, 'viewer')`,
+			[mapId],
+		),
+	);
+	for (const id of [98177020, 98177021]) {
+		const added = await api.post(`/api/maps/${mapId}/structure-intel/add`, {
+			data: {
+				map_id: mapId,
+				fields: { solar_system_id: 31001882, owner: { kind: 'corporation', id }, gone: false },
+			},
+		});
+		expect(added.ok()).toBe(true);
+	}
+	await gotoApp(page, `/maps/${mapId}`);
+	await page.keyboard.press('Control+i');
+	const dialog = page.getByTestId('intel-dialog');
+	await dialog.getByTestId('intel-section-structures').click();
+	const rows = dialog.getByTestId('structures-row');
+	await expect(rows).toHaveCount(2);
+	await expect(rows.getByTestId('friendly-mark')).toHaveCount(1);
+	await dialog.getByTestId('structures-term').fill('friendly');
+	await expect(rows).toHaveCount(1);
+	await rows.click();
+	await expect(dialog.getByTestId('structure-owned-by')).toContainText('E2E Friends');
+	await expect(dialog.getByTestId('structure-owned-by').getByTestId('friendly-mark')).toBeVisible();
+});

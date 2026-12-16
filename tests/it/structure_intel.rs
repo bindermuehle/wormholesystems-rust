@@ -539,3 +539,58 @@ async fn one_written_down_by_hand_can_be_given_its_link() {
     let seen = list(&pool, w.map_id, w.owner.user_id).await.unwrap();
     assert_eq!(seen[0].structure_id, None);
 }
+
+#[tokio::test]
+async fn an_owner_who_is_on_the_map_is_friendly() {
+    let (pool, _db) = common::db::fresh().await;
+    let w = world(&pool).await;
+    sqlx::raw_sql(
+        "insert into alliances (id, name, ticker) values (99000001, 'Blue', 'BLUE');
+         insert into corporations (id, name, ticker, alliance_id) values
+             (98000001, 'Friends', 'FRND', 99000001), (98000002, 'Mates', 'MATE', 99000001),
+             (98000003, 'Strangers', 'STRNG', null)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    for corporation in [98_000_001, 98_000_002, 98_000_003] {
+        let fields = StructureFields {
+            owner: Some(OrganizationRef {
+                kind: OrganizationKind::Corporation,
+                id: corporation,
+            }),
+            ..named(&corporation.to_string())
+        };
+        add(&pool, w.owner, w.map_id, fields).await.unwrap();
+    }
+    let friendly = async || {
+        let mut owners: Vec<i64> = list(&pool, w.map_id, w.owner.user_id)
+            .await
+            .unwrap()
+            .into_iter()
+            .filter(|s| s.friendly)
+            .filter_map(|s| Some(s.owner?.id))
+            .collect();
+        owners.sort_unstable();
+        owners
+    };
+    assert_eq!(friendly().await, [0; 0]);
+
+    // A pilot given access brings their corporation and its alliance.
+    common::add_character(&pool, w.owner.user_id, 1600, 98_000_001, None).await;
+    assert_eq!(friendly().await, [0; 0], "an alt gives nothing away");
+    sqlx::query(
+        "insert into map_access (map_id, subject_type, subject_id, role)
+         values ($1, 'character', 1600, 'viewer')",
+    )
+    .bind(w.map_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(friendly().await, [98_000_001, 98_000_002]);
+    sqlx::query("update map_access set expires_at = now() where subject_id = 1600")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(friendly().await, [0; 0]);
+}

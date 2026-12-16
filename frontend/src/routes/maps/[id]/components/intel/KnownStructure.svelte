@@ -6,6 +6,7 @@
 
 	import type { KnownStructure } from '$lib/api/types/KnownStructure';
 	import EveImage from '$lib/components/EveImage.svelte';
+	import FriendlyMark from '$lib/components/FriendlyMark.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { timeAgo } from '$lib/format';
 	import {
@@ -107,6 +108,7 @@
 				<p class="flex flex-wrap items-center gap-2" data-testid="structure-owned-by">
 					<EveImage kind={owner.kind} id={owner.id} class="size-5 rounded" />
 					<span>{owner.name} <span class="text-muted-foreground">[{owner.ticker}]</span></span>
+					{#if structure.friendly}<FriendlyMark />{/if}
 					{#if owner.alliance_id !== null}
 						<EveImage kind="alliance" id={owner.alliance_id} class="size-5 rounded" />
 						<span class="text-muted-foreground">{owner.alliance}</span>

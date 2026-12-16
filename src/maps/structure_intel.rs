@@ -748,6 +748,8 @@ pub struct KnownStructure {
     pub structure_id: Option<i64>,
     /// Who owns it, as written by members or else as ESI says.
     pub owner: Option<Organization>,
+    /// The owner is on this map, see [`friends`].
+    pub friendly: bool,
     /// What members wrote. Where it is blank, `facts` fills in.
     pub fields: StructureFields,
     pub facts: StructureFacts,
@@ -806,6 +808,29 @@ async fn seeds(
     Ok((traces, mine))
 }
 
+/// The corporations and alliances that are on the map: the ones given access, and those of
+/// the corporations and pilots given access. Only what the access list says, so a member's
+/// other characters give nothing away.
+async fn friends(pool: &PgPool, map_id: i64) -> Result<HashSet<i64>> {
+    Ok(sqlx::query_scalar!(
+        r#"select distinct f.id as "id!"
+           from map_access_live a
+           left join characters ch on a.subject_type = 'character' and ch.id = a.subject_id
+           left join corporations co on co.id = coalesce(ch.corporation_id, a.subject_id)
+           cross join lateral (
+               values (co.id), (co.alliance_id),
+                      (case when a.subject_type = 'alliance' then a.subject_id end)
+           ) f (id)
+           -- Being in the same NPC corporation makes nobody a friend.
+           where a.map_id = map_root($1) and f.id >= 2000000"#,
+        map_id,
+    )
+    .fetch_all(pool)
+    .await?
+    .into_iter()
+    .collect())
+}
+
 /// Every structure the map has written down, latest change first.
 pub async fn list(pool: &PgPool, map_id: i64, user_id: i64) -> Result<Vec<KnownStructure>> {
     let rows = sqlx::query!(
@@ -844,6 +869,7 @@ pub async fn list(pool: &PgPool, map_id: i64, user_id: i64) -> Result<Vec<KnownS
     .await?;
 
     let (traces, mine) = seeds(pool, map_id, user_id).await?;
+    let friends = friends(pool, map_id).await?;
     let ids: Vec<i64> = rows
         .iter()
         .filter_map(|r| r.solar_system_id.or(r.esi_system))
@@ -862,6 +888,10 @@ pub async fn list(pool: &PgPool, map_id: i64, user_id: i64) -> Result<Vec<KnownS
                     .and_then(|id| systems.get(&id).cloned()),
                 type_id: r.kind_id,
                 type_name: r.kind,
+                friendly: [r.owner_id, r.owner_alliance]
+                    .iter()
+                    .flatten()
+                    .any(|id| friends.contains(id)),
                 owner: r.owner_id.zip(r.owner).map(|(id, name)| Organization {
                     kind: if r.owner_alliance_id.is_some() {
                         OrganizationKind::Alliance

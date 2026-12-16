@@ -14,6 +14,10 @@ export type KnownStructure = { id: number, structure_id: number | null,
  */
 owner: Organization | null, 
 /**
+ * The owner is on this map, see [`friends`].
+ */
+friendly: boolean, 
+/**
  * What members wrote. Where it is blank, `facts` fills in.
  */
 fields: StructureFields, facts: StructureFacts, 

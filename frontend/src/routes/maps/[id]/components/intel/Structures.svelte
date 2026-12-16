@@ -9,6 +9,7 @@
 	import type { SystemSearchResult } from '$lib/api/types/SystemSearchResult';
 	import ClassBadge from '$lib/components/ClassBadge.svelte';
 	import EveImage from '$lib/components/EveImage.svelte';
+	import FriendlyMark from '$lib/components/FriendlyMark.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
 	import * as ToggleGroup from '$lib/components/ui/toggle-group';
@@ -47,6 +48,7 @@
 		name: string | null;
 		system: SystemSearchResult | null;
 		owner: string | null;
+		friendly?: boolean;
 		status: StructureStatus;
 		/** Searched as well, though the row does not show it. */
 		more?: string | null;
@@ -70,8 +72,11 @@
 			name: structureName(s),
 			system: s.system,
 			owner: s.owner?.name ?? null,
+			friendly: s.friendly,
 			status: structureStatus(s, now),
-			more: [s.owner?.ticker, s.owner?.alliance, s.fields.notes].filter(Boolean).join(' '),
+			more: [s.owner?.ticker, s.owner?.alliance, s.friendly && 'friendly', s.fields.notes]
+				.filter(Boolean)
+				.join(' '),
 		})),
 	);
 	// What members' corporations own is on the list too, without writing it down again.
@@ -97,6 +102,8 @@
 								wormhole_class_id: s.wormhole_class_id ?? null,
 							}),
 				owner: s.corporation_name ?? null,
+				friendly: true,
+				more: 'friendly',
 				status: { label: 'Ours', tone: 'good', at: s.updated_at, why: '' },
 			}));
 	});
@@ -328,7 +335,10 @@
 		<span></span>
 		<span class="text-muted-foreground/70">Unknown</span>
 	{/if}
-	<span class="truncate text-muted-foreground">{row.owner ?? ''}</span>
+	<span class="flex min-w-0 items-center gap-1.5 text-muted-foreground">
+		{#if row.friendly}<FriendlyMark />{/if}
+		<span class="truncate">{row.owner ?? ''}</span>
+	</span>
 	<span class={cn('truncate', TONE_CLASS[row.status.tone])} data-testid="structures-status">
 		{row.status.label}
 	</span>
