@@ -28,6 +28,8 @@ const sentry = process.env.SENTRY_AUTH_TOKEN
 
 export default defineConfig({
 	build: { sourcemap: true },
+	// What the API names in `x-app-version`; both images are given the same one.
+	define: { __APP_COMMIT__: JSON.stringify(process.env.GIT_SHA ?? '') },
 	plugins: [
 		sentry,
 		tailwindcss(),

@@ -34,3 +34,35 @@ export async function reloadQuietly(): Promise<boolean> {
 	location.reload();
 	return true;
 }
+
+/** The commit this tab's files were built from. Blank when the build was not told. */
+const COMMIT = __APP_COMMIT__;
+
+/**
+ * Hears from every response which commit the API was built from, and says once when that is
+ * another one than the tab's. A sign of a deploy rather than proof: the API and the web
+ * server restart at different moments.
+ */
+export function versionWatch(own: string) {
+	let heard = own;
+	let pending = false;
+	let listener: (() => void) | null = null;
+	return {
+		note(version: string | null) {
+			if (!own || !version || version === heard) return;
+			heard = version;
+			if (version === own) return;
+			if (listener) listener();
+			else pending = true;
+		},
+		/** Returns the way to stop listening. What was heard before is told right away. */
+		onChange(tell: () => void): () => void {
+			listener = tell;
+			if (pending) tell();
+			pending = false;
+			return () => (listener = null);
+		},
+	};
+}
+
+export const apiVersion = versionWatch(COMMIT);

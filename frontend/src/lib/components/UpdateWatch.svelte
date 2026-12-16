@@ -5,10 +5,13 @@
 	import { updated } from '$app/state';
 	import { toast } from 'svelte-sonner';
 
-	import { reloadQuietly } from '$lib/app-update';
+	import { apiVersion, reloadQuietly } from '$lib/app-update';
 
 	/** How often a tab in the background tries again, after the first time was not the moment. */
 	const RETRY_MS = 60_000;
+	/** The web server comes back within this of the API, so that is how long it is asked. */
+	const CATCH_UP_MS = 5 * 60_000;
+	const ASK_MS = 10_000;
 
 	$effect(() => {
 		if (!updated.current) return;
@@ -25,6 +28,25 @@
 		return () => {
 			clearInterval(timer);
 			document.removeEventListener('visibilitychange', tryReload);
+		};
+	});
+
+	// The API names its version in every answer, which is sooner than the next look for a
+	// deploy. Reloading has to wait for the web server though: it is what serves the files.
+	$effect(() => {
+		let timer: ReturnType<typeof setInterval> | undefined;
+		const stop = apiVersion.onChange(() => {
+			clearInterval(timer);
+			const until = Date.now() + CATCH_UP_MS;
+			const ask = async () => {
+				if ((await updated.check()) || Date.now() > until) clearInterval(timer);
+			};
+			timer = setInterval(() => void ask(), ASK_MS);
+			void ask();
+		});
+		return () => {
+			stop();
+			clearInterval(timer);
 		};
 	});
 

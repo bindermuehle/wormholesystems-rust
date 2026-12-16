@@ -1,5 +1,6 @@
 // Typed client for the Axum JSON API, for the browser and the server-side loads alike.
 
+import { apiVersion } from '$lib/app-update';
 import type { AddConnection } from './types/AddConnection';
 import type { AliasSuggestion } from './types/AliasSuggestion';
 import type { BookmarkName } from './types/BookmarkName';
@@ -519,4 +520,8 @@ export function createApi(
 
 export type Api = ReturnType<typeof createApi>;
 
-export const api = createApi();
+export const api = createApi(async (input, init) => {
+	const res = await fetch(input, init);
+	apiVersion.note(res.headers.get('x-app-version'));
+	return res;
+});

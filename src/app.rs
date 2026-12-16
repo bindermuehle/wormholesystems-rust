@@ -6,7 +6,8 @@ use std::time::Duration;
 
 use axum::Router;
 use axum::extract::State;
-use axum::http::StatusCode;
+use axum::http::{HeaderName, HeaderValue, StatusCode};
+use axum::response::Response;
 use axum::routing::{get, post};
 use sqlx::PgPool;
 
@@ -73,7 +74,7 @@ impl AppState {
 /// Everything the server answers: sign-in, Discord, the realtime sockets, the JSON API and
 /// the health check.
 pub fn router(state: AppState) -> Router {
-    Router::new()
+    let routes = Router::new()
         // Outside the API router, so it is not compressed, not in the OpenAPI document,
         // and answers without a session. `/api/healthz` is the same check under the prefix
         // every proxy in front of this forwards, for an uptime monitor outside.
@@ -106,7 +107,27 @@ pub fn router(state: AppState) -> Router {
             crate::telemetry::metrics::track_http,
         ))
         .layer(crate::telemetry::trace_layer())
-        .with_state(state)
+        .with_state(state);
+    naming_version(routes, crate::telemetry::sentry::commit())
+}
+
+/// Which commit answered, so an open tab notices a deploy with its next request. The web
+/// image is built from the same one.
+const VERSION_HEADER: HeaderName = HeaderName::from_static("x-app-version");
+
+fn naming_version(routes: Router, commit: Option<&'static str>) -> Router {
+    let Some(version) = commit.and_then(|c| HeaderValue::from_str(c).ok()) else {
+        return routes;
+    };
+    routes.layer(axum::middleware::map_response(
+        move |mut response: Response| {
+            let version = version.clone();
+            async move {
+                response.headers_mut().insert(VERSION_HEADER, version);
+                response
+            }
+        },
+    ))
 }
 
 /// Start the server from its configuration and run it until a shutdown signal.
@@ -352,5 +373,28 @@ pub async fn healthz(State(state): State<AppState>) -> (StatusCode, &'static str
             tracing::warn!("health check: database did not answer in time");
             (StatusCode::SERVICE_UNAVAILABLE, "database unavailable")
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::body::Body;
+    use axum::http::Request;
+    use tower::ServiceExt;
+
+    #[tokio::test]
+    async fn an_answer_names_the_commit_when_it_is_known() {
+        let routes = || Router::new().route("/", get(|| async {}));
+        let version = async |routes: Router| {
+            let request = Request::new(Body::empty());
+            let response = routes.oneshot(request).await.expect("response");
+            response.headers().get(VERSION_HEADER).cloned()
+        };
+        assert_eq!(
+            version(naming_version(routes(), Some("abc123"))).await,
+            Some(HeaderValue::from_static("abc123"))
+        );
+        assert_eq!(version(naming_version(routes(), None)).await, None);
     }
 }
