@@ -11,6 +11,7 @@
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import Nav from '$lib/components/Nav.svelte';
 	import Seo from '$lib/components/Seo.svelte';
+	import UpdateWatch from '$lib/components/UpdateWatch.svelte';
 	import { Toaster } from '$lib/components/ui/sonner';
 	import * as Tooltip from '$lib/components/ui/tooltip';
 
@@ -50,6 +51,7 @@
 </script>
 
 <Seo />
+<UpdateWatch />
 
 <QueryClientProvider client={queryClient}>
 	<!-- The app's one tooltip provider: every tooltip waits a second, then the next one along
