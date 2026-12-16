@@ -34,13 +34,22 @@ export interface ScanNames {
 
 let scanNames: Promise<ScanNames> | null = null;
 
+/** Enough to read a paste from an English client. */
+export const ENGLISH_ONLY: ScanNames = { categories: {}, types: {} };
+
 /**
- * The localized names [`parseScan`] reads. Fetched on the first paste rather than shipped
- * with every page that shows a signature row: the table is a few hundred kilobytes, and
- * only a paste ever looks at it.
+ * The localized names [`parseScan`] reads. A file of their own, since they are a few hundred
+ * kilobytes and only a paste looks at them. Its address changes with every deploy, and the
+ * old one is gone then, so load it when the page opens rather than when somebody pastes. A
+ * failure is not kept: the next call tries again.
  */
 export function loadScanNames(): Promise<ScanNames> {
-	scanNames ??= import('$lib/signatures/translations.json').then((m) => m.default);
+	scanNames ??= import('$lib/signatures/translations.json')
+		.then((m) => m.default)
+		.catch((err: unknown) => {
+			scanNames = null;
+			throw err;
+		});
 	return scanNames;
 }
 

@@ -37,6 +37,7 @@
 	import {
 		CATEGORIES,
 		compareSignatures,
+		ENGLISH_ONLY,
 		formatSignatureId,
 		loadScanNames,
 		parseScan,
@@ -149,10 +150,27 @@
 		return pasteStatus(s, preIds, pastedIds);
 	}
 
+	// Ahead of the first paste, which then works in a tab that was open during a deploy.
+	$effect(() => {
+		if (canWrite) loadScanNames().catch(() => {});
+	});
+
 	async function handlePasteText(text: string) {
 		if (!canWrite) return;
-		const [types, names] = await Promise.all([map.loadCatalog(), loadScanNames()]);
-		const rows = parseScan(text, types, names);
+		let rows: PastedSignature[];
+		try {
+			const [types, names] = await Promise.all([
+				map.loadCatalog(),
+				loadScanNames().catch(() => {
+					toast.warning('Only English site names are recognized. Reload the page for the rest.');
+					return ENGLISH_ONLY;
+				}),
+			]);
+			rows = parseScan(text, types, names);
+		} catch {
+			toast.error('Could not read that paste. Reload the page and try again.');
+			return;
+		}
 		if (rows.length === 0) {
 			toast.error('Nothing in that paste looked like a signature');
 			return;
