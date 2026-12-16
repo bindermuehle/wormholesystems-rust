@@ -123,7 +123,7 @@ test('waypoint submenu is disabled without online characters', async ({ api, bro
 		{ name: 'ws_session', value: member.session, domain: 'localhost', path: '/' },
 	]);
 	const memberPage = await ctx.newPage();
-	await memberPage.goto(`http://localhost:5173/maps/${mapId}`);
+	await memberPage.goto(`/maps/${mapId}`);
 	await memberPage.waitForSelector('html[data-hydrated="true"]');
 
 	await memberPage
@@ -149,7 +149,7 @@ test('viewers get no write items', async ({ page, api, browser }) => {
 		{ name: 'ws_session', value: viewer.session, domain: 'localhost', path: '/' },
 	]);
 	const viewerPage = await ctx.newPage();
-	await viewerPage.goto(`http://localhost:5173/maps/${mapId}`);
+	await viewerPage.goto(`/maps/${mapId}`);
 	await viewerPage.waitForSelector('html[data-hydrated="true"]');
 
 	// Viewers can still search (route pickers), and the menu shows only read items.

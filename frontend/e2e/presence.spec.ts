@@ -53,7 +53,7 @@ test('viewers see no pilots and offline characters stay hidden', async ({ page, 
 		{ name: 'ws_session', value: viewer.session, domain: 'localhost', path: '/' },
 	]);
 	const viewerPage = await viewerCtx.newPage();
-	await viewerPage.goto(`http://localhost:5173/maps/${mapId}`);
+	await viewerPage.goto(`/maps/${mapId}`);
 	await viewerPage.waitForSelector('html[data-hydrated="true"]');
 	await expect(viewerPage.getByTestId('system-node').filter({ hasText: 'Jita' })).toBeVisible();
 	await expect(viewerPage.getByTestId('pilots-row')).toHaveCount(0);

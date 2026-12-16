@@ -216,7 +216,7 @@ test('lists what the map has written down, also after the system is gone', async
 		{ name: 'ws_session', value: viewer.session, domain: 'localhost', path: '/' },
 	]);
 	const viewerPage = await ctx.newPage();
-	await viewerPage.goto(`http://localhost:5173/maps/${mapId}`);
+	await viewerPage.goto(`/maps/${mapId}`);
 	await viewerPage.waitForSelector('html[data-hydrated="true"]');
 	await viewerPage.getByTestId('intel-trigger').click();
 	await expect(viewerPage.getByTestId('intel-section-systems')).toBeVisible();

@@ -87,7 +87,7 @@ test('a private map is not readable by a link that was never made', async ({ bro
 	expect(direct?.status()).toBe(404);
 
 	// And a guessed token.
-	const guessed = await guestPage.goto('http://localhost:5173/share/not-a-real-token');
+	const guessed = await guestPage.goto('/share/not-a-real-token');
 	expect(guessed?.status()).toBe(404);
 
 	await guest.close();
@@ -109,7 +109,7 @@ test('a public map needs no link at all', async ({ browser, api }) => {
 	// The key to the map never travels to somebody who could not mint one.
 	expect(body.map.share_token ?? null).toBeNull();
 
-	await guestPage.goto(`http://localhost:5173/maps/${mapId}`);
+	await guestPage.goto(`/maps/${mapId}`);
 	await guestPage.waitForSelector('html[data-hydrated="true"]');
 	await expect(guestPage.getByTestId('system-node')).toHaveCount(2);
 

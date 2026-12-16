@@ -1,5 +1,6 @@
 import { chromium, request } from '@playwright/test';
 
+import { BASE_URL } from '../playwright.config';
 import { E2E_CHARACTER_ID, E2E_SESSION, ensureIdentity } from './db';
 import { createdId } from './fixtures';
 
@@ -29,7 +30,7 @@ async function warmUp() {
 	const mapId = await createdId(await api.post('/api/maps', { data: { name: 'E2E Warm-up' } }));
 
 	const browser = await chromium.launch();
-	const context = await browser.newContext({ baseURL: 'http://localhost:5173' });
+	const context = await browser.newContext({ baseURL: BASE_URL });
 	await context.addCookies([
 		{ name: 'ws_session', value: E2E_SESSION, domain: 'localhost', path: '/' },
 	]);

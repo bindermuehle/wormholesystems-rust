@@ -163,7 +163,7 @@ test('nothing is polled while the server is down, and it resumes when it returns
 		});
 
 		// The page holds the socket open, which is what marks the user active enough to poll.
-		await page.goto(`http://localhost:5173/maps/${mapId}?system=${J122515}`);
+		await page.goto(`/maps/${mapId}?system=${J122515}`);
 		await page.waitForSelector('html[data-hydrated="true"]');
 		await page.waitForSelector('[data-testid="panel-grid"]');
 		await expect.poll(position, { timeout: 20_000 }).toBe(J122515);
@@ -290,7 +290,7 @@ test('a pilot moving shows up on everyone else\u2019s map, not just their own', 
 	const page = await ctx.newPage();
 
 	try {
-		await page.goto(`http://localhost:5173/maps/${mapId}?system=${J122515}`);
+		await page.goto(`/maps/${mapId}?system=${J122515}`);
 		await page.waitForSelector('html[data-hydrated="true"]');
 		await page.waitForSelector('[data-testid="panel-grid"]');
 
@@ -429,7 +429,7 @@ test('the poller drives the whole jump, from ESI to the prompt', async ({
 	const page = await ctx.newPage();
 	// Opening the map is also what marks the user active: the poller ignores anyone whose
 	// last activity is over five minutes old, so without a page open nothing is polled.
-	await page.goto(`http://localhost:5173/maps/${mapId}?system=${J122515}`);
+	await page.goto(`/maps/${mapId}?system=${J122515}`);
 	await page.waitForSelector('html[data-hydrated="true"]');
 	await page.waitForSelector('[data-testid="panel-grid"]');
 

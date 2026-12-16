@@ -167,7 +167,7 @@ test('a viewer sees the roles but cannot change them', async ({ page, api }) => 
 		{ name: 'ws_session', value: viewer.session, domain: 'localhost', path: '/' },
 	]);
 	const viewerPage = await ctx.newPage();
-	await viewerPage.goto(`http://localhost:5173/maps/${mapId}/settings/access`);
+	await viewerPage.goto(`/maps/${mapId}/settings/access`);
 	await viewerPage.waitForSelector('html[data-hydrated="true"]');
 
 	await expect(viewerPage.getByTestId('access-list').getByText('E2E Pilot')).toBeVisible();
@@ -195,7 +195,7 @@ test('a manager runs the general settings, and only the owner gets the danger zo
 		{ name: 'ws_session', value: manager.session, domain: 'localhost', path: '/' },
 	]);
 	const managerPage = await ctx.newPage();
-	await managerPage.goto(`http://localhost:5173/maps/${mapId}/settings`);
+	await managerPage.goto(`/maps/${mapId}/settings`);
 	await managerPage.waitForSelector('html[data-hydrated="true"]');
 
 	await managerPage.getByTestId('map-name-input').fill('E2E Managed');

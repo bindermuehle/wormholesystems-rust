@@ -57,7 +57,7 @@ export { expect } from '@playwright/test';
 
 /** The session the page's browser context signs in with. */
 async function pageSession(page: Page): Promise<string> {
-	const cookies = await page.context().cookies('http://localhost:5173');
+	const cookies = await page.context().cookies();
 	return cookies.find((c) => c.name === 'ws_session')?.value ?? E2E_SESSION;
 }
 

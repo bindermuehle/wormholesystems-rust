@@ -69,7 +69,7 @@ test('notes match for members and stay hidden from viewers', async ({ page, api 
 		{ name: 'ws_session', value: viewer.session, domain: 'localhost', path: '/' },
 	]);
 	const viewerPage = await ctx.newPage();
-	await viewerPage.goto(`http://localhost:5173/maps/${mapId}`);
+	await viewerPage.goto(`/maps/${mapId}`);
 	await viewerPage.waitForSelector('html[data-hydrated="true"]');
 	await viewerPage.getByTestId('palette-trigger').click();
 	await viewerPage.getByPlaceholder('System, alias, occupier or notes…').fill('hauler perch');

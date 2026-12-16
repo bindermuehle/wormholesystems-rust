@@ -1,6 +1,6 @@
 import { defineConfig } from '@playwright/test';
 
-import e2e from './playwright.config';
+import e2e, { BASE_URL } from './playwright.config';
 
 // The demo is written straight into the tables as well as through the API, so both have to
 // be the e2e database, never the one a dev stack keeps its real maps in.
@@ -17,7 +17,7 @@ export default defineConfig({
 	timeout: 300_000,
 	expect: { timeout: 15_000 },
 	use: {
-		baseURL: 'http://localhost:5173',
+		baseURL: BASE_URL,
 		deviceScaleFactor: 2,
 		reducedMotion: 'reduce',
 	},

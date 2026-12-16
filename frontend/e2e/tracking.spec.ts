@@ -51,7 +51,7 @@ async function openAsPilot(
 		{ name: 'ws_session', value: identity.session, domain: 'localhost', path: '/' },
 	]);
 	const page = await ctx.newPage();
-	await page.goto(`http://localhost:5173/maps/${mapId}?system=${startSystem}`);
+	await page.goto(`/maps/${mapId}?system=${startSystem}`);
 	await page.waitForSelector('html[data-hydrated="true"]');
 	await page.waitForSelector('[data-testid="panel-grid"]');
 	// And wait until the page knows where the pilot already is. The tracker calls a move a

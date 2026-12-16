@@ -381,7 +381,7 @@ test('viewers see the watchlist read-only', async ({ page, api, browser }) => {
 		{ name: 'ws_session', value: viewer.session, domain: 'localhost', path: '/' },
 	]);
 	const viewerPage = await ctx.newPage();
-	await viewerPage.goto(`http://localhost:5173/maps/${mapId}`);
+	await viewerPage.goto(`/maps/${mapId}`);
 	await viewerPage.waitForSelector('html[data-hydrated="true"]');
 
 	const row = viewerPage.getByTestId('watchlist-row');
