@@ -5,6 +5,7 @@
 import type { IntelKind } from '$lib/api/types/IntelKind';
 import type { SystemSearchResult } from '$lib/api/types/SystemSearchResult';
 import type { StructureLink } from '$lib/map/structure-intel';
+import { isWormholeClass } from '$lib/map/classes';
 import { emptyFilter, type SystemFilter, type TypeFilter } from '$lib/map/wormhole-space';
 
 export type IntelSection = 'systems' | 'intel' | 'structures' | 'wormholes';
@@ -112,6 +113,26 @@ export class IntelBrowser {
 		this.systems = { ...emptyFilter(), term: system.name };
 		this.system = system;
 		this.section = 'systems';
+	}
+
+	/** Where a system is read about: only wormhole systems are in the first section. */
+	sectionFor(system: SystemSearchResult): IntelSection {
+		return isWormholeClass(system.wormhole_class_id) ? 'systems' : 'intel';
+	}
+
+	/** Open the dialog on a system, or go there when it is open already. */
+	openOn(system: SystemSearchResult) {
+		const wasOpen = this.open;
+		if (this.sectionFor(system) === 'systems') this.showSystem(system);
+		else {
+			this.#leave();
+			this.notes = { ...emptyNotes(), term: system.name };
+			this.noted = system;
+			this.section = 'intel';
+		}
+		// From the map there is nowhere in the dialog to go back to.
+		if (!wasOpen) this.#trail = [];
+		this.open = true;
 	}
 
 	showType(code: string) {

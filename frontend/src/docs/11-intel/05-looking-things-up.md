@@ -6,6 +6,8 @@ title: Looking things up
 
 The **Intel** button next to the search, or `Cmd+I` (`Ctrl+I`), opens one place to look up wormhole space and everything your map has written down. Pick a section on the left, filter at the top, and click a row to read about it on the right.
 
+**Open in Intel** in a system's right-click menu takes you straight to that system: a wormhole system under Wormhole systems, any other under Our intel, where members see what the map knows about it.
+
 Closing it keeps your search, so you can check the chain and come back.
 
 Some things lead to another section, like a static to its wormhole type. The arrow at the top (or `Alt+Left`) then takes you back to where you were, with the same search and the same system picked. Picking a section on the left starts it over.

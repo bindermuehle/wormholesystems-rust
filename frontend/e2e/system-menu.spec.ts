@@ -7,6 +7,7 @@ import { createIdentity, grantAccess } from './db';
 // and the rally toggle.
 
 const JITA = 30000142;
+const J122515 = 31001882; // C5 wormhole
 const PERIMETER = 30000144;
 
 test('route rows open the system menu with external links', async ({ page, api }) => {
@@ -108,6 +109,29 @@ test('wormhole rows hide Jump Range; route planner sets the origin', async ({ pa
 	await page.getByRole('menuitem', { name: 'Set as origin' }).click();
 	await page.keyboard.press('Escape'); // close the search dialog
 	await expect(page.getByTestId('system-picker-origin')).toContainText('J122515');
+});
+
+test('a system opens in the intel dialog from its node', async ({ page, api }) => {
+	const mapId = await createMap(api, 'E2E MenuIntel');
+	await addSystem(api, mapId, J122515, { x: 200, y: 200 });
+	await addSystem(api, mapId, JITA, { x: 500, y: 200 });
+	await gotoApp(page, `/maps/${mapId}`);
+	const dialog = page.getByTestId('intel-dialog');
+	const node = (name: string) => page.getByTestId('system-node').filter({ hasText: name });
+
+	await node('J122515').click({ button: 'right' });
+	await page.getByTestId('menu-open-intel').click();
+	await expect(dialog.getByTestId('intel-section-systems')).toHaveAttribute('aria-current', 'page');
+	await expect(dialog.getByTestId('intel-system-detail')).toContainText('J122515');
+	await expect(dialog.getByTestId('intel-back')).toHaveCount(0);
+	await page.keyboard.press('Escape');
+	await expect(dialog).toHaveCount(0);
+
+	// Known space is not among the wormhole systems, but the map's notes on it are.
+	await node('Jita').click({ button: 'right' });
+	await page.getByTestId('menu-open-intel').click();
+	await expect(dialog.getByTestId('intel-section-intel')).toHaveAttribute('aria-current', 'page');
+	await expect(dialog.getByTestId('intel-system-detail')).toContainText('Jita');
 });
 
 test('waypoint submenu is disabled without online characters', async ({ api, browser }) => {

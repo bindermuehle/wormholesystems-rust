@@ -50,4 +50,19 @@ describe('IntelBrowser', () => {
 		expect(intel.notes.term).toBe('');
 		expect(intel.cameFrom).toBeNull();
 	});
+
+	it('opens on a system from the map, with nothing to go back to', () => {
+		const intel = new IntelBrowser();
+		const wormhole = { ...system(1, 'J1'), wormhole_class_id: 5 };
+		const jita = { ...system(2, 'Jita'), wormhole_class_id: 7 };
+		intel.start('wormholes');
+		intel.openOn(wormhole);
+		expect([intel.open, intel.section, intel.system?.id]).toEqual([true, 'systems', 1]);
+		expect(intel.cameFrom).toBeNull();
+
+		// From within the dialog there is.
+		intel.openOn(jita);
+		expect([intel.section, intel.noted?.id, intel.notes.term]).toEqual(['intel', 2, 'Jita']);
+		expect(intel.cameFrom).toBe('systems');
+	});
 });
