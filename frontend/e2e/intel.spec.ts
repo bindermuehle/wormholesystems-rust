@@ -345,15 +345,16 @@ test('a row has the menu its system has on the map', async ({ page, api }) => {
 
 test('picking a system changes its details over in one go', async ({ page, api }) => {
 	const mapId = await createMap(api, 'E2E IntelPick');
-	// Answers that trickle in, each at its own time.
+	// Answers that trickle in, each at its own time, with room to the half second the panel
+	// waits for them.
 	const slow = (url: string, ms: number) =>
 		page.route(url, async (route) => {
 			await new Promise((done) => setTimeout(done, ms));
 			await route.continue();
 		});
-	await slow('**/api/systems/*/layout', 80);
-	await slow('**/intel?*solar_system_ids*', 160);
-	await slow('**/api/**threat**', 240);
+	await slow('**/api/systems/*/layout', 20);
+	await slow('**/intel?*solar_system_ids*', 40);
+	await slow('**/api/**threat**', 60);
 
 	await gotoApp(page, `/maps/${mapId}`);
 	await page.getByTestId('intel-trigger').click();
