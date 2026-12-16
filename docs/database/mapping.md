@@ -386,7 +386,8 @@ their jumps land), reads Viewer+; every change publishes
 | `map_id` | fk maps | the root |
 | `structure_id` | bigint, null | EVE's id, for one that came from a pilot's items or a pasted link |
 | `vouched` | bool | a member has shown they know that id, so the map sees what ESI said about it |
-| `solar_system_id`, `type_id`, `name`, `owner`, `notes` | null | as members wrote them; notes are markdown |
+| `solar_system_id`, `type_id`, `name`, `notes` | null | as members wrote them; notes are markdown |
+| `owner_corporation_id`, `owner_alliance_id` | fk, null | who members say owns it, at most one of the two |
 | `gone_at` | timestamptz, null | a member marked it as gone |
 | `created_at`, `created_by`, `updated_at`, `updated_by` | | who wrote it and who changed it last |
 

@@ -1,6 +1,7 @@
 use serde::Deserialize;
 
 use super::{EsiClient, Result};
+use crate::organizations::OrganizationKind;
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct Corporation {
@@ -56,7 +57,59 @@ pub struct UniverseName {
     pub category: String,
 }
 
+/// What has exactly a name, of the kinds we ask about.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct Named {
+    corporations: Vec<NamedId>,
+    alliances: Vec<NamedId>,
+}
+
+#[derive(Debug, Deserialize)]
+struct NamedId {
+    id: i64,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct Found {
+    corporation: Vec<i64>,
+    alliance: Vec<i64>,
+}
+
 impl EsiClient {
+    /// The corporations and the alliances with exactly this name, upper and lower case alike.
+    pub async fn ids_named(&self, name: &str) -> Result<(Vec<i64>, Vec<i64>)> {
+        let named: Named = self.post_json("/universe/ids", &[name], None).await?;
+        let ids = |of: Vec<NamedId>| of.into_iter().map(|n| n.id).collect();
+        Ok((ids(named.corporations), ids(named.alliances)))
+    }
+
+    /// Those whose name contains `term`, at least three letters. Needs
+    /// `esi-search.search_structures.v1`. One kind at a time: the spec does not say how it
+    /// wants several.
+    pub async fn search(
+        &self,
+        token: &str,
+        character_id: i64,
+        kind: OrganizationKind,
+        term: &str,
+    ) -> Result<Vec<i64>> {
+        let path = format!("/characters/{character_id}/search");
+        let request = self
+            .request(reqwest::Method::GET, &path, Some(token))
+            .query(&[("categories", kind.as_str()), ("search", term)]);
+        let found: Found = self
+            .send_checked(request, Some(token))
+            .await?
+            .json()
+            .await?;
+        Ok(match kind {
+            OrganizationKind::Corporation => found.corporation,
+            OrganizationKind::Alliance => found.alliance,
+        })
+    }
+
     /// Names for up to 1000 ids of any kind, in one call.
     ///
     /// The per-entity endpoints return far more (a corporation's ticker, a character's

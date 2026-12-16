@@ -7293,6 +7293,95 @@
         ]
       }
     },
+    "/api/organizations/lookup": {
+      "get": {
+        "tags": [
+          "reference"
+        ],
+        "summary": "`GET /api/organizations/lookup?q=`: the same search after asking EVE for the ones the app\ndoes not know yet. By part of a name if one of the caller's characters granted\n`esi-search.search_structures.v1`, otherwise only for this exact name. From three letters.",
+        "operationId": "lookup_organizations",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "What to look for; at least two characters.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationLookup"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/organizations/search": {
+      "get": {
+        "tags": [
+          "reference"
+        ],
+        "summary": "`GET /api/organizations/search?q=`: the player corporations and alliances the app knows\nwhose name or ticker contains it, best match first. Fast enough for every keystroke.",
+        "operationId": "search_organizations",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "What to look for; at least two characters.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Organization"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/reference-counts": {
       "get": {
         "tags": [
@@ -9845,6 +9934,17 @@
             "type": "integer",
             "format": "int64"
           },
+          "owner": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Organization",
+                "description": "Who owns it, as written by members or else as ESI says."
+              }
+            ]
+          },
           "shared_by_me": {
             "type": "boolean",
             "description": "Whether the viewer lets the map know of their items in it, also while there are none."
@@ -12153,6 +12253,88 @@
             ],
             "format": "int64",
             "description": "That character's id, for a portrait. Gone with the name."
+          }
+        }
+      },
+      "Organization": {
+        "type": "object",
+        "required": [
+          "kind",
+          "id",
+          "name",
+          "ticker"
+        ],
+        "properties": {
+          "alliance": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "alliance_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The alliance a corporation is in."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/OrganizationKind"
+          },
+          "name": {
+            "type": "string"
+          },
+          "ticker": {
+            "type": "string"
+          }
+        }
+      },
+      "OrganizationKind": {
+        "type": "string",
+        "enum": [
+          "corporation",
+          "alliance"
+        ]
+      },
+      "OrganizationLookup": {
+        "type": "object",
+        "description": "What EVE had to add to a search.",
+        "required": [
+          "organizations",
+          "by_part"
+        ],
+        "properties": {
+          "by_part": {
+            "type": "boolean",
+            "description": "Whether EVE could search by part of a name, which takes a character that granted it.\nOtherwise it was only asked for this exact name."
+          },
+          "organizations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Organization"
+            },
+            "description": "Everything that matches by now, best first."
+          }
+        }
+      },
+      "OrganizationRef": {
+        "type": "object",
+        "required": [
+          "kind",
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/OrganizationKind"
           }
         }
       },
@@ -14778,11 +14960,15 @@
             "description": "Markdown."
           },
           "owner": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Who owns it, free text."
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OrganizationRef",
+                "description": "Who owns it. One that was never looked up is not known here, see\n[`crate::organizations::lookup`]."
+              }
+            ]
           },
           "solar_system_id": {
             "type": [

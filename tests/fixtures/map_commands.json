@@ -54,8 +54,8 @@
   {"command": "unlink_signature", "map_id": 1, "signature_pk": 1},
   {"command": "update_connection_jump", "map_id": 1, "jump_pk": 2, "direction": "inbound", "ship_type_id": 587, "mass": 300000000},
   {"command": "update_signature", "map_id": 1, "signature_pk": 1, "signature_id": "FAR-001", "group": "wormhole", "signature_type_id": 510, "name": null, "size": "medium", "mass_status": "reduced", "time_status": "eol"},
-  {"command": "add_map_structure", "map_id": 1, "structure_id": 1026660410904, "fields": {"solar_system_id": 31000103, "type_id": 35832, "name": "Evil Lair", "owner": "Evictors", "notes": "Timer at downtime", "gone": false}},
+  {"command": "add_map_structure", "map_id": 1, "structure_id": 1026660410904, "fields": {"solar_system_id": 31000103, "type_id": 35832, "name": "Evil Lair", "owner": {"kind": "corporation", "id": 98000777}, "notes": "Timer at downtime", "gone": false}},
   {"command": "update_map_structure", "map_id": 1, "id": 4, "fields": {"solar_system_id": 31000103, "type_id": null, "name": "Evil Lair", "owner": null, "notes": null, "gone": true}, "expected": "2026-12-16T19:20:41.118302Z"},
   {"command": "remove_map_structure", "map_id": 1, "id": 4},
-  {"command": "restore_map_structure", "map_id": 1, "structure": {"id": 4, "structure_id": 1026660410904, "solar_system_id": 31000103, "type_id": 35832, "name": "Evil Lair", "owner": "Evictors", "notes": "Timer at downtime", "gone_at": "2026-12-16T19:20:41.118302Z", "created_at": "2026-12-16T18:20:41.118302Z", "created_by": 1001, "updated_at": "2026-12-16T19:20:41.118302Z", "updated_by": 1002}}
+  {"command": "restore_map_structure", "map_id": 1, "structure": {"id": 4, "structure_id": 1026660410904, "solar_system_id": 31000103, "type_id": 35832, "name": "Evil Lair", "owner_corporation_id": null, "owner_alliance_id": 99000777, "notes": "Timer at downtime", "gone_at": "2026-12-16T19:20:41.118302Z", "created_at": "2026-12-16T18:20:41.118302Z", "created_by": 1001, "updated_at": "2026-12-16T19:20:41.118302Z", "updated_by": 1002}}
 ]

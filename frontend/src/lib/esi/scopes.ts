@@ -9,6 +9,7 @@ import FuelIcon from '@lucide/svelte/icons/fuel';
 import MapPinIcon from '@lucide/svelte/icons/map-pin';
 import PackageIcon from '@lucide/svelte/icons/package';
 import RouteIcon from '@lucide/svelte/icons/route';
+import SearchIcon from '@lucide/svelte/icons/search';
 import ShieldIcon from '@lucide/svelte/icons/shield';
 import ZapIcon from '@lucide/svelte/icons/zap';
 import type { Component } from 'svelte';
@@ -19,6 +20,7 @@ export const NOTIFICATIONS_SCOPE = 'esi-characters.read_notifications.v1';
 export const CORPORATION_STRUCTURES_SCOPE = 'esi-corporations.read_structures.v1';
 
 export const ASSETS_SCOPE = 'esi-assets.read_assets.v1';
+export const SEARCH_SCOPE = 'esi-search.search_structures.v1';
 
 export interface EsiScope {
 	scope: string;
@@ -106,6 +108,16 @@ export const OPTIONAL_SCOPES: EsiScope[] = [
 			'structure still stands. Only which structures is kept, never what you own, and only ' +
 			'you see the list until you add a structure to a map.',
 		icon: PackageIcon,
+	},
+	{
+		scope: SEARCH_SCOPE,
+		name: 'Search',
+		blurb: 'Finds any corporation or alliance by part of its name.',
+		body:
+			"Searches EVE as you when you pick a structure's owner, so one nobody here has met yet " +
+			'turns up by part of its name. Without it you type the full name. EVE calls this ' +
+			'permission searching for structures; it is only used for corporations and alliances.',
+		icon: SearchIcon,
 	},
 ];
 

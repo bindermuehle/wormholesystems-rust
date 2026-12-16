@@ -14,10 +14,12 @@ pub enum Scope {
     ReadCorporationStructures,
     /// Optional: where a character has items, for the structures that still stand.
     ReadAssets,
+    /// Optional: searching EVE by part of a name, for corporations and alliances.
+    SearchEve,
 }
 
 impl Scope {
-    pub const ALL: [Scope; 8] = [
+    pub const ALL: [Scope; 9] = [
         Scope::ReadLocation,
         Scope::ReadShipType,
         Scope::ReadOnline,
@@ -26,6 +28,7 @@ impl Scope {
         Scope::ReadNotifications,
         Scope::ReadCorporationStructures,
         Scope::ReadAssets,
+        Scope::SearchEve,
     ];
 
     /// What sign-in asks for, and what a character is warned about lacking. The rest are
@@ -51,6 +54,7 @@ impl Scope {
             Scope::ReadNotifications => "esi-characters.read_notifications.v1",
             Scope::ReadCorporationStructures => "esi-corporations.read_structures.v1",
             Scope::ReadAssets => "esi-assets.read_assets.v1",
+            Scope::SearchEve => "esi-search.search_structures.v1",
         }
     }
 

@@ -206,18 +206,8 @@ pub async fn confirm_for(
     structure_id: i64,
 ) -> bool {
     let ask = async {
-        let characters = sqlx::query_scalar!(
-            "select distinct c.id from characters c
-             join esi_tokens t on t.character_id = c.id and t.rejected_at is null
-             join esi_token_scopes ts on ts.token_id = t.id
-             join esi_scopes s on s.id = ts.scope_id
-             where c.user_id = $1 and s.name = $2
-             limit 5",
-            user_id,
-            Scope::ReadStructures.as_str(),
-        )
-        .fetch_all(pool)
-        .await?;
+        let characters =
+            crate::identity::characters::with_scope(pool, user_id, Scope::ReadStructures).await?;
         let tokens_of = PgTokenStore::new(pool.clone());
         for id in characters {
             let wanted = [Scope::ReadStructures];

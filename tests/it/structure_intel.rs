@@ -23,6 +23,7 @@ use wormholesystems::maps::structure_intel::{
     add_linked, list, mine, seed, unseed,
 };
 use wormholesystems::maps::{Actor, MapError, Role, run};
+use wormholesystems::organizations::{OrganizationKind, OrganizationRef};
 
 const STRUCTURE: i64 = 1_026_660_410_904;
 const LOCKED: i64 = 1_026_660_410_905;
@@ -321,12 +322,29 @@ async fn one_written_down_by_hand_is_edited_removed_and_put_back() {
         add(&pool, w.owner, w.map_id, nowhere).await,
         Err(MapError::Validation(_))
     ));
-    let id = add(&pool, w.owner, w.map_id, named("  Evil Lair "))
-        .await
-        .unwrap();
+    let owned = StructureFields {
+        owner: Some(OrganizationRef {
+            kind: OrganizationKind::Corporation,
+            id: 2001,
+        }),
+        ..named("  Evil Lair ")
+    };
+    let id = add(&pool, w.owner, w.map_id, owned).await.unwrap();
     let before = list(&pool, w.map_id, w.owner.user_id).await.unwrap();
     assert_eq!(before[0].fields.name.as_deref(), Some("Evil Lair"));
     assert_eq!(before[0].system.as_ref().unwrap().name, "Jita");
+    assert_eq!(before[0].owner.as_ref().unwrap().name, "Corp 2001");
+    let stranger = StructureFields {
+        owner: Some(OrganizationRef {
+            kind: OrganizationKind::Alliance,
+            id: 2001,
+        }),
+        ..named("Evil Lair")
+    };
+    assert!(matches!(
+        add(&pool, w.owner, w.map_id, stranger).await,
+        Err(MapError::Validation(_))
+    ));
 
     let edit = |name: &str| UpdateMapStructure {
         map_id: w.map_id,

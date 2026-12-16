@@ -22,6 +22,7 @@ pub mod intel;
 pub mod killmails;
 pub mod maps;
 pub mod naming;
+pub mod organizations;
 pub mod reference;
 pub mod search;
 pub mod signatures;
@@ -348,6 +349,7 @@ fn areas() -> OpenApiRouter<AppState> {
         .merge(access::routes())
         .merge(history::routes())
         .merge(killmails::routes())
+        .merge(organizations::routes())
         .merge(structure_intel::routes())
         .merge(structures::routes())
         .merge(tracking::routes())

@@ -306,6 +306,17 @@ export const q = {
 			queryKey: ['search', 'ships', term],
 			queryFn: ({ signal }) => api.searchShips(term, signal),
 		}),
+	searchOrganizations: (term: string) =>
+		queryOptions({
+			queryKey: ['search', 'organizations', term],
+			queryFn: ({ signal }) => api.searchOrganizations(term, signal),
+		}),
+	/** The same after asking EVE, so slower. */
+	lookupOrganizations: (term: string) =>
+		queryOptions({
+			queryKey: ['search', 'organizations-in-eve', term],
+			queryFn: ({ signal }) => api.lookupOrganizations(term, signal),
+		}),
 	searchAccessSubjects: (term: string) =>
 		queryOptions({
 			queryKey: ['search', 'access-subjects', term],

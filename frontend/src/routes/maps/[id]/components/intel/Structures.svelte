@@ -67,9 +67,9 @@
 			typeName: s.type_name,
 			name: structureName(s),
 			system: s.system,
-			owner: s.fields.owner ?? s.facts.owner,
+			owner: s.owner?.name ?? null,
 			status: structureStatus(s, now),
-			more: s.fields.notes,
+			more: [s.owner?.ticker, s.owner?.alliance, s.fields.notes].filter(Boolean).join(' '),
 		})),
 	);
 	// What members' corporations own is on the list too, without writing it down again.

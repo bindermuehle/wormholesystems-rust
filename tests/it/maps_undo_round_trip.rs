@@ -252,7 +252,7 @@ async fn scene(pool: &PgPool, actor: Actor, ghosts: Ghosts) -> Scene {
 
     run(
         json!({"command": "add_map_structure", "map_id": map_id, "structure_id": null,
-               "fields": {"solar_system_id": SYS_A, "name": "Evil Lair", "owner": "Evictors",
+               "fields": {"solar_system_id": SYS_A, "name": "Evil Lair", "owner": {"kind": "corporation", "id": 2001},
                           "notes": "Timer at downtime", "gone": false}}),
     )
     .await;

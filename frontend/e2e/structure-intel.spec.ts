@@ -22,6 +22,12 @@ async function leaveItem(structureId: number, missing: string | null = null) {
 
 test('writes a structure down, edits it, and takes it off again', async ({ page, api }) => {
 	const mapId = await createMap(api, 'E2E StructureIntel');
+	await withDb((db) =>
+		db.query(
+			`insert into corporations (id, name, ticker) values (98177003, 'E2E Evictors', 'E2EEV')
+			 on conflict do nothing`,
+		),
+	);
 	await gotoApp(page, `/maps/${mapId}`);
 	await page.keyboard.press('Control+i');
 	const dialog = page.getByTestId('intel-dialog');
@@ -39,7 +45,10 @@ test('writes a structure down, edits it, and takes it off again', async ({ page,
 	await form.getByTestId('structure-type').click();
 	await page.getByRole('option', { name: 'Fortizar' }).click();
 	await form.getByTestId('structure-name').fill('Evil Lair');
-	await form.getByTestId('structure-owner').fill('Evictors');
+	await form.getByTestId('structure-owner').click();
+	await page.getByTestId('structure-owner-search').fill('E2E Evictors');
+	await page.getByTestId('organization-result').filter({ hasText: 'E2E Evictors' }).click();
+	await expect(form.getByTestId('structure-owner')).toContainText('E2E Evictors [E2EEV]');
 	await form.getByTestId('structure-notes').fill('Timer at **downtime**');
 	// Half written, so neither Escape nor another row drops it.
 	await page.keyboard.press('Escape');
@@ -49,6 +58,7 @@ test('writes a structure down, edits it, and takes it off again', async ({ page,
 	const detail = dialog.getByTestId('structure-detail');
 	await expect(detail).toContainText('Evil Lair');
 	await expect(detail).toContainText('Fortizar');
+	await expect(detail.getByTestId('structure-owned-by')).toContainText('E2E Evictors');
 	await expect(detail.locator('strong')).toHaveText('downtime');
 	await expect(rows).toHaveCount(1);
 	await expect(rows).toContainText('J122515');
@@ -194,4 +204,38 @@ test('a link can be added later, and only the right one', async ({ page, api }) 
 	await detail.getByTestId('structure-edit').click();
 	await paste(form.getByTestId('structure-name'), link(structureId + 1));
 	await expect(form.getByTestId('structure-link-problem')).toContainText('another structure');
+});
+
+test('an owner nobody has met is looked up in EVE', async ({ page, api }) => {
+	const mapId = await createMap(api, 'E2E StructureOwner');
+	// From an earlier run: it has to be unknown again.
+	await withDb((db) =>
+		db.query(
+			'update map_structures set owner_corporation_id = null where owner_corporation_id = 98177002',
+		),
+	);
+	await withDb((db) => db.query('delete from corporations where id = 98177002'));
+	await gotoApp(page, `/maps/${mapId}`);
+	await page.keyboard.press('Control+i');
+	const dialog = page.getByTestId('intel-dialog');
+	await dialog.getByTestId('intel-section-structures').click();
+	await dialog.getByTestId('structures-add').click();
+	const form = dialog.getByTestId('structure-form');
+	const results = page.getByTestId('organization-result');
+	await form.getByTestId('structure-owner').click();
+	const search = page.getByTestId('structure-owner-search');
+	await search.fill('e2e looked');
+	// Part of a name takes a permission this character has not granted.
+	await expect(page.getByTestId('grant-search-eve')).toBeVisible();
+	await expect(results).toHaveCount(0);
+	await search.fill('e2e looked up corp');
+	await expect(results).toHaveCount(1);
+	// The keyboard is enough.
+	await page.keyboard.press('Enter');
+	await expect(form.getByTestId('structure-owner')).toContainText('E2E Looked Up Corp [E2ELK]');
+
+	// Known from now on, so a part of it does.
+	await form.getByTestId('structure-owner').click();
+	await search.fill('looked up');
+	await expect(results).toHaveCount(1);
 });

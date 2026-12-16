@@ -1,0 +1,66 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select o.kind as \"kind!: OrganizationKind\", o.id as \"id!\", o.name as \"name!\",\n                  o.ticker as \"ticker!\", o.alliance_id, a.name as \"alliance?\"\n           from (\n               select 'alliance' as kind, id, name, ticker, null::bigint as alliance_id\n               from alliances where name ilike $1 or ticker ilike $1\n               union all\n               select 'corporation', id, name, ticker, alliance_id\n               from corporations where (name ilike $1 or ticker ilike $1) and id >= 2000000\n           ) o\n           left join alliances a on a.id = o.alliance_id\n           order by (lower(o.name) = lower($3) or lower(o.ticker) = lower($3)) desc,\n                    (o.name ilike $2) desc, (o.ticker ilike $2) desc,\n                    length(o.name), o.name, o.kind\n           limit $4",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "kind!: OrganizationKind",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "id!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "name!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "ticker!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "alliance_id",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "alliance?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "alliances",
+            "name": "name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      false
+    ]
+  },
+  "hash": "d134df81c4e334c820cd6bfc26e38db5df61e7bdc24e3961ec762491712ff9b1"
+}

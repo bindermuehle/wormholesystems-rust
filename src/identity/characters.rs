@@ -231,6 +231,23 @@ pub async fn granted_scopes(pool: &PgPool, character_id: i64) -> Result<Vec<Scop
     Ok(names.iter().filter_map(|n| Scope::parse(n)).collect())
 }
 
+/// The user's characters that granted `scope` and whose token still works. At most five: one
+/// is enough for what they are asked.
+pub async fn with_scope(pool: &PgPool, user_id: i64, scope: Scope) -> sqlx::Result<Vec<i64>> {
+    sqlx::query_scalar!(
+        "select distinct c.id from characters c
+         join esi_tokens t on t.character_id = c.id and t.rejected_at is null
+         join esi_token_scopes ts on ts.token_id = t.id
+         join esi_scopes s on s.id = ts.scope_id
+         where c.user_id = $1 and s.name = $2
+         limit 5",
+        user_id,
+        scope.as_str(),
+    )
+    .fetch_all(pool)
+    .await
+}
+
 /// Every ESI permission the app can use, and whether this character has granted it.
 /// Always the full list, so the UI can show what is missing.
 pub async fn scopes(pool: &PgPool, character_id: i64) -> Result<Vec<ScopeStatus>> {

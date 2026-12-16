@@ -18,6 +18,7 @@ pub mod integrations;
 pub mod killmails;
 pub mod maps;
 pub mod oauth_flow;
+pub mod organizations;
 pub mod pilots;
 pub mod realtime;
 pub mod retention;

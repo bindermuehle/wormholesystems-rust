@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select distinct c.id from characters c\n             join esi_tokens t on t.character_id = c.id and t.rejected_at is null\n             join esi_token_scopes ts on ts.token_id = t.id\n             join esi_scopes s on s.id = ts.scope_id\n             where c.user_id = $1 and s.name = $2\n             limit 5",
+  "query": "select distinct c.id from characters c\n         join esi_tokens t on t.character_id = c.id and t.rejected_at is null\n         join esi_token_scopes ts on ts.token_id = t.id\n         join esi_scopes s on s.id = ts.scope_id\n         where c.user_id = $1 and s.name = $2\n         limit 5",
   "describe": {
     "columns": [
       {
@@ -25,5 +25,5 @@
       false
     ]
   },
-  "hash": "05c6ade55a3788079c7c77bc5c18e217dd49e8a737700fe2617ca3cfc823a078"
+  "hash": "867cab2d53ee96bb9b2d7a2b75ecc4f922d82aae6072d42814a2eb6fb497f387"
 }

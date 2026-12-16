@@ -5,6 +5,7 @@
 
 	import { api } from '$lib/api/client';
 	import type { KnownStructure } from '$lib/api/types/KnownStructure';
+	import type { Organization } from '$lib/api/types/Organization';
 	import type { StructureFields } from '$lib/api/types/StructureFields';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
@@ -19,6 +20,7 @@
 	import type { MapState } from '../../state/map-state.svelte';
 	import type { StructureSave } from '../../state/structure-intel';
 	import { pickerSuggestions } from '../panels/navigation/suggestions';
+	import OrganizationCombobox from '../pickers/OrganizationCombobox.svelte';
 	import SystemCombobox from '../pickers/SystemCombobox.svelte';
 
 	let {
@@ -57,6 +59,9 @@
 	};
 	const stored = () => ({ ...(structure?.fields ?? EMPTY) });
 	let fields = $state<StructureFields>(untrack(stored));
+	/** `fields.owner` with its name. */
+	const storedOwner = () => (structure?.fields.owner ? structure.owner : null);
+	let owner = $state.raw<Organization | null>(untrack(storedOwner));
 	// Sent along with the save, which the server refuses when someone else has saved since.
 	let base = $state(untrack(() => structure?.updated_at ?? ''));
 	let conflict = $state(false);
@@ -129,6 +134,7 @@
 
 	function loadTheirs() {
 		fields = stored();
+		owner = storedOwner();
 		base = structure?.updated_at ?? '';
 		conflict = false;
 	}
@@ -236,15 +242,19 @@
 		/>
 	</label>
 
-	<label class="flex flex-col gap-1">
+	<div class="flex flex-col gap-1">
 		<span class="text-muted-foreground">Owner</span>
-		<Input
-			bind:value={() => fields.owner ?? '', (value) => (fields.owner = value || null)}
-			maxlength={100}
+		<OrganizationCombobox
+			label="Owner"
 			placeholder={facts?.owner ?? 'Corporation or alliance'}
-			data-testid="structure-owner"
+			value={owner}
+			onpick={(picked) => {
+				owner = picked;
+				fields.owner = picked && { kind: picked.kind, id: picked.id };
+			}}
+			testid="structure-owner"
 		/>
-	</label>
+	</div>
 
 	<label class="flex flex-col gap-1">
 		<span class="text-muted-foreground">Notes</span>

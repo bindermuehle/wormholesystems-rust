@@ -94,19 +94,20 @@
 
 		<section class="flex flex-col gap-1">
 			<h3 class="text-muted-foreground">Owner</h3>
-			{#if structure.fields.owner}
-				<p>{structure.fields.owner}</p>
-			{/if}
-			{#if facts.owner_id !== null}
-				<p class="flex items-center gap-2">
-					<EveImage kind="corporation" id={facts.owner_id} class="size-5 rounded" />
-					{facts.owner}
-					{#if facts.owner_alliance_id !== null}
-						<EveImage kind="alliance" id={facts.owner_alliance_id} class="size-5 rounded" />
-						<span class="text-muted-foreground">{facts.owner_alliance}</span>
+			{#if structure.owner}
+				{@const owner = structure.owner}
+				<p class="flex flex-wrap items-center gap-2" data-testid="structure-owned-by">
+					<EveImage kind={owner.kind} id={owner.id} class="size-5 rounded" />
+					<span>{owner.name} <span class="text-muted-foreground">[{owner.ticker}]</span></span>
+					{#if owner.alliance_id !== null}
+						<EveImage kind="alliance" id={owner.alliance_id} class="size-5 rounded" />
+						<span class="text-muted-foreground">{owner.alliance}</span>
 					{/if}
 				</p>
-			{:else if !structure.fields.owner}
+				{#if facts.owner_id !== null && structure.fields.owner && facts.owner_id !== owner.id && facts.owner_alliance_id !== owner.id}
+					<p class="text-muted-foreground">EVE says {facts.owner}.</p>
+				{/if}
+			{:else}
 				<p class="text-muted-foreground/70">Unknown</p>
 			{/if}
 		</section>

@@ -54,7 +54,9 @@ The quickest way to set this up:
 2. Drag the structure into chat, send it, and copy the line.
 3. Paste it anywhere in this section. The link fills in name, type and system.
 
-Once you save, the map sees whether your items are still in there. The order does not matter: without an item it says **Waiting** until one shows up.
+Once you save, the map sees whether your items are still in there. The link does not say who owns it, so pick the corporation or alliance yourself. Start typing a name or ticker: the ones the app has met show up at once, and EVE is asked for the rest. That takes the full name, or only part of it if you grant the optional **Search** permission.
+
+The order does not matter: without an item it says **Waiting** until one shows up.
 
 **Add to this map** puts one from your own list on the map's. Its members then see one of these, though not whose items say so:
 

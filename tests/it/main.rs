@@ -64,6 +64,7 @@ mod maps_watchlist;
 mod maps_wire;
 mod oauth_flow;
 mod openapi;
+mod organizations;
 mod presence_docking;
 mod presence_offline;
 mod retention;

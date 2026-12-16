@@ -19,6 +19,7 @@ use super::command::{CommandOutput, Effect, MapCommand, Tx, run};
 use super::error::{MapError, Result};
 use super::view::{SystemSearchResult, systems_for};
 use super::{Actor, text_enum};
+use crate::organizations::{Organization, OrganizationKind, OrganizationRef};
 use crate::realtime::MapEvent;
 
 const MAX_LINE: usize = 100;
@@ -31,8 +32,9 @@ pub struct StructureFields {
     pub solar_system_id: Option<i64>,
     pub type_id: Option<i64>,
     pub name: Option<String>,
-    /// Who owns it, free text.
-    pub owner: Option<String>,
+    /// Who owns it. One that was never looked up is not known here, see
+    /// [`crate::organizations::lookup`].
+    pub owner: Option<OrganizationRef>,
     /// Markdown.
     pub notes: Option<String>,
     /// It is known to be gone.
@@ -40,6 +42,11 @@ pub struct StructureFields {
 }
 
 impl StructureFields {
+    /// The owner's id, if it is of this kind.
+    fn owner_id(&self, kind: OrganizationKind) -> Option<i64> {
+        self.owner.filter(|o| o.kind == kind).map(|o| o.id)
+    }
+
     fn cleaned(self) -> Result<Self> {
         let line = |value: Option<String>, what: &str| -> Result<Option<String>> {
             let value = value
@@ -63,7 +70,6 @@ impl StructureFields {
         }
         Ok(Self {
             name: line(self.name, "the name")?,
-            owner: line(self.owner, "the owner")?,
             notes,
             ..self
         })
@@ -121,7 +127,10 @@ pub struct StoredStructure {
     pub solar_system_id: Option<i64>,
     pub type_id: Option<i64>,
     pub name: Option<String>,
-    pub owner: Option<String>,
+    #[serde(default)]
+    pub owner_corporation_id: Option<i64>,
+    #[serde(default)]
+    pub owner_alliance_id: Option<i64>,
     pub notes: Option<String>,
     pub gone_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
@@ -147,8 +156,8 @@ fn check_id(structure_id: Option<i64>) -> Result<()> {
 async fn read_row(tx: &mut Tx<'_>, map_id: i64, id: i64) -> Result<Option<StoredStructure>> {
     Ok(sqlx::query_as!(
         StoredStructure,
-        "select id, structure_id, solar_system_id, type_id, name, owner, notes, gone_at,
-                created_at, created_by, updated_at, updated_by, vouched
+        "select id, structure_id, solar_system_id, type_id, name, owner_corporation_id,
+                owner_alliance_id, notes, gone_at, created_at, created_by, updated_at, updated_by, vouched
          from map_structures where map_id = map_root($1) and id = $2",
         map_id,
         id,
@@ -177,9 +186,14 @@ async fn check_references(tx: &mut Tx<'_>, fields: &StructureFields) -> Result<(
     let known = sqlx::query!(
         r#"select $1::bigint is null or exists(select 1 from solar_systems where id = $1)
                       as "system!",
-                  $2::bigint is null or exists(select 1 from types where id = $2) as "kind!""#,
+                  $2::bigint is null or exists(select 1 from types where id = $2) as "kind!",
+                  ($3::bigint is null or exists(select 1 from corporations where id = $3))
+                  and ($4::bigint is null or exists(select 1 from alliances where id = $4))
+                      as "owner!""#,
         fields.solar_system_id,
         fields.type_id,
+        fields.owner_id(OrganizationKind::Corporation),
+        fields.owner_id(OrganizationKind::Alliance),
     )
     .fetch_one(&mut **tx)
     .await?;
@@ -188,6 +202,11 @@ async fn check_references(tx: &mut Tx<'_>, fields: &StructureFields) -> Result<(
     }
     if !known.kind {
         return Err(MapError::Validation("unknown structure type".into()));
+    }
+    if !known.owner {
+        return Err(MapError::Validation(
+            "unknown corporation or alliance".into(),
+        ));
     }
     Ok(())
 }
@@ -210,10 +229,10 @@ pub(super) async fn apply_add_structure(tx: &mut Tx<'_>, cmd: AddMapStructure) -
     check_references(tx, &fields).await?;
     let id = sqlx::query_scalar!(
         "insert into map_structures
-             (map_id, structure_id, solar_system_id, type_id, name, owner, notes, gone_at,
-              created_by, updated_by, vouched)
-         values (map_root($1), $2, $3, $4, $5, $6, $7, case when $8 then now() end,
-                 acting_character(), acting_character(), $9)
+             (map_id, structure_id, solar_system_id, type_id, name, owner_corporation_id,
+              owner_alliance_id, notes, gone_at, created_by, updated_by, vouched)
+         values (map_root($1), $2, $3, $4, $5, $6, $7, $8, case when $9 then now() end,
+                 acting_character(), acting_character(), $10)
          on conflict (map_id, structure_id) do nothing
          returning id",
         cmd.map_id,
@@ -221,7 +240,8 @@ pub(super) async fn apply_add_structure(tx: &mut Tx<'_>, cmd: AddMapStructure) -
         fields.solar_system_id,
         fields.type_id,
         fields.name,
-        fields.owner,
+        fields.owner_id(OrganizationKind::Corporation),
+        fields.owner_id(OrganizationKind::Alliance),
         fields.notes,
         fields.gone,
         cmd.vouched && cmd.structure_id.is_some(),
@@ -271,18 +291,20 @@ pub(super) async fn apply_update_structure(
     check_references(tx, &fields).await?;
     let updated = sqlx::query!(
         "update map_structures
-         set structure_id = $8, solar_system_id = $2, type_id = $3, name = $4, owner = $5, notes = $6,
-             gone_at = case when $7 then coalesce(gone_at, now()) end,
+         set structure_id = $8, solar_system_id = $2, type_id = $3, name = $4,
+             owner_corporation_id = $5, owner_alliance_id = $6, notes = $7,
+             gone_at = case when $9 then coalesce(gone_at, now()) end,
              updated_at = now(), updated_by = acting_character()
          where id = $1",
         cmd.id,
         fields.solar_system_id,
         fields.type_id,
         fields.name,
-        fields.owner,
+        fields.owner_id(OrganizationKind::Corporation),
+        fields.owner_id(OrganizationKind::Alliance),
         fields.notes,
-        fields.gone,
         structure_id,
+        fields.gone,
     )
     .execute(&mut **tx)
     .await;
@@ -339,17 +361,19 @@ pub(super) async fn apply_restore_structure(
     let before = read_row(tx, map_id, structure.id).await?;
     let restored = sqlx::query!(
         "insert into map_structures
-             (id, map_id, structure_id, solar_system_id, type_id, name, owner, notes, gone_at,
-              created_at, created_by, updated_at, updated_by, vouched)
+             (id, map_id, structure_id, solar_system_id, type_id, name, owner_corporation_id,
+              owner_alliance_id, notes, gone_at, created_at, created_by, updated_at, updated_by,
+              vouched)
          overriding system value
          -- A character deleted since cannot be named by what is put back.
-         values ($1, map_root($2), $3, $4, $5, $6, $7, $8, $9,
-                 $10, (select id from characters where id = $11),
-                 $12, (select id from characters where id = $13), $14)
+         values ($1, map_root($2), $3, $4, $5, $6, $7, $8, $9, $10,
+                 $11, (select id from characters where id = $12),
+                 $13, (select id from characters where id = $14), $15)
          on conflict (id) do update set
              structure_id = excluded.structure_id, vouched = excluded.vouched,
              solar_system_id = excluded.solar_system_id, type_id = excluded.type_id,
-             name = excluded.name, owner = excluded.owner, notes = excluded.notes,
+             name = excluded.name, owner_corporation_id = excluded.owner_corporation_id,
+             owner_alliance_id = excluded.owner_alliance_id, notes = excluded.notes,
              gone_at = excluded.gone_at, updated_at = excluded.updated_at,
              updated_by = excluded.updated_by",
         structure.id,
@@ -358,7 +382,8 @@ pub(super) async fn apply_restore_structure(
         structure.solar_system_id,
         structure.type_id,
         structure.name,
-        structure.owner,
+        structure.owner_corporation_id,
+        structure.owner_alliance_id,
         structure.notes,
         structure.gone_at,
         structure.created_at,
@@ -571,7 +596,7 @@ async fn leave_to_esi(
     fields: &mut StructureFields,
 ) -> Result<()> {
     let Some(facts) = sqlx::query!(
-        "select name, solar_system_id, type_id from structures
+        "select name, solar_system_id, type_id, owner_corporation_id from structures
          where id = $1 and name is not null",
         structure_id,
     )
@@ -588,6 +613,11 @@ async fn leave_to_esi(
     }
     if fields.type_id == facts.type_id {
         fields.type_id = None;
+    }
+    if fields.owner_id(OrganizationKind::Corporation) == facts.owner_corporation_id
+        && facts.owner_corporation_id.is_some()
+    {
+        fields.owner = None;
     }
     Ok(())
 }
@@ -699,6 +729,8 @@ pub struct StructureFacts {
 pub struct KnownStructure {
     pub id: i64,
     pub structure_id: Option<i64>,
+    /// Who owns it, as written by members or else as ESI says.
+    pub owner: Option<Organization>,
     /// What members wrote. Where it is blank, `facts` fills in.
     pub fields: StructureFields,
     pub facts: StructureFacts,
@@ -760,7 +792,10 @@ async fn seeds(
 /// Every structure the map has written down, latest change first.
 pub async fn list(pool: &PgPool, map_id: i64, user_id: i64) -> Result<Vec<KnownStructure>> {
     let rows = sqlx::query!(
-        r#"select m.id, m.structure_id, m.solar_system_id, m.type_id, m.name, m.owner, m.notes,
+        r#"select m.id, m.structure_id, m.solar_system_id, m.type_id, m.name, m.notes,
+                  m.owner_corporation_id, m.owner_alliance_id,
+                  ow.id as "owner_id?", ow.name as "owner?", ow.ticker as "owner_ticker?",
+                  ow.alliance_id as "owner_alliance?", ow.alliance as "owner_alliance_name?",
                   m.gone_at, m.created_at, cb.name as "created_by?",
                   m.updated_at, ub.name as "updated_by?",
                   s.name as "esi_name?", s.solar_system_id as "esi_system?",
@@ -776,6 +811,14 @@ pub async fn list(pool: &PgPool, map_id: i64, user_id: i64) -> Result<Vec<KnownS
            left join corporations co on co.id = s.owner_corporation_id
            left join alliances al on al.id = co.alliance_id
            left join types t on t.id = coalesce(m.type_id, s.type_id)
+           left join lateral (
+               select c.id, c.name, c.ticker, c.alliance_id, a.name as alliance
+               from corporations c left join alliances a on a.id = c.alliance_id
+               where m.owner_alliance_id is null
+                 and c.id = coalesce(m.owner_corporation_id, s.owner_corporation_id)
+               union all
+               select id, name, ticker, null, null from alliances where id = m.owner_alliance_id
+           ) ow on true
            where m.map_id = map_root($1)
            order by m.updated_at desc, m.id desc"#,
         map_id,
@@ -802,13 +845,25 @@ pub async fn list(pool: &PgPool, map_id: i64, user_id: i64) -> Result<Vec<KnownS
                     .and_then(|id| systems.get(&id).cloned()),
                 type_id: r.kind_id,
                 type_name: r.kind,
+                owner: r.owner_id.zip(r.owner).map(|(id, name)| Organization {
+                    kind: if r.owner_alliance_id.is_some() {
+                        OrganizationKind::Alliance
+                    } else {
+                        OrganizationKind::Corporation
+                    },
+                    id,
+                    name,
+                    ticker: r.owner_ticker.unwrap_or_default(),
+                    alliance_id: r.owner_alliance,
+                    alliance: r.owner_alliance_name,
+                }),
                 sighting: known.and_then(|traces| sighting(traces)),
                 shared_by_me: r.structure_id.is_some_and(|id| mine.contains(&id)),
                 fields: StructureFields {
                     solar_system_id: r.solar_system_id,
                     type_id: r.type_id,
                     name: r.name,
-                    owner: r.owner,
+                    owner: written_owner(r.owner_corporation_id, r.owner_alliance_id),
                     notes: r.notes,
                     gone: r.gone_at.is_some(),
                 },
@@ -830,6 +885,13 @@ pub async fn list(pool: &PgPool, map_id: i64, user_id: i64) -> Result<Vec<KnownS
             }
         })
         .collect())
+}
+
+fn written_owner(corporation: Option<i64>, alliance: Option<i64>) -> Option<OrganizationRef> {
+    let of = |kind| move |id| OrganizationRef { kind, id };
+    corporation
+        .map(of(OrganizationKind::Corporation))
+        .or(alliance.map(of(OrganizationKind::Alliance)))
 }
 
 async fn systems_by_id(pool: &PgPool, ids: &[i64]) -> Result<HashMap<i64, SystemSearchResult>> {
