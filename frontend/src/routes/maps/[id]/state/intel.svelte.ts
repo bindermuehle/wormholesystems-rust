@@ -27,7 +27,9 @@ export type StructureFilter = { term: string; view: 'map' | 'mine' };
  * viewer has items in, or the one about to be written down.
  */
 export type StructurePick =
-	{ kind: 'known' | 'corporation' | 'mine'; id: number } | { kind: 'new'; link?: StructureLink };
+	| { kind: 'known' | 'corporation' | 'mine'; id: number }
+	/** `instead`: the link was pasted on another structure that could have used one. */
+	| { kind: 'new'; link?: StructureLink; instead?: boolean };
 
 export type NotedFilter = { term: string; kind: IntelKind | 'all' };
 

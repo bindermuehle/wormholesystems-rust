@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into map_structure_facts as f\n               (map_id, structure_id, name, solar_system_id, type_id, owner_corporation_id,\n                described_at)\n           select map_root($1), a.structure_id, a.name, a.solar_system_id, a.type_id,\n                  a.owner_corporation_id, a.described_at\n           from asset_structures a\n           join characters c on c.id = a.character_id\n           where a.structure_id = $2 and c.user_id = $3\n             and a.name is not null and a.described_at is not null\n           order by a.described_at desc\n           limit 1\n           on conflict (map_id, structure_id) do update set\n               name = excluded.name, solar_system_id = excluded.solar_system_id,\n               type_id = excluded.type_id,\n               owner_corporation_id = excluded.owner_corporation_id,\n               described_at = excluded.described_at\n           where excluded.described_at > f.described_at",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "39bb53cabeb3bbd161cbdea5d56edd7783e4bc261ebd977d383a85fc60c13d38"
+}

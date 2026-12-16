@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select exists(\n               select 1 from asset_structures\n               where character_id = $1 and structure_id = $2\n                 and described_at > now() - interval '7 days'\n           ) as \"described!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "described!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "c2625241bb74a3d6b41aaa024ad0358558c2c9b2f56f62141ac6ba3987759902"
+}

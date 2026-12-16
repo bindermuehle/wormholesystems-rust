@@ -19,8 +19,8 @@ use wormholesystems::esi::sso::{Sso, SsoConfig};
 use wormholesystems::esi::{EsiClient, Token, TokenCache, TokenStore};
 use wormholesystems::maps::history::{MapIdBody, undo};
 use wormholesystems::maps::structure_intel::{
-    EsiSays, RemoveMapStructure, SightingState, StructureFields, UpdateMapStructure, add,
-    add_linked, list, mine, seed, unseed,
+    RemoveMapStructure, SightingState, StructureFields, UpdateMapStructure, add, add_linked, list,
+    mine, seed, unseed,
 };
 use wormholesystems::maps::{Actor, MapError, Role, run};
 use wormholesystems::organizations::{OrganizationKind, OrganizationRef};
@@ -166,7 +166,7 @@ async fn an_item_left_in_a_structure_vouches_for_it_until_it_is_lost() {
     let names: Vec<_> = found
         .structures
         .iter()
-        .map(|s| (s.structure_id, s.facts.name.as_deref(), s.shared))
+        .map(|s| (s.structure_id, s.name.as_deref(), s.shared))
         .collect();
     assert_eq!(
         names,
@@ -175,7 +175,7 @@ async fn an_item_left_in_a_structure_vouches_for_it_until_it_is_lost() {
             (LOCKED, None, false)
         ]
     );
-    assert_eq!(found.structures[0].facts.owner.as_deref(), Some("Evictors"));
+    assert_eq!(found.structures[0].owner.as_deref(), Some("Evictors"));
     // Nobody is told until they say so.
     assert!(
         list(&pool, w.map_id, w.owner.user_id)
@@ -409,32 +409,68 @@ async fn the_routes_are_the_members() {
 }
 
 #[tokio::test]
-async fn a_link_watches_for_an_item_and_gives_nothing_away_before_that() {
+async fn what_esi_told_one_pilot_stays_with_them_and_the_maps_they_told() {
     let (pool, _db) = common::db::fresh().await;
     let w = world(&pool).await;
     let member = member_with_role(&pool, w.owner, w.map_id, 1002, 2001, Role::Member).await;
+    // ESI tells the owner what it is. The member only has an item there.
     grant(&pool, w.owner.character_id, &[ASSETS, NAMES]).await;
     grant(&pool, member.character_id, &[ASSETS]).await;
     let pages: Pages = Arc::default();
     set(&pages, vec![json!([item(ITEM, STRUCTURE, "Hangar")])]);
     pass(&pool, &pages).await;
-    // Both have one by now, so take the member's away: they only know the id.
-    sqlx::query("delete from asset_structures where character_id = $1")
-        .bind(member.character_id)
-        .execute(&pool)
-        .await
-        .expect("forget the item");
+    let own = async |user_id| {
+        let found = mine(&pool, w.map_id, user_id).await.unwrap();
+        found.structures[0].name.clone()
+    };
+    assert!(own(w.owner.user_id).await.is_some());
+    assert_eq!(own(member.user_id).await, None);
+
+    // An item in it and its id are not enough to be told what somebody else knows.
+    seed(&pool, member, w.map_id, STRUCTURE).await.unwrap();
+    add_linked(
+        &pool,
+        member,
+        w.map_id,
+        STRUCTURE,
+        StructureFields::default(),
+        None,
+    )
+    .await
+    .unwrap();
+    pass(&pool, &pages).await;
+    let seen = list(&pool, w.map_id, w.owner.user_id).await.unwrap();
+    assert_eq!(seen[0].facts.name, None);
+    assert_eq!(seen[0].facts.solar_system_id, None);
+    assert_eq!(seen[0].facts.owner, None);
+    assert_eq!(seen[0].owner, None);
+
+    // Until the one who knows tells the map, which then keeps it.
+    seed(&pool, w.owner, w.map_id, STRUCTURE).await.unwrap();
+    unseed(&pool, w.owner, w.map_id, STRUCTURE).await.unwrap();
+    let seen = list(&pool, w.map_id, member.user_id).await.unwrap();
+    assert_eq!(seen[0].facts.name.as_deref(), Some("Jita - Evil Lair"));
+    assert_eq!(seen[0].facts.owner.as_deref(), Some("Evictors"));
+    assert!(own(member.user_id).await.is_some());
+}
+
+#[tokio::test]
+async fn a_link_watches_for_an_item() {
+    let (pool, _db) = common::db::fresh().await;
+    let w = world(&pool).await;
+    let member = member_with_role(&pool, w.owner, w.map_id, 1002, 2001, Role::Member).await;
+    grant(&pool, member.character_id, &[ASSETS, NAMES]).await;
+    let pages: Pages = Arc::default();
 
     let fields = named("What the link said");
-    let id = add_linked(&pool, member, w.map_id, STRUCTURE, fields, EsiSays::Nothing)
+    let id = add_linked(&pool, member, w.map_id, STRUCTURE, fields, None)
         .await
         .unwrap();
     let seen = list(&pool, w.map_id, member.user_id).await.unwrap();
-    assert_eq!(seen[0].facts.name, None);
-    assert_eq!(seen[0].facts.owner, None);
     assert!(seen[0].sighting.is_none() && seen[0].shared_by_me);
 
-    // An item of theirs turns up in it.
+    // An item of theirs turns up in it, and ESI tells them what it is.
+    set(&pages, vec![json!([item(ITEM, STRUCTURE, "Hangar")])]);
     pass(&pool, &pages).await;
     let seen = list(&pool, w.map_id, member.user_id).await.unwrap();
     assert_eq!(
@@ -444,26 +480,36 @@ async fn a_link_watches_for_an_item_and_gives_nothing_away_before_that() {
     assert_eq!(seen[0].facts.owner.as_deref(), Some("Evictors"));
 
     // Somebody else pasting it gets the same entry, and a station is no structure.
-    let again = add_linked(
-        &pool,
-        w.owner,
-        w.map_id,
-        STRUCTURE,
-        named("Other"),
-        EsiSays::Nothing,
-    )
-    .await;
+    let again = add_linked(&pool, w.owner, w.map_id, STRUCTURE, named("Other"), None).await;
     assert_eq!(again.unwrap(), id);
-    let station = add_linked(
-        &pool,
-        w.owner,
-        w.map_id,
-        60_003_760,
-        named("Jita"),
-        EsiSays::Nothing,
-    )
-    .await;
+    let station = add_linked(&pool, w.owner, w.map_id, 60_003_760, named("Jita"), None).await;
     assert!(matches!(station, Err(MapError::Validation(_))));
+}
+
+#[tokio::test]
+async fn a_pilots_own_list_goes_by_what_the_map_wrote_down() {
+    let (pool, _db) = common::db::fresh().await;
+    let w = world(&pool).await;
+    grant(&pool, w.owner.character_id, &[ASSETS, NAMES]).await;
+    let pages: Pages = Arc::default();
+    set(&pages, vec![json!([item(ITEM, LOCKED, "Hangar")])]);
+    pass(&pool, &pages).await;
+    let found = mine(&pool, w.map_id, w.owner.user_id).await.unwrap();
+    assert_eq!(found.structures[0].name, None);
+
+    let fields = StructureFields {
+        solar_system_id: Some(SYS_A),
+        ..named("From its link")
+    };
+    add_linked(&pool, w.owner, w.map_id, LOCKED, fields, None)
+        .await
+        .unwrap();
+    let found = mine(&pool, w.map_id, w.owner.user_id).await.unwrap();
+    assert_eq!(found.structures[0].name.as_deref(), Some("From its link"));
+    assert_eq!(
+        found.structures[0].system.as_ref().map(|s| s.id),
+        Some(SYS_A)
+    );
 }
 
 #[tokio::test]

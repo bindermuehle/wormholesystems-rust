@@ -13,8 +13,10 @@
 	import { Switch } from '$lib/components/ui/switch';
 	import { Textarea } from '$lib/components/ui/textarea';
 	import {
+		missingFacts,
 		parseStructureLink,
 		STRUCTURE_TYPES,
+		structureName,
 		type StructureLink,
 	} from '$lib/map/structure-intel';
 	import type { MapState } from '../../state/map-state.svelte';
@@ -27,6 +29,7 @@
 		map,
 		structure = null,
 		link = null,
+		instead = false,
 		isKnown,
 		openKnown,
 		onsave,
@@ -37,6 +40,8 @@
 		structure?: KnownStructure | null;
 		/** A link from EVE to start from. */
 		link?: StructureLink | null;
+		/** The link turned out to be to another structure than the one it was pasted on. */
+		instead?: boolean;
 		/** For a new one: whether the map has the link's structure already, and going there. */
 		isKnown?: (link: StructureLink) => boolean;
 		openKnown?: (link: StructureLink) => void;
@@ -69,6 +74,7 @@
 
 	/** EVE's id from a pasted link. Not set by an ordinary edit, which shares no items. */
 	let linked = $state<number | null>(null);
+	let linkedName = $state('');
 	let linkText = $state('');
 	let linkProblem = $state<string | null>(null);
 
@@ -80,6 +86,7 @@
 		}
 		linkProblem = null;
 		linked = from.id;
+		linkedName = from.name;
 		const blank = (field: 'name' | 'type_id' | 'solar_system_id') =>
 			!structure || (fields[field] === null && structure.facts[field] === null);
 		if (blank('name')) fields.name = from.name.slice(0, 100) || null;
@@ -110,6 +117,12 @@
 	}
 
 	const facts = $derived(structure?.facts ?? null);
+	/** Whether a link has anything to add. */
+	const wantsLink = $derived(
+		!structure ||
+			structure.structure_id === null ||
+			missingFacts({ ...structure, name: structureName(structure) }).length > 0,
+	);
 	const suggestions = $derived(pickerSuggestions(map));
 	const typeName = (id: number | null) =>
 		STRUCTURE_TYPES.find((t) => t.id === id)?.name ?? structure?.type_name ?? null;
@@ -173,10 +186,18 @@
 
 	{#if linked !== null}
 		<p class="text-muted-foreground" data-testid="structure-linked">
-			Linked. Once you save, this map sees whether items you have in it are still there, which is
-			how it knows the structure still stands. If you have none in it, leave one.
+			Linked to <span class="text-foreground">{linkedName || 'the structure'}</span>.
+			{#if instead}
+				That is not the one you had open, so it gets an entry of its own.
+			{/if}
+			{#if structure?.shared_by_me}
+				Check what it filled in, then save.
+			{:else}
+				Once you save, this map sees whether items you have in it are still there, which is how it
+				knows the structure still stands. If you have none in it, leave one.
+			{/if}
 		</p>
-	{:else if (structure?.structure_id ?? null) === null}
+	{:else if wantsLink}
 		<label class="flex flex-col gap-1">
 			<span class="text-muted-foreground">Link from EVE</span>
 			<Input

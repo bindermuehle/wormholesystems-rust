@@ -284,8 +284,10 @@ since a ship that undocked and was lost looks the same.
   `MAX_PAGES`, changes nothing: half a list would read as structures lost.
 - The rows are their pilot's alone until they tell a map (`map_structure_seeds`). A map then
   sees the sighting, never whose items it comes from, and only while that user has access.
-- Structures without a name are asked for with the same character's token, if it has
-  `esi-universe.read_structures.v1`. Being refused is normal, and tried again later.
+- What a structure is gets asked with the same character's token, if it has
+  `esi-universe.read_structures.v1`, and again after a week. Being refused is normal, and
+  tried again later. The answer is kept for that character and the maps they told
+  (`map_structure_facts`), and is never taken from what another pilot was told.
 - Items moved out of a structure no map was told about are forgotten at once, or every
   station call in a ship would be remembered.
 - Each read publishes `structures_changed` to the maps the character has told.

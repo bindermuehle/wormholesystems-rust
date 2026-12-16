@@ -19,6 +19,7 @@ use super::command::{CommandOutput, Effect, MapCommand, Tx, run};
 use super::error::{MapError, Result};
 use super::view::{SystemSearchResult, systems_for};
 use super::{Actor, text_enum};
+use crate::esi::entities::Structure;
 use crate::organizations::{Organization, OrganizationKind, OrganizationRef};
 use crate::realtime::MapEvent;
 
@@ -82,9 +83,6 @@ pub struct AddMapStructure {
     pub map_id: i64,
     pub structure_id: Option<i64>,
     pub fields: StructureFields,
-    /// The actor has shown they know this id, see [`vouch`].
-    #[serde(default)]
-    pub vouched: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS, utoipa::ToSchema)]
@@ -137,8 +135,6 @@ pub struct StoredStructure {
     pub created_by: Option<i64>,
     pub updated_at: DateTime<Utc>,
     pub updated_by: Option<i64>,
-    #[serde(default)]
-    pub vouched: bool,
 }
 
 /// Ids from here on are things players put into space. Stations are far below.
@@ -157,7 +153,7 @@ async fn read_row(tx: &mut Tx<'_>, map_id: i64, id: i64) -> Result<Option<Stored
     Ok(sqlx::query_as!(
         StoredStructure,
         "select id, structure_id, solar_system_id, type_id, name, owner_corporation_id,
-                owner_alliance_id, notes, gone_at, created_at, created_by, updated_at, updated_by, vouched
+                owner_alliance_id, notes, gone_at, created_at, created_by, updated_at, updated_by
          from map_structures where map_id = map_root($1) and id = $2",
         map_id,
         id,
@@ -172,7 +168,8 @@ async fn label(tx: &mut Tx<'_>, id: i64) -> Result<String> {
     Ok(sqlx::query_scalar!(
         r#"select coalesce(m.name, s.name, t.name, 'a structure') as "label!"
            from map_structures m
-           left join structures s on s.id = m.structure_id and m.vouched
+           left join map_structure_facts s on s.map_id = m.map_id
+                and s.structure_id = m.structure_id
            left join types t on t.id = coalesce(m.type_id, s.type_id)
            where m.id = $1"#,
         id,
@@ -230,9 +227,9 @@ pub(super) async fn apply_add_structure(tx: &mut Tx<'_>, cmd: AddMapStructure) -
     let id = sqlx::query_scalar!(
         "insert into map_structures
              (map_id, structure_id, solar_system_id, type_id, name, owner_corporation_id,
-              owner_alliance_id, notes, gone_at, created_by, updated_by, vouched)
+              owner_alliance_id, notes, gone_at, created_by, updated_by)
          values (map_root($1), $2, $3, $4, $5, $6, $7, $8, case when $9 then now() end,
-                 acting_character(), acting_character(), $10)
+                 acting_character(), acting_character())
          on conflict (map_id, structure_id) do nothing
          returning id",
         cmd.map_id,
@@ -244,7 +241,6 @@ pub(super) async fn apply_add_structure(tx: &mut Tx<'_>, cmd: AddMapStructure) -
         fields.owner_id(OrganizationKind::Alliance),
         fields.notes,
         fields.gone,
-        cmd.vouched && cmd.structure_id.is_some(),
     )
     .fetch_optional(&mut **tx)
     .await?
@@ -362,15 +358,14 @@ pub(super) async fn apply_restore_structure(
     let restored = sqlx::query!(
         "insert into map_structures
              (id, map_id, structure_id, solar_system_id, type_id, name, owner_corporation_id,
-              owner_alliance_id, notes, gone_at, created_at, created_by, updated_at, updated_by,
-              vouched)
+              owner_alliance_id, notes, gone_at, created_at, created_by, updated_at, updated_by)
          overriding system value
          -- A character deleted since cannot be named by what is put back.
          values ($1, map_root($2), $3, $4, $5, $6, $7, $8, $9, $10,
                  $11, (select id from characters where id = $12),
-                 $13, (select id from characters where id = $14), $15)
+                 $13, (select id from characters where id = $14))
          on conflict (id) do update set
-             structure_id = excluded.structure_id, vouched = excluded.vouched,
+             structure_id = excluded.structure_id,
              solar_system_id = excluded.solar_system_id, type_id = excluded.type_id,
              name = excluded.name, owner_corporation_id = excluded.owner_corporation_id,
              owner_alliance_id = excluded.owner_alliance_id, notes = excluded.notes,
@@ -390,7 +385,6 @@ pub(super) async fn apply_restore_structure(
         structure.created_by,
         structure.updated_at,
         structure.updated_by,
-        structure.vouched,
     )
     .execute(&mut **tx)
     .await;
@@ -433,7 +427,6 @@ pub async fn add(pool: &PgPool, actor: Actor, map_id: i64, fields: StructureFiel
             map_id,
             structure_id: None,
             fields,
-            vouched: false,
         },
     )
     .await?;
@@ -462,6 +455,7 @@ pub async fn seed(pool: &PgPool, actor: Actor, map_id: i64, structure_id: i64) -
     if shared.rows_affected() == 0 {
         return Err(MapError::NotFound);
     }
+    learn(pool, map_id, structure_id, actor.user_id, None).await?;
     let entry = async || {
         sqlx::query_scalar!(
             "select id from map_structures where map_id = map_root($1) and structure_id = $2",
@@ -472,7 +466,6 @@ pub async fn seed(pool: &PgPool, actor: Actor, map_id: i64, structure_id: i64) -
         .await
     };
     if let Some(id) = entry().await? {
-        vouch(pool, map_id, structure_id).await?;
         announce(pool, map_id).await?;
         return Ok(id);
     }
@@ -480,7 +473,6 @@ pub async fn seed(pool: &PgPool, actor: Actor, map_id: i64, structure_id: i64) -
         map_id,
         structure_id: Some(structure_id),
         fields: StructureFields::default(),
-        vouched: true,
     };
     match run(pool, actor, cmd).await {
         Ok(id) => Ok(i64::try_from(id).unwrap_or_default()),
@@ -490,30 +482,22 @@ pub async fn seed(pool: &PgPool, actor: Actor, map_id: i64, structure_id: i64) -
     }
 }
 
-/// Whether ESI describes a structure to the actor's own characters, as
-/// [`crate::structures::confirm_for`] found out.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum EsiSays {
-    Known,
-    Nothing,
-}
-
 /// Write down the structure a link from EVE names, and let the map know of the actor's items
-/// in it, now or once they leave one there. Member+. Returns the entry's id, the one there already if the map has it.
+/// in it, now or once they leave one there. `esi` is what it says to the actor's own
+/// characters, if anything. Member+. Returns the entry's id, the one there already if the
+/// map has it.
 pub async fn add_linked(
     pool: &PgPool,
     actor: Actor,
     map_id: i64,
     structure_id: i64,
     mut fields: StructureFields,
-    esi: EsiSays,
+    esi: Option<&Structure>,
 ) -> Result<i64> {
     super::access::require_role(pool, map_id, actor.user_id, super::Role::Member).await?;
     check_id(Some(structure_id))?;
-    let vouched = esi == EsiSays::Known || has_items(pool, actor.user_id, structure_id).await?;
-    if vouched {
-        leave_to_esi(pool, structure_id, &mut fields).await?;
-    }
+    learn(pool, map_id, structure_id, actor.user_id, esi).await?;
+    leave_to_esi(pool, map_id, structure_id, &mut fields).await?;
     let existing = sqlx::query_scalar!(
         "select id from map_structures where map_id = map_root($1) and structure_id = $2",
         map_id,
@@ -528,7 +512,6 @@ pub async fn add_linked(
             map_id,
             structure_id: Some(structure_id),
             fields,
-            vouched,
         };
         i64::try_from(run(pool, actor, cmd).await?).unwrap_or_default()
     };
@@ -543,7 +526,7 @@ pub async fn watch_for(
     actor: Actor,
     map_id: i64,
     structure_id: i64,
-    esi: EsiSays,
+    esi: Option<&Structure>,
 ) -> Result<()> {
     sqlx::query!(
         "insert into map_structure_seeds (map_id, structure_id, character_id)
@@ -555,33 +538,65 @@ pub async fn watch_for(
     )
     .execute(pool)
     .await?;
-    if esi == EsiSays::Known || has_items(pool, actor.user_id, structure_id).await? {
-        vouch(pool, map_id, structure_id).await?;
-    }
+    learn(pool, map_id, structure_id, actor.user_id, esi).await?;
     announce(pool, map_id).await
 }
 
-async fn has_items(pool: &PgPool, user_id: i64, structure_id: i64) -> Result<bool> {
-    Ok(sqlx::query_scalar!(
-        r#"select exists(
-               select 1 from asset_structures a
-               join characters c on c.id = a.character_id
-               where a.structure_id = $1 and c.user_id = $2
-           ) as "has!""#,
-        structure_id,
-        user_id,
-    )
-    .fetch_one(pool)
-    .await?)
-}
-
-/// A member has shown they know the structure, so the map may see what ESI says about it.
-async fn vouch(pool: &PgPool, map_id: i64, structure_id: i64) -> Result<()> {
+/// Keep what ESI told the actor about a structure for this map: just now, or when it was last
+/// asked for one of their characters with items there. What it told anybody else stays
+/// theirs.
+async fn learn(
+    pool: &PgPool,
+    map_id: i64,
+    structure_id: i64,
+    user_id: i64,
+    esi: Option<&Structure>,
+) -> Result<()> {
+    if let Some(told) = esi {
+        sqlx::query!(
+            "insert into map_structure_facts
+                 (map_id, structure_id, name, solar_system_id, type_id, owner_corporation_id,
+                  described_at)
+             values (map_root($1), $2, $3, (select id from solar_systems where id = $4),
+                     (select id from types where id = $5),
+                     (select id from corporations where id = $6), now())
+             on conflict (map_id, structure_id) do update set
+                 name = excluded.name, solar_system_id = excluded.solar_system_id,
+                 type_id = excluded.type_id,
+                 owner_corporation_id = excluded.owner_corporation_id,
+                 described_at = excluded.described_at",
+            map_id,
+            structure_id,
+            told.name,
+            told.solar_system_id,
+            told.type_id,
+            told.owner_id,
+        )
+        .execute(pool)
+        .await?;
+        return Ok(());
+    }
     sqlx::query!(
-        "update map_structures set vouched = true
-         where map_id = map_root($1) and structure_id = $2 and not vouched",
+        r#"insert into map_structure_facts as f
+               (map_id, structure_id, name, solar_system_id, type_id, owner_corporation_id,
+                described_at)
+           select map_root($1), a.structure_id, a.name, a.solar_system_id, a.type_id,
+                  a.owner_corporation_id, a.described_at
+           from asset_structures a
+           join characters c on c.id = a.character_id
+           where a.structure_id = $2 and c.user_id = $3
+             and a.name is not null and a.described_at is not null
+           order by a.described_at desc
+           limit 1
+           on conflict (map_id, structure_id) do update set
+               name = excluded.name, solar_system_id = excluded.solar_system_id,
+               type_id = excluded.type_id,
+               owner_corporation_id = excluded.owner_corporation_id,
+               described_at = excluded.described_at
+           where excluded.described_at > f.described_at"#,
         map_id,
         structure_id,
+        user_id,
     )
     .execute(pool)
     .await?;
@@ -592,12 +607,14 @@ async fn vouch(pool: &PgPool, map_id: i64, structure_id: i64) -> Result<()> {
 /// name its link had.
 async fn leave_to_esi(
     pool: &PgPool,
+    map_id: i64,
     structure_id: i64,
     fields: &mut StructureFields,
 ) -> Result<()> {
     let Some(facts) = sqlx::query!(
-        "select name, solar_system_id, type_id, owner_corporation_id from structures
-         where id = $1 and name is not null",
+        "select name, solar_system_id, type_id, owner_corporation_id from map_structure_facts
+         where map_id = map_root($1) and structure_id = $2",
+        map_id,
         structure_id,
     )
     .fetch_optional(pool)
@@ -605,7 +622,7 @@ async fn leave_to_esi(
     else {
         return Ok(());
     };
-    if fields.name == facts.name {
+    if fields.name.as_ref() == Some(&facts.name) {
         fields.name = None;
     }
     if fields.solar_system_id == facts.solar_system_id {
@@ -708,7 +725,7 @@ fn sighting(traces: &[Trace]) -> Option<Sighting> {
     })
 }
 
-/// What ESI says about a structure, as far as anybody here was ever let in.
+/// What ESI says about a structure, as far as it told a member who shares theirs with this map.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, ts_rs::TS, utoipa::ToSchema)]
 #[ts(export)]
 pub struct StructureFacts {
@@ -799,15 +816,15 @@ pub async fn list(pool: &PgPool, map_id: i64, user_id: i64) -> Result<Vec<KnownS
                   m.gone_at, m.created_at, cb.name as "created_by?",
                   m.updated_at, ub.name as "updated_by?",
                   s.name as "esi_name?", s.solar_system_id as "esi_system?",
-                  s.type_id as "esi_type?", s.updated_at as "esi_at?",
+                  s.type_id as "esi_type?", s.described_at as "esi_at?",
                   co.id as "corporation_id?", co.name as "corporation?",
                   al.id as "alliance_id?", al.name as "alliance?",
                   t.id as "kind_id?", t.name as "kind?"
            from map_structures m
            left join characters cb on cb.id = m.created_by
            left join characters ub on ub.id = m.updated_by
-           left join structures s on s.id = m.structure_id and s.name is not null
-                and m.vouched
+           left join map_structure_facts s on s.map_id = m.map_id
+                and s.structure_id = m.structure_id
            left join corporations co on co.id = s.owner_corporation_id
            left join alliances al on al.id = co.alliance_id
            left join types t on t.id = coalesce(m.type_id, s.type_id)
@@ -921,9 +938,13 @@ pub struct AssetReader {
 #[ts(export)]
 pub struct AssetStructure {
     pub structure_id: i64,
-    pub facts: StructureFacts,
+    /// What this map wrote down about it, or else what ESI says. So are the system, the type
+    /// and the owner.
+    pub name: Option<String>,
     pub system: Option<SystemSearchResult>,
+    pub type_id: Option<i64>,
     pub type_name: Option<String>,
+    pub owner: Option<String>,
     pub sighting: Sighting,
     pub first_seen_at: DateTime<Utc>,
     /// The viewer's characters with items there.
@@ -942,10 +963,9 @@ pub struct MyAssetStructures {
     pub structures: Vec<AssetStructure>,
 }
 
-/// The structures the user's characters have items in, for them alone.
-pub async fn mine(pool: &PgPool, map_id: i64, user_id: i64) -> Result<MyAssetStructures> {
+async fn asset_readers(pool: &PgPool, user_id: i64) -> Result<Vec<AssetReader>> {
     use crate::esi::Scope;
-    let characters = sqlx::query_as!(
+    Ok(sqlx::query_as!(
         AssetReader,
         r#"select c.id as character_id, c.name,
                   coalesce(bool_or(s.name = $2), false) as "reads_assets!",
@@ -964,34 +984,51 @@ pub async fn mine(pool: &PgPool, map_id: i64, user_id: i64) -> Result<MyAssetStr
         Scope::ReadStructures.as_str(),
     )
     .fetch_all(pool)
-    .await?;
+    .await?)
+}
 
+/// The structures the user's characters have items in, for them alone.
+pub async fn mine(pool: &PgPool, map_id: i64, user_id: i64) -> Result<MyAssetStructures> {
     let rows = sqlx::query!(
         r#"select a.structure_id, a.first_seen_at, a.last_seen_at, a.missing_at, a.missing,
                   c.name as character, sd.character_id is not null as "shared!",
                   m.id as "map_structure_id?",
-                  s.name as "esi_name?", s.solar_system_id as "esi_system?",
-                  s.type_id as "esi_type?", s.updated_at as "esi_at?", t.name as "kind?",
-                  co.id as "corporation_id?", co.name as "corporation?",
-                  al.id as "alliance_id?", al.name as "alliance?"
+                  coalesce(m.name, s.name, f.name) as name,
+                  coalesce(m.solar_system_id, s.solar_system_id, f.solar_system_id)
+                      as solar_system_id,
+                  t.id as "type_id?", t.name as "type_name?",
+                  coalesce(al.name, co.name) as owner
            from asset_structures a
            join characters c on c.id = a.character_id
            left join map_structure_seeds sd on sd.map_id = map_root($1)
                 and sd.structure_id = a.structure_id and sd.character_id = a.character_id
            left join map_structures m on m.map_id = map_root($1)
                 and m.structure_id = a.structure_id
-           left join structures s on s.id = a.structure_id and s.name is not null
-           left join types t on t.id = s.type_id
-           left join corporations co on co.id = s.owner_corporation_id
-           left join alliances al on al.id = co.alliance_id
+           left join map_structure_facts f on f.map_id = m.map_id
+                and f.structure_id = m.structure_id
+           -- What ESI told any of the viewer's characters, but nobody else's.
+           left join lateral (
+               select o.name, o.solar_system_id, o.type_id, o.owner_corporation_id
+               from asset_structures o
+               join characters oc on oc.id = o.character_id
+               where oc.user_id = $2 and o.structure_id = a.structure_id
+                 and o.name is not null
+               order by o.described_at desc
+               limit 1
+           ) s on true
+           left join types t on t.id = coalesce(m.type_id, s.type_id, f.type_id)
+           left join alliances al on al.id = m.owner_alliance_id
+           left join corporations co
+                on co.id = coalesce(m.owner_corporation_id, s.owner_corporation_id,
+                                    f.owner_corporation_id)
            where c.user_id = $2
-           order by s.name nulls last, a.structure_id, c.name"#,
+           order by coalesce(m.name, s.name, f.name) nulls last, a.structure_id, c.name"#,
         map_id,
         user_id,
     )
     .fetch_all(pool)
     .await?;
-    let ids: Vec<i64> = rows.iter().filter_map(|r| r.esi_system).collect();
+    let ids: Vec<i64> = rows.iter().filter_map(|r| r.solar_system_id).collect();
     let systems = systems_by_id(pool, &ids).await?;
 
     // The rows of one structure are next to each other, one per character.
@@ -1010,18 +1047,13 @@ pub async fn mine(pool: &PgPool, map_id: i64, user_id: i64) -> Result<MyAssetStr
         };
         structures.push(AssetStructure {
             structure_id: first.structure_id,
-            facts: StructureFacts {
-                name: first.esi_name.clone(),
-                solar_system_id: first.esi_system,
-                type_id: first.esi_type,
-                owner: first.corporation.clone(),
-                owner_id: first.corporation_id,
-                owner_alliance: first.alliance.clone(),
-                owner_alliance_id: first.alliance_id,
-                read_at: first.esi_at,
-            },
-            system: first.esi_system.and_then(|id| systems.get(&id).cloned()),
-            type_name: first.kind.clone(),
+            name: first.name.clone(),
+            system: first
+                .solar_system_id
+                .and_then(|id| systems.get(&id).cloned()),
+            type_id: first.type_id,
+            type_name: first.type_name.clone(),
+            owner: first.owner.clone(),
             sighting,
             first_seen_at: group
                 .iter()
@@ -1034,7 +1066,7 @@ pub async fn mine(pool: &PgPool, map_id: i64, user_id: i64) -> Result<MyAssetStr
         });
     }
     Ok(MyAssetStructures {
-        characters,
+        characters: asset_readers(pool, user_id).await?,
         structures,
     })
 }

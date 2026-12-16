@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select coalesce(m.name, s.name, t.name, 'a structure') as \"label!\"\n           from map_structures m\n           left join map_structure_facts s on s.map_id = m.map_id\n                and s.structure_id = m.structure_id\n           left join types t on t.id = coalesce(m.type_id, s.type_id)\n           where m.id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "label!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "7106fb796ed883e956134bb5f1fc68d927d50b3e20460d42b07e6f1bdabfb96c"
+}

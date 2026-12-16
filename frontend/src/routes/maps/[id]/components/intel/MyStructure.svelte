@@ -5,14 +5,16 @@
 	import type { AssetStructure } from '$lib/api/types/AssetStructure';
 	import { Button } from '$lib/components/ui/button';
 	import { timeAgo } from '$lib/format';
-	import { sightingStatus } from '$lib/map/structure-intel';
+	import { missingFacts, sightingStatus } from '$lib/map/structure-intel';
 	import type { MapState } from '../../state/map-state.svelte';
 	import StructureHeader from './StructureHeader.svelte';
+	import StructureLinkHint from './StructureLinkHint.svelte';
 	import StructureStanding from './StructureStanding.svelte';
 
 	let { map, structure, now }: { map: MapState; structure: AssetStructure; now: Date } = $props();
 
 	const onMap = $derived(structure.shared && structure.map_structure_id !== null);
+	const missing = $derived(missingFacts(structure));
 	let adding = $state(false);
 
 	function open(id: number) {
@@ -31,8 +33,8 @@
 <div class="flex flex-col gap-5" data-testid="structure-mine">
 	<StructureHeader
 		{map}
-		name={structure.facts.name}
-		typeId={structure.facts.type_id}
+		name={structure.name}
+		typeId={structure.type_id}
 		typeName={structure.type_name}
 		system={structure.system}
 	>
@@ -53,11 +55,13 @@
 		{/if}
 	</StructureHeader>
 
-	{#if structure.facts.name === null}
-		<p class="text-muted-foreground">
-			EVE only names a structure to pilots who may dock there. You can write down what it is once it
-			is on the map.
-		</p>
+	{#if missing.length > 0}
+		<StructureLinkHint>
+			EVE only tells us a structure's {new Intl.ListFormat('en').format(missing)} for pilots who may dock
+			there. Its link says it too, and lets you {onMap ? 'fill it in' : 'add it to this map'}. If
+			you don't know which one this is, paste the link of any structure you left items in: it finds
+			its own entry.
+		</StructureLinkHint>
 	{/if}
 
 	<StructureStanding
@@ -68,7 +72,7 @@
 
 	<dl class="grid grid-cols-[7rem_minmax(0,1fr)] gap-y-1">
 		<dt class="text-muted-foreground">Owner</dt>
-		<dd>{structure.facts.owner ?? 'Unknown'}</dd>
+		<dd>{structure.owner ?? 'Unknown'}</dd>
 		<dt class="text-muted-foreground">Items of</dt>
 		<dd>{structure.characters.join(', ')}</dd>
 		<dt class="text-muted-foreground">First seen</dt>

@@ -168,6 +168,40 @@ export function structureName(structure: {
 	return structure.fields?.name ?? structure.facts.name;
 }
 
+/** What nobody has said about a structure yet, all of which its link from EVE does. */
+export function missingFacts(structure: {
+	name: string | null;
+	system: unknown;
+	type_id: number | null;
+}): string[] {
+	return [
+		structure.name === null && 'name',
+		structure.system === null && 'system',
+		structure.type_id === null && 'type',
+	].filter((what) => what !== false);
+}
+
+/**
+ * Whether a link can be for an entry written down by hand, which has no id to tell by: nothing
+ * it says is at odds with the link.
+ */
+export function canTakeLink(
+	structure: {
+		structure_id: number | null;
+		type_id: number | null;
+		system: { name: string } | null;
+	},
+	link: StructureLink,
+): boolean {
+	return (
+		structure.structure_id === null &&
+		(structure.type_id === null || structure.type_id === link.typeId) &&
+		(structure.system === null ||
+			link.system === null ||
+			structure.system.name.toLowerCase() === link.system.toLowerCase())
+	);
+}
+
 /** Whether every word of the search is somewhere in what is known about a structure. */
 export function matchesStructure(term: string, said: (string | null | undefined)[]): boolean {
 	const text = said.join(' ').toLowerCase();

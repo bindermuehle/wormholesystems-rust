@@ -1,0 +1,36 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into map_structures\n             (map_id, structure_id, solar_system_id, type_id, name, owner_corporation_id,\n              owner_alliance_id, notes, gone_at, created_by, updated_by)\n         values (map_root($1), $2, $3, $4, $5, $6, $7, $8, case when $9 then now() end,\n                 acting_character(), acting_character())\n         on conflict (map_id, structure_id) do nothing\n         returning id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "map_structures",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Text",
+        "Int8",
+        "Int8",
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "c1951e21fe71fee0987c361843082d0556dea59a6f7510c16f2802402bd6bac6"
+}

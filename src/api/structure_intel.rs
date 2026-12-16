@@ -10,9 +10,10 @@ use utoipa_axum::routes;
 use super::ApiResult;
 use super::extract::{Credentials, acting_on, require_actor, require_role_on_map};
 use crate::app::AppState;
+use crate::esi::entities::Structure;
 use crate::maps::access::require_role;
 use crate::maps::structure_intel::{
-    self as intel, EsiSays, KnownStructure, MyAssetStructures, RemoveMapStructure, StructureFields,
+    self as intel, KnownStructure, MyAssetStructures, RemoveMapStructure, StructureFields,
     UpdateMapStructure,
 };
 use crate::maps::{Actor, Role};
@@ -39,9 +40,9 @@ pub struct AddStructureBody {
     pub structure_id: Option<i64>,
 }
 
-/// Whether ESI describes the structure to one of the actor's own characters.
-async fn ask_esi(state: &AppState, actor: Actor, structure_id: i64) -> EsiSays {
-    let known = crate::structures::confirm_for(
+/// What ESI says about the structure to the actor's own characters, if anything.
+async fn ask_esi(state: &AppState, actor: Actor, structure_id: i64) -> Option<Structure> {
+    crate::structures::described_to(
         &state.db,
         &state.sso,
         &state.tokens,
@@ -49,12 +50,7 @@ async fn ask_esi(state: &AppState, actor: Actor, structure_id: i64) -> EsiSays {
         actor.user_id,
         structure_id,
     )
-    .await;
-    if known {
-        EsiSays::Known
-    } else {
-        EsiSays::Nothing
-    }
+    .await
 }
 
 /// `GET /api/maps/{id}/structure-intel`: every structure the map has written down, latest
@@ -100,7 +96,15 @@ pub async fn add_structure_intel(
     };
     require_role(&state.db, map_id, actor.user_id, Role::Member).await?;
     let esi = ask_esi(&state, actor, structure_id).await;
-    let id = intel::add_linked(&state.db, actor, map_id, structure_id, body.fields, esi).await?;
+    let id = intel::add_linked(
+        &state.db,
+        actor,
+        map_id,
+        structure_id,
+        body.fields,
+        esi.as_ref(),
+    )
+    .await?;
     Ok(Json(id))
 }
 
@@ -125,7 +129,7 @@ pub async fn update_structure_intel(
     crate::maps::run(&state.db, actor, cmd).await?;
     if let Some(structure_id) = linked {
         let esi = ask_esi(&state, actor, structure_id).await;
-        intel::watch_for(&state.db, actor, map_id, structure_id, esi).await?;
+        intel::watch_for(&state.db, actor, map_id, structure_id, esi.as_ref()).await?;
     }
     Ok(Json(()))
 }

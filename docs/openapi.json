@@ -8668,7 +8668,6 @@
         "description": "A structure the viewer has, or had, items in.",
         "required": [
           "structure_id",
-          "facts",
           "sighting",
           "first_seen_at",
           "characters",
@@ -8682,9 +8681,6 @@
             },
             "description": "The viewer's characters with items there."
           },
-          "facts": {
-            "$ref": "#/components/schemas/StructureFacts"
-          },
           "first_seen_at": {
             "type": "string",
             "format": "date-time"
@@ -8696,6 +8692,19 @@
             ],
             "format": "int64",
             "description": "The map's entry for it, when there is one."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What this map wrote down about it, or else what ESI says. So are the system, the type\nand the owner."
+          },
+          "owner": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "shared": {
             "type": "boolean",
@@ -8717,6 +8726,13 @@
                 "$ref": "#/components/schemas/SystemSearchResult"
               }
             ]
+          },
+          "type_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
           },
           "type_name": {
             "type": [
@@ -14877,7 +14893,7 @@
       },
       "StructureFacts": {
         "type": "object",
-        "description": "What ESI says about a structure, as far as anybody here was ever let in.",
+        "description": "What ESI says about a structure, as far as it told a member who shares theirs with this map.",
         "properties": {
           "name": {
             "type": [

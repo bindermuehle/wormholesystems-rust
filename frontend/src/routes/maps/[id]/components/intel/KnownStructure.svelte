@@ -8,11 +8,17 @@
 	import EveImage from '$lib/components/EveImage.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { timeAgo } from '$lib/format';
-	import { structureName, structureStatus, type StructureLink } from '$lib/map/structure-intel';
+	import {
+		missingFacts,
+		structureName,
+		structureStatus,
+		type StructureLink,
+	} from '$lib/map/structure-intel';
 	import { renderMarkdown } from '$lib/markdown';
 	import type { MapState } from '../../state/map-state.svelte';
 	import StructureForm from './StructureForm.svelte';
 	import StructureHeader from './StructureHeader.svelte';
+	import StructureLinkHint from './StructureLinkHint.svelte';
 	import StructureStanding from './StructureStanding.svelte';
 
 	let { map, structure, now }: { map: MapState; structure: KnownStructure; now: Date } = $props();
@@ -28,13 +34,7 @@
 	});
 	const name = $derived(structureName(structure));
 	const facts = $derived(structure.facts);
-	const unknown = $derived(
-		[
-			name === null && 'name',
-			structure.system === null && 'system',
-			structure.type_id === null && 'type',
-		].filter((what) => what !== false),
-	);
+	const missing = $derived(missingFacts({ ...structure, name }));
 </script>
 
 {#if editing}
@@ -78,12 +78,20 @@
 			</Button>
 		</StructureHeader>
 
-		{#if unknown.length > 0 && structure.structure_id !== null}
-			<p class="text-muted-foreground" data-testid="structure-unknown">
-				EVE does not tell us its {new Intl.ListFormat('en', { type: 'disjunction' }).format(
-					unknown,
-				)}: it only does for pilots who may dock there. Edit it to fill that in.
-			</p>
+		{#if structure.gone_at === null}
+			{#if structure.structure_id === null}
+				<StructureLinkHint>
+					The map does not know which structure in EVE this is. With its link{name === null
+						? ' it gets its name, and'
+						: ''} items you leave in it can tell whether it still stands.
+				</StructureLinkHint>
+			{:else if missing.length > 0}
+				<StructureLinkHint>
+					EVE does not tell us its {new Intl.ListFormat('en', { type: 'disjunction' }).format(
+						missing,
+					)}: it only does for pilots who may dock there. Its link fills that in.
+				</StructureLinkHint>
+			{/if}
 		{/if}
 
 		<StructureStanding

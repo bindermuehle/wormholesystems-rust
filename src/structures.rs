@@ -195,16 +195,17 @@ pub async fn is_named(pool: &PgPool, structure_id: i64) -> sqlx::Result<bool> {
     .await
 }
 
-/// Whether ESI describes the structure to one of the user's characters, and if so what it says
-/// is stored, owner included. Somebody is waiting on this, so it gives up quickly.
-pub async fn confirm_for(
+/// What ESI says about the structure to one of the user's characters. Not stored in
+/// `structures`, which everyone sees: it told them, and nobody else. Somebody is waiting on
+/// this, so it gives up quickly.
+pub async fn described_to(
     pool: &PgPool,
     sso: &Sso,
     tokens: &TokenCache,
     esi: &EsiClient,
     user_id: i64,
     structure_id: i64,
-) -> bool {
+) -> Option<Structure> {
     let ask = async {
         let characters =
             crate::identity::characters::with_scope(pool, user_id, Scope::ReadStructures).await?;
@@ -219,18 +220,17 @@ pub async fn confirm_for(
             };
             let owner = [structure.owner_id];
             entities::ensure(pool, esi, EntityKind::Corporation, &owner).await;
-            store(pool, structure_id, &structure).await?;
-            return Ok(true);
+            return Ok(Some(structure));
         }
-        Ok::<_, sqlx::Error>(false)
+        Ok::<_, sqlx::Error>(None)
     };
     match tokio::time::timeout(Duration::from_secs(5), ask).await {
-        Ok(Ok(confirmed)) => confirmed,
+        Ok(Ok(described)) => described,
         Ok(Err(err)) => {
-            tracing::error!("confirming structure {structure_id}: {err}");
-            false
+            tracing::error!("asking about structure {structure_id}: {err}");
+            None
         }
-        Err(_) => false,
+        Err(_) => None,
     }
 }
 

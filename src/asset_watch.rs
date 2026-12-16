@@ -18,6 +18,7 @@ use sqlx::PgPool;
 
 use crate::db::PgTokenStore;
 use crate::entities::{self, EntityKind};
+use crate::esi::entities::Structure;
 use crate::esi::{Asset, EsiClient, EsiError, Scope, Sso, TokenCache};
 use crate::maps::structure_intel::SightingState;
 use crate::pilots::structures::{Backoff, wait};
@@ -207,8 +208,9 @@ impl Watch {
         ASSETS_EVERY
     }
 
-    /// Name the structures nobody has yet, with the character's own access. ESI only tells
-    /// those on the access list, so being refused is the normal case behind enemy lines.
+    /// Ask what the structures are, with the character's own access and for them alone. ESI
+    /// only tells those on the access list, so being refused is the normal case behind enemy
+    /// lines, also for one that somebody else here was told about.
     async fn name(&self, character_id: i64, mut structures: Vec<i64>) {
         structures.retain(|id| self.names.due(*id, character_id));
         if structures.is_empty() {
@@ -218,7 +220,7 @@ impl Watch {
             return;
         };
         for id in structures {
-            let wait = match self.name_one(&token, id).await {
+            let wait = match self.name_one(&token, character_id, id).await {
                 Ok(()) => wait::NAMED,
                 Err(NameError::Esi(EsiError::Api {
                     status: 403 | 404, ..
@@ -233,8 +235,8 @@ impl Watch {
         }
     }
 
-    async fn name_one(&self, token: &str, id: i64) -> Result<(), NameError> {
-        if crate::structures::is_named(&self.pool, id).await? {
+    async fn name_one(&self, token: &str, character_id: i64, id: i64) -> Result<(), NameError> {
+        if is_described(&self.pool, character_id, id).await? {
             return Ok(());
         }
         let structure = self.esi.structure(token, id).await?;
@@ -247,7 +249,7 @@ impl Watch {
             &[structure.owner_id],
         )
         .await;
-        crate::structures::store(&self.pool, id, &structure).await?;
+        describe(&self.pool, character_id, id, &structure).await?;
         Ok(())
     }
 }
@@ -314,17 +316,6 @@ async fn store(
         .execute(&mut *tx)
         .await?;
     }
-    // A map that was given the structure's link before there was an item in it.
-    sqlx::query!(
-        "update map_structures m set vouched = true
-         from map_structure_seeds s
-         where s.character_id = $1 and s.structure_id = any($2)
-           and m.map_id = s.map_id and m.structure_id = s.structure_id and not m.vouched",
-        character_id,
-        &ids,
-    )
-    .execute(&mut *tx)
-    .await?;
     let left = sqlx::query!(
         "select structure_id, item_ids from asset_structures
          where character_id = $1 and structure_id <> all($2) and missing_at is null",
@@ -360,6 +351,71 @@ async fn store(
         "insert into asset_reads (character_id) values ($1)
          on conflict (character_id) do update set read_at = now()",
         character_id,
+    )
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await
+}
+
+/// Whether ESI described the structure to this character recently enough. Older than a week
+/// is asked again, since owners rename their structures.
+async fn is_described(pool: &PgPool, character_id: i64, id: i64) -> sqlx::Result<bool> {
+    sqlx::query_scalar!(
+        r#"select exists(
+               select 1 from asset_structures
+               where character_id = $1 and structure_id = $2
+                 and described_at > now() - interval '7 days'
+           ) as "described!""#,
+        character_id,
+        id,
+    )
+    .fetch_one(pool)
+    .await
+}
+
+/// Keep what ESI told this character about a structure, for them and for the maps they told
+/// of it and still have access to. A system, type or owner we do not have is left out.
+async fn describe(
+    pool: &PgPool,
+    character_id: i64,
+    id: i64,
+    structure: &Structure,
+) -> sqlx::Result<()> {
+    let mut tx = pool.begin().await?;
+    sqlx::query!(
+        "update asset_structures
+         set name = $3, solar_system_id = (select id from solar_systems where id = $4),
+             type_id = (select id from types where id = $5),
+             owner_corporation_id = (select id from corporations where id = $6),
+             described_at = now()
+         where character_id = $1 and structure_id = $2",
+        character_id,
+        id,
+        structure.name,
+        structure.solar_system_id,
+        structure.type_id,
+        structure.owner_id,
+    )
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query!(
+        "insert into map_structure_facts
+             (map_id, structure_id, name, solar_system_id, type_id, owner_corporation_id,
+              described_at)
+         select s.map_id, a.structure_id, a.name, a.solar_system_id, a.type_id,
+                a.owner_corporation_id, a.described_at
+         from asset_structures a
+         join characters c on c.id = a.character_id
+         join map_structure_seeds s on s.character_id = a.character_id
+                                   and s.structure_id = a.structure_id
+         join map_user_roles r on r.map_id = s.map_id and r.user_id = c.user_id
+         where a.character_id = $1 and a.structure_id = $2
+         on conflict (map_id, structure_id) do update set
+             name = excluded.name, solar_system_id = excluded.solar_system_id,
+             type_id = excluded.type_id, owner_corporation_id = excluded.owner_corporation_id,
+             described_at = excluded.described_at",
+        character_id,
+        id,
     )
     .execute(&mut *tx)
     .await?;

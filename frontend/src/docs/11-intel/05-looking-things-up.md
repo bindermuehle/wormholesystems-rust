@@ -70,7 +70,15 @@ The order does not matter: without an item it says **Waiting** until one shows u
 | **Waiting**         | You pasted its link, but none of your items have been seen in it yet.                                                                                                                                  |
 | **Unconfirmed**     | Nobody with items in it has shared them.                                                                                                                                                               |
 
-EVE gives a structure's name, system and owner only to pilots who may dock there. If you grant **Structure names** as well, the app asks for them while you still can, and they stay known after you are locked out. Otherwise edit the structure and type them in.
+EVE gives a structure's name, system and owner only to pilots who may dock there. If you grant **Structure names** as well, the app asks for them while you still can, and they stay known after you are locked out. Otherwise they show as **Unnamed**.
+
+What EVE tells your characters goes to you and the maps you add the structure to, nobody else. So an unnamed structure stays unnamed even if somebody on another map knows it.
+
+### Naming an unnamed one
+
+Its link says what it is, whether or not you may dock: drag the structure into chat, send it, copy the line and paste it in this section. You don't have to know which entry it belongs to, since the link finds its own, and it only fills in what is blank. Save, and it has its name on the map and under **With my items**.
+
+One written down by hand can be given its link the same way: open it and paste. If the link is for another system or type, it becomes a new entry instead. You can also edit a structure and type everything in.
 
 **Stop** on the structure takes your items back out of it. What the map wrote down stays.
 

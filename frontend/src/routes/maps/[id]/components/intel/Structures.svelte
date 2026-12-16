@@ -14,7 +14,9 @@
 	import * as ToggleGroup from '$lib/components/ui/toggle-group';
 	import { timeAgoShort } from '$lib/format';
 	import {
+		canTakeLink,
 		matchesStructure,
+		missingFacts,
 		parseStructureLink,
 		sightingStatus,
 		structureName,
@@ -101,11 +103,11 @@
 	const myRows = $derived<Row[]>(
 		(mine.data?.structures ?? []).map((s) => ({
 			pick: { kind: 'mine', id: s.structure_id },
-			typeId: s.facts.type_id,
+			typeId: s.type_id,
 			typeName: s.type_name,
-			name: s.facts.name,
+			name: s.name,
 			system: s.system,
-			owner: s.facts.owner,
+			owner: s.owner,
 			status: sightingStatus(s.sighting, now),
 			more: `${s.structure_id} ${s.characters.join(' ')}`,
 		})),
@@ -163,7 +165,12 @@
 		ev.preventDefault();
 		ev.stopPropagation();
 		intel.structures = { term: '', view: 'map' };
-		if (!openKnown(link)) intel.structure = { kind: 'new', link };
+		// Read before the pick changes.
+		const nameless = pickedKnown ? structureName(pickedKnown) === null : pickedMine?.name === null;
+		const instead = nameless && !(picked?.kind === 'mine' && picked.id === link.id);
+		if (openKnown(link)) return;
+		if (pickedKnown && canTakeLink(pickedKnown, link)) intel.relink = link;
+		else intel.structure = { kind: 'new', link, instead };
 	}
 
 	const isKnown = (link: StructureLink) =>
@@ -174,7 +181,8 @@
 		const entry = known.data?.find((s) => s.structure_id === link.id);
 		if (!entry) return false;
 		// Only when the link has something to add to it.
-		if (!entry.shared_by_me || structureName(entry) === null) intel.relink = link;
+		const missing = missingFacts({ ...entry, name: structureName(entry) });
+		if (!entry.shared_by_me || missing.length > 0) intel.relink = link;
 		intel.structure = { kind: 'known', id: entry.id };
 		return true;
 	}
@@ -309,6 +317,8 @@
 		</span>
 		{#if row.name && row.typeName}
 			<span class="truncate text-[10px] text-muted-foreground">{row.typeName}</span>
+		{:else if !row.name}
+			<span class="truncate text-[10px] text-muted-foreground">Paste its link to name it</span>
 		{/if}
 	</span>
 	{#if row.system}
@@ -329,7 +339,15 @@
 
 {#snippet detail()}
 	{#if picked?.kind === 'new'}
-		<StructureForm {map} link={picked.link} {isKnown} {openKnown} onsave={add} onclose={closeNew} />
+		<StructureForm
+			{map}
+			link={picked.link}
+			instead={picked.instead}
+			{isKnown}
+			{openKnown}
+			onsave={add}
+			onclose={closeNew}
+		/>
 	{:else if pickedKnown}
 		<!-- Made anew per structure, so a draft never ends up on another one. -->
 		{#key pickedKnown.id}

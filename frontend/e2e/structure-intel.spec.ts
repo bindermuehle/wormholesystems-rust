@@ -102,11 +102,13 @@ test('a structure with your items in it is yours to share', async ({ page, api }
 	// The database outlives a run, so this is one among others.
 	await dialog.getByTestId('structures-term').fill(String(structureId));
 	await expect(rows).toHaveCount(1);
+	await expect(rows).toContainText('Paste its link to name it');
 	await rows.click();
+	await expect(dialog.getByTestId('structure-link-hint')).toContainText('into a chat window');
 	await dialog.getByTestId('structure-share').click();
 
 	const detail = dialog.getByTestId('structure-detail');
-	await expect(detail.getByTestId('structure-unknown')).toContainText('name, system, or type');
+	await expect(detail.getByTestId('structure-link-hint')).toContainText('name, system, or type');
 	await expect(detail.getByTestId('structure-standing')).toContainText('Standing');
 	await detail.getByTestId('structure-edit').click();
 	const form = dialog.getByTestId('structure-form');
@@ -204,6 +206,68 @@ test('a link can be added later, and only the right one', async ({ page, api }) 
 	await detail.getByTestId('structure-edit').click();
 	await paste(form.getByTestId('structure-name'), link(structureId + 1));
 	await expect(form.getByTestId('structure-link-problem')).toContainText('another structure');
+});
+
+test('a link names the unnamed structure it belongs to', async ({ page, api }) => {
+	const mapId = await createMap(api, 'E2E StructureNaming');
+	const structureId = 1_070_000_000_000 + mapId;
+	const link = (id: number, name: string) => `<url=showinfo:35833//${id}>J122515 - ${name}</url>`;
+	await leaveItem(structureId);
+	await gotoApp(page, `/maps/${mapId}`);
+	await page.keyboard.press('Control+i');
+	const dialog = page.getByTestId('intel-dialog');
+	await dialog.getByTestId('intel-section-structures').click();
+	const rows = dialog.getByTestId('structures-row');
+	const detail = dialog.getByTestId('structure-detail');
+	const form = dialog.getByTestId('structure-form');
+	await dialog.getByTestId('structures-view').getByText('With my items').click();
+	await dialog.getByTestId('structures-term').fill(String(structureId));
+	await rows.click();
+	await dialog.getByTestId('structure-share').click();
+	await expect(detail).toContainText('Unnamed structure');
+
+	// Another structure's link does not end up on this one.
+	await paste(dialog, link(structureId + 1, 'Wrong one'));
+	await expect(form.getByTestId('structure-linked')).toContainText('not the one you had open');
+	await form.getByRole('button', { name: 'Cancel' }).click();
+
+	// Its own finds it, with nothing picked.
+	await paste(dialog, link(structureId, 'Named now'));
+	await expect(form.getByTestId('structure-name')).toHaveValue('J122515 - Named now');
+	await expect(form.getByTestId('system-picker-system')).toContainText('J122515');
+	await form.getByTestId('structure-save').click();
+	await expect(detail).toContainText('Named now');
+	await expect(detail).toContainText('Fortizar');
+	await expect(detail.getByTestId('structure-link-hint')).toHaveCount(0);
+	await expect(rows).toHaveCount(1);
+
+	// The viewer's own list calls it that as well.
+	await dialog.getByTestId('structures-view').getByText('With my items').click();
+	await dialog.getByTestId('structures-term').fill(String(structureId));
+	await expect(rows).toContainText('Named now');
+});
+
+test('a link pasted on an entry without one goes to it', async ({ page, api }) => {
+	const mapId = await createMap(api, 'E2E StructurePasteOn');
+	const structureId = 1_080_000_000_000 + mapId;
+	await gotoApp(page, `/maps/${mapId}`);
+	await page.keyboard.press('Control+i');
+	const dialog = page.getByTestId('intel-dialog');
+	await dialog.getByTestId('intel-section-structures').click();
+	await dialog.getByTestId('structures-add').click();
+	const form = dialog.getByTestId('structure-form');
+	await form.getByTestId('system-picker-system').click();
+	await page.getByPlaceholder('Search…').fill('J122515');
+	await page.getByTestId('picker-result').first().click();
+	await form.getByTestId('structure-save').click();
+	const detail = dialog.getByTestId('structure-detail');
+	await expect(detail.getByTestId('structure-link-hint')).toContainText('it gets its name');
+
+	await paste(dialog, `<url=showinfo:35833//${structureId}>J122515 - Pasted on</url>`);
+	await expect(form.getByTestId('structure-name')).toHaveValue('J122515 - Pasted on');
+	await form.getByTestId('structure-save').click();
+	await expect(detail).toContainText('Pasted on');
+	await expect(dialog.getByTestId('structures-row')).toHaveCount(1);
 });
 
 test('an owner nobody has met is looked up in EVE', async ({ page, api }) => {

@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 
 import type { Sighting } from '$lib/api/types/Sighting';
 import {
+	canTakeLink,
 	matchesStructure,
+	missingFacts,
 	parseStructureLink,
 	structureName,
 	structureStatus,
@@ -78,5 +80,28 @@ describe('matchesStructure', () => {
 		expect(matchesStructure('fort evil', said)).toBe(true);
 		expect(matchesStructure('fort nice', said)).toBe(false);
 		expect(matchesStructure('', said)).toBe(true);
+	});
+});
+
+describe('missingFacts', () => {
+	it('lists what nobody has said yet', () => {
+		expect(missingFacts({ name: null, system: null, type_id: 35833 })).toEqual(['name', 'system']);
+		expect(missingFacts({ name: 'Home', system: {}, type_id: 35833 })).toEqual([]);
+	});
+});
+
+describe('canTakeLink', () => {
+	const link = { id: 1056548451428, typeId: 35833, name: 'J120455 - Hoot', system: 'J120455' };
+	const entry = { structure_id: null, type_id: null, system: { name: 'J120455' } };
+
+	it('takes one that says nothing else than the entry does', () => {
+		expect(canTakeLink(entry, link)).toBe(true);
+		expect(canTakeLink({ ...entry, type_id: 35833, system: null }, link)).toBe(true);
+	});
+
+	it('leaves one for another system, type or structure alone', () => {
+		expect(canTakeLink({ ...entry, system: { name: 'J122515' } }, link)).toBe(false);
+		expect(canTakeLink({ ...entry, type_id: 35832 }, link)).toBe(false);
+		expect(canTakeLink({ ...entry, structure_id: 1 }, link)).toBe(false);
 	});
 });
