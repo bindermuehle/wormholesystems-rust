@@ -38,6 +38,8 @@ export default defineConfig({
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true,
 			},
 			adapter: adapter(),
+			// How often an open tab looks for a deploy (`UpdateWatch.svelte`).
+			version: { pollInterval: 2 * 60 * 1000 },
 			// Sent as a header on every rendered page. Nothing is prerendered, so `auto`
 			// always picks a fresh nonce, which SvelteKit puts on its own scripts and
 			// app.html puts on the theme script.
