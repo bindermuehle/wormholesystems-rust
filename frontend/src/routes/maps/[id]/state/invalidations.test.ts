@@ -39,6 +39,14 @@ describe('keysFor', () => {
 			key.unplaced(1),
 			key.removed(1),
 			key.intel(1),
+			key.structureIntel(1),
+		]);
+	});
+
+	it('routes a structure change to the card and to what is written down', () => {
+		expect(keysFor(1, event('structures_changed'))).toEqual([
+			key.structures(1),
+			key.structureIntel(1),
 		]);
 	});
 

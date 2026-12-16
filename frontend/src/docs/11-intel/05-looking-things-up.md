@@ -40,6 +40,29 @@ Every system your map has [notes](/documentation/organizing-your-map/aliases-and
 
 The search looks at the system's name and alias, the occupier, the callout and the text of the notes. Click a wormhole system's name, in the list or next to it, to open it under Wormhole systems. Members and above see this section, the same as the notes.
 
+## Structures
+
+Structures worth remembering, whoever owns them, with their system, owner and notes. **Add structure** writes one down by hand, and the structures members [share from their corporations](/documentation/intel/structures) are listed along with them. Members and above see this section, and undo takes a change back like any other.
+
+### Knowing that one still stands
+
+Leave an item in a structure and it stays on your asset list for as long as the structure does, also when its owners no longer let you dock. With the optional **Assets** permission the app reads that list once an hour, and **With my items** shows every structure you have something in. Only you see that list. What is kept is which structures they are, never what you own.
+
+**Add to this map** puts one on the map's list. Its members then see one of these, though not whose items say so:
+
+| Shows               | Means                                                                                                                                                                                                  |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Standing**        | The items are there, so the structure is.                                                                                                                                                              |
+| **Last seen**       | It was there, but nobody has been able to read the items since.                                                                                                                                        |
+| **Gone**            | The items went to asset safety, or a member marked it as gone.                                                                                                                                         |
+| **Items lost**      | The items no longer exist. In wormhole space, where there is no asset safety, that is how a destroyed structure looks. So does a ship that undocked and was lost, so leave something you will not use. |
+| **Items taken out** | You moved them, so they say nothing about the structure any more.                                                                                                                                      |
+| **Unconfirmed**     | Nobody with items in it has shared them.                                                                                                                                                               |
+
+EVE gives a structure's name, system and owner only to pilots who may dock there. If you grant **Structure names** as well, the app asks for them while you still can, and they stay known after you are locked out. Otherwise edit the structure and type them in.
+
+**Stop** on the structure takes your items back out of it. What the map wrote down stays.
+
 ## Wormhole types
 
 Every wormhole code with where it is found, where it leads, the mass it takes and how long it lasts. Filter by either end or by ship size, and click a column header to sort.

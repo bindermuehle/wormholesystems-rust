@@ -81,6 +81,13 @@ export const MAP_ACTIONS = {
 	saveSettings: { failed: 'Could not save your settings' },
 	setBackground: { failed: 'Could not change the background' },
 
+	// --- structures ---
+	addStructure: { failed: 'Could not add the structure' },
+	saveStructure: { failed: 'Could not save the structure' },
+	removeStructure: { failed: 'Could not remove the structure' },
+	shareStructure: { failed: 'Could not add your structure to the map' },
+	unshareStructure: { failed: 'Could not stop sharing your items' },
+
 	// Lands in the EVE client, where the app cannot show you anything.
 	setWaypoint: { failed: 'Could not set the destination', done: 'Destination set' },
 } as const satisfies Record<string, ActionCopy>;

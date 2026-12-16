@@ -1,0 +1,390 @@
+//! Structures a map has written down: by hand, and from the items pilots left in them.
+
+use crate::common;
+
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, SystemTime};
+
+use axum::extract::{Query, State};
+use axum::http::{HeaderMap, StatusCode};
+use axum::routing::get;
+use axum::{Json, Router};
+use common::app::{app, get as fetch, request_json, session_cookie};
+use common::{SYS_A, member_with_role, world};
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use wormholesystems::asset_watch::Watch;
+use wormholesystems::db::PgTokenStore;
+use wormholesystems::esi::sso::{Sso, SsoConfig};
+use wormholesystems::esi::{EsiClient, Token, TokenCache, TokenStore};
+use wormholesystems::maps::history::{MapIdBody, undo};
+use wormholesystems::maps::structure_intel::{
+    RemoveMapStructure, SightingState, StructureFields, UpdateMapStructure, add, list, mine, seed,
+    unseed,
+};
+use wormholesystems::maps::{Actor, MapError, Role, run};
+
+const STRUCTURE: i64 = 1_026_660_410_904;
+const LOCKED: i64 = 1_026_660_410_905;
+const OWNER: i64 = 98_000_777;
+const ITEM: i64 = 1_050_000_000_001;
+const OTHER: i64 = 1_050_000_000_002;
+const ASSETS: &str = "esi-assets.read_assets.v1";
+const NAMES: &str = "esi-universe.read_structures.v1";
+
+/// The asset pages ESI answers with, changed between passes.
+type Pages = Arc<Mutex<Vec<Value>>>;
+
+async fn esi(pages: &Pages) -> EsiClient {
+    async fn assets(
+        State(pages): State<Pages>,
+        Query(query): Query<std::collections::HashMap<String, usize>>,
+    ) -> Result<(HeaderMap, Json<Value>), StatusCode> {
+        let pages = pages.lock().expect("mutex poisoned");
+        let page = pages[query.get("page").copied().unwrap_or(1) - 1].clone();
+        if page.is_null() {
+            return Err(StatusCode::INTERNAL_SERVER_ERROR);
+        }
+        let mut headers = HeaderMap::new();
+        headers.insert("x-pages", pages.len().into());
+        Ok((headers, Json(page)))
+    }
+    async fn structure(
+        axum::extract::Path(id): axum::extract::Path<i64>,
+    ) -> Result<Json<Value>, StatusCode> {
+        if id == LOCKED {
+            return Err(StatusCode::FORBIDDEN);
+        }
+        Ok(Json(json!({
+            "name": "Jita - Evil Lair", "owner_id": OWNER, "solar_system_id": SYS_A,
+            "position": {"x": 0.0, "y": 0.0, "z": 0.0},
+        })))
+    }
+    async fn corporation() -> Json<Value> {
+        Json(
+            json!({"name": "Evictors", "ticker": "EVICT", "member_count": 3,
+                    "ceo_id": 1, "creator_id": 1, "tax_rate": 0.0}),
+        )
+    }
+    let router = Router::new()
+        .route("/characters/{id}/assets", get(assets))
+        .route("/universe/structures/{id}", get(structure))
+        .route("/corporations/{id}", get(corporation))
+        .with_state(Arc::clone(pages));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind test listener");
+    let base = format!(
+        "http://{}",
+        listener.local_addr().expect("read listener address")
+    );
+    tokio::spawn(async move {
+        axum::serve(listener, router).await.expect("serve test app");
+    });
+    EsiClient::with_config(reqwest::Client::new(), base, "2026-06-09")
+}
+
+async fn grant(pool: &PgPool, character_id: i64, scopes: &[&str]) {
+    PgTokenStore::new(pool.clone())
+        .save(
+            character_id,
+            &Token {
+                access_token: format!("access-{character_id}"),
+                refresh_token: "refresh".into(),
+                expires_at: SystemTime::now() + Duration::from_mins(20),
+                scopes: scopes.iter().map(ToString::to_string).collect(),
+            },
+        )
+        .await
+        .expect("save token");
+}
+
+/// One read of everybody's assets. A watch of its own each time, so nobody is waited for.
+async fn pass(pool: &PgPool, pages: &Pages) {
+    let sso = Sso::stub(
+        reqwest::Client::new(),
+        SsoConfig {
+            client_id: "test".into(),
+            client_secret: "test".into(),
+            redirect_uri: "http://localhost/auth/callback".into(),
+            scopes: Vec::new(),
+        },
+    );
+    Watch::new(
+        pool.clone(),
+        Arc::new(sso),
+        Arc::new(TokenCache::new()),
+        esi(pages).await,
+    )
+    .pass()
+    .await
+    .expect("asset pass");
+}
+
+fn set(pages: &Pages, to: Vec<Value>) {
+    *pages.lock().expect("mutex poisoned") = to;
+}
+
+fn item(item_id: i64, location_id: i64, flag: &str) -> Value {
+    json!({"item_id": item_id, "location_id": location_id, "location_flag": flag,
+           "location_type": if location_id > 1_000_000_000_000 { "item" } else { "station" },
+           "type_id": 34, "quantity": 1, "is_singleton": false})
+}
+
+async fn state(pool: &PgPool, map_id: i64, actor: Actor) -> Option<SightingState> {
+    let known = list(pool, map_id, actor.user_id).await.expect("list");
+    known[0].sighting.as_ref().map(|s| s.state)
+}
+
+fn named(name: &str) -> StructureFields {
+    StructureFields {
+        solar_system_id: Some(SYS_A),
+        name: Some(name.into()),
+        ..Default::default()
+    }
+}
+
+#[tokio::test]
+async fn an_item_left_in_a_structure_vouches_for_it_until_it_is_lost() {
+    let (pool, _db) = common::db::fresh().await;
+    let w = world(&pool).await;
+    grant(&pool, w.owner.character_id, &[ASSETS, NAMES]).await;
+    let pages: Pages = Arc::default();
+    set(
+        &pages,
+        vec![
+            json!([item(ITEM, STRUCTURE, "Hangar")]),
+            json!([item(OTHER, LOCKED, "Hangar")]),
+        ],
+    );
+    pass(&pool, &pages).await;
+
+    // Both are found, page two included, and only the one that lets them in has a name.
+    let found = mine(&pool, w.map_id, w.owner.user_id).await.unwrap();
+    assert!(found.characters[0].reads_assets && found.characters[0].read_at.is_some());
+    let names: Vec<_> = found
+        .structures
+        .iter()
+        .map(|s| (s.structure_id, s.facts.name.as_deref(), s.shared))
+        .collect();
+    assert_eq!(
+        names,
+        [
+            (STRUCTURE, Some("Jita - Evil Lair"), false),
+            (LOCKED, None, false)
+        ]
+    );
+    assert_eq!(found.structures[0].facts.owner.as_deref(), Some("Evictors"));
+    // Nobody is told until they say so.
+    assert!(
+        list(&pool, w.map_id, w.owner.user_id)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+
+    let id = seed(&pool, w.owner, w.map_id, LOCKED).await.unwrap();
+    // Twice is the same entry.
+    assert_eq!(seed(&pool, w.owner, w.map_id, LOCKED).await.unwrap(), id);
+    assert_eq!(
+        state(&pool, w.map_id, w.owner).await,
+        Some(SightingState::Standing)
+    );
+
+    // Half a list says nothing about what is missing from it.
+    set(
+        &pages,
+        vec![json!([item(ITEM, STRUCTURE, "Hangar")]), Value::Null],
+    );
+    pass(&pool, &pages).await;
+    assert_eq!(
+        state(&pool, w.map_id, w.owner).await,
+        Some(SightingState::Standing)
+    );
+
+    // Gone without a trace, and then there again.
+    set(&pages, vec![json!([item(ITEM, STRUCTURE, "Hangar")])]);
+    pass(&pool, &pages).await;
+    assert_eq!(
+        state(&pool, w.map_id, w.owner).await,
+        Some(SightingState::Vanished)
+    );
+    set(&pages, vec![json!([item(OTHER, LOCKED, "Hangar")])]);
+    pass(&pool, &pages).await;
+    assert_eq!(
+        state(&pool, w.map_id, w.owner).await,
+        Some(SightingState::Standing)
+    );
+    // The other one came off the list with its item, which is no loss of a structure: but
+    // the item is nowhere, so it is remembered as lost.
+    let found = mine(&pool, w.map_id, w.owner.user_id).await.unwrap();
+    assert_eq!(found.structures[0].sighting.state, SightingState::Vanished);
+
+    set(&pages, vec![json!([item(OTHER, 2004, "AssetSafety")])]);
+    pass(&pool, &pages).await;
+    assert_eq!(
+        state(&pool, w.map_id, w.owner).await,
+        Some(SightingState::AssetSafety)
+    );
+}
+
+#[tokio::test]
+async fn items_taken_out_of_a_private_structure_are_forgotten() {
+    let (pool, _db) = common::db::fresh().await;
+    let w = world(&pool).await;
+    grant(&pool, w.owner.character_id, &[ASSETS]).await;
+    let pages: Pages = Arc::default();
+    set(
+        &pages,
+        vec![json!([
+            item(ITEM, STRUCTURE, "Hangar"),
+            item(OTHER, LOCKED, "Hangar")
+        ])],
+    );
+    pass(&pool, &pages).await;
+    seed(&pool, w.owner, w.map_id, LOCKED).await.unwrap();
+
+    set(
+        &pages,
+        vec![json!([
+            item(ITEM, 60_003_760, "Hangar"),
+            item(OTHER, 60_003_760, "Hangar")
+        ])],
+    );
+    pass(&pool, &pages).await;
+    let left = mine(&pool, w.map_id, w.owner.user_id).await.unwrap();
+    assert_eq!(left.structures.len(), 1);
+    assert_eq!(left.structures[0].structure_id, LOCKED);
+    assert_eq!(
+        state(&pool, w.map_id, w.owner).await,
+        Some(SightingState::Moved)
+    );
+}
+
+#[tokio::test]
+async fn a_pilot_shares_only_their_own_and_can_take_it_back() {
+    let (pool, _db) = common::db::fresh().await;
+    let w = world(&pool).await;
+    let member = member_with_role(&pool, w.owner, w.map_id, 1002, 2001, Role::Member).await;
+    let viewer = member_with_role(&pool, w.owner, w.map_id, 1003, 2001, Role::Viewer).await;
+    grant(&pool, member.character_id, &[ASSETS]).await;
+    grant(&pool, viewer.character_id, &[ASSETS]).await;
+    let pages: Pages = Arc::default();
+    set(&pages, vec![json!([item(ITEM, STRUCTURE, "Hangar")])]);
+    pass(&pool, &pages).await;
+
+    // The owner has nothing there, and a viewer may not write.
+    assert!(matches!(
+        seed(&pool, w.owner, w.map_id, STRUCTURE).await,
+        Err(MapError::NotFound)
+    ));
+    assert!(matches!(
+        seed(&pool, viewer, w.map_id, STRUCTURE).await,
+        Err(MapError::Forbidden)
+    ));
+    let owners = mine(&pool, w.map_id, w.owner.user_id).await.unwrap();
+    assert!(owners.structures.is_empty());
+
+    seed(&pool, member, w.map_id, STRUCTURE).await.unwrap();
+    let seen = list(&pool, w.map_id, w.owner.user_id).await.unwrap();
+    assert!(seen[0].sighting.is_some() && !seen[0].shared_by_me);
+    let seen = list(&pool, w.map_id, member.user_id).await.unwrap();
+    assert!(seen[0].shared_by_me);
+
+    // Without access to the map they no longer speak to it.
+    sqlx::query("update map_access set expires_at = now() where subject_id = $1")
+        .bind(member.character_id)
+        .execute(&pool)
+        .await
+        .expect("expire access");
+    assert_eq!(state(&pool, w.map_id, w.owner).await, None);
+
+    // Undoing the entry and taking the sharing back are two different things.
+    unseed(&pool, member, w.map_id, STRUCTURE).await.unwrap();
+    let seen = list(&pool, w.map_id, w.owner.user_id).await.unwrap();
+    assert_eq!(seen.len(), 1);
+    assert!(matches!(
+        unseed(&pool, member, w.map_id, STRUCTURE).await,
+        Err(MapError::NotFound)
+    ));
+}
+
+#[tokio::test]
+async fn one_written_down_by_hand_is_edited_removed_and_put_back() {
+    let (pool, _db) = common::db::fresh().await;
+    let w = world(&pool).await;
+    let nowhere = StructureFields {
+        name: Some("Somewhere".into()),
+        ..Default::default()
+    };
+    assert!(matches!(
+        add(&pool, w.owner, w.map_id, nowhere).await,
+        Err(MapError::Validation(_))
+    ));
+    let id = add(&pool, w.owner, w.map_id, named("  Evil Lair "))
+        .await
+        .unwrap();
+    let before = list(&pool, w.map_id, w.owner.user_id).await.unwrap();
+    assert_eq!(before[0].fields.name.as_deref(), Some("Evil Lair"));
+    assert_eq!(before[0].system.as_ref().unwrap().name, "Jita");
+
+    let edit = |name: &str| UpdateMapStructure {
+        map_id: w.map_id,
+        id,
+        fields: StructureFields {
+            gone: true,
+            ..named(name)
+        },
+        expected: Some(before[0].updated_at),
+    };
+    run(&pool, w.owner, edit("Renamed")).await.unwrap();
+    // Opened before that save.
+    assert!(matches!(
+        run(&pool, w.owner, edit("Late")).await,
+        Err(MapError::Conflict(_))
+    ));
+    let after = list(&pool, w.map_id, w.owner.user_id).await.unwrap();
+    assert_eq!(after[0].fields.name.as_deref(), Some("Renamed"));
+    assert!(after[0].gone_at.is_some());
+
+    let remove = RemoveMapStructure {
+        map_id: w.map_id,
+        id,
+    };
+    run(&pool, w.owner, remove).await.unwrap();
+    assert!(
+        list(&pool, w.map_id, w.owner.user_id)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    undo(&pool, w.owner, MapIdBody { map_id: w.map_id })
+        .await
+        .unwrap();
+    let back = list(&pool, w.map_id, w.owner.user_id).await.unwrap();
+    assert_eq!((back[0].id, back[0].updated_at), (id, after[0].updated_at));
+}
+
+#[tokio::test]
+async fn the_routes_are_the_members() {
+    let (pool, _db) = common::db::fresh().await;
+    let w = world(&pool).await;
+    let viewer = member_with_role(&pool, w.owner, w.map_id, 1003, 2001, Role::Viewer).await;
+    let owner = session_cookie(&pool, w.owner).await;
+    let viewer = session_cookie(&pool, viewer).await;
+    let base = format!("/api/maps/{}/structure-intel", w.map_id);
+
+    let body = json!({"map_id": w.map_id,
+                      "fields": {"solar_system_id": SYS_A, "name": "Evil Lair", "gone": false}});
+    let add = format!("{base}/add");
+    let refused = request_json(app(&pool), "POST", &add, Some(&viewer), body.clone()).await;
+    assert_eq!(refused.status, StatusCode::FORBIDDEN);
+    let added = request_json(app(&pool), "POST", &add, Some(&owner), body).await;
+    assert_eq!(added.status, StatusCode::OK);
+    for path in [base.clone(), format!("{base}/mine")] {
+        let refused = fetch(app(&pool), &path, Some(&viewer)).await;
+        assert_eq!(refused.status, StatusCode::FORBIDDEN);
+        let allowed = fetch(app(&pool), &path, Some(&owner)).await;
+        assert_eq!(allowed.status, StatusCode::OK);
+    }
+}

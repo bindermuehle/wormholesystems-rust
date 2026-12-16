@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into map_structure_seeds (map_id, structure_id, character_id)\n         select map_root($1), a.structure_id, a.character_id\n         from asset_structures a\n         join characters c on c.id = a.character_id\n         where a.structure_id = $2 and c.user_id = $3\n         -- A no-op, so that sharing what is already shared still counts as found.\n         on conflict (map_id, structure_id, character_id)\n             do update set structure_id = excluded.structure_id",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3a281acb1ab2b1e7c24622d3565085a17ad0e0c08104beafb1b7d2c50601280b"
+}

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into asset_reads (character_id) values ($1)\n         on conflict (character_id) do update set read_at = now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f6b14fea76d82a48cb5cd04d4cc630aaba9e74463c74379951b4fc57a52164f6"
+}

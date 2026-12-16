@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select $1::bigint is null or exists(select 1 from solar_systems where id = $1)\n                      as \"system!\",\n                  $2::bigint is null or exists(select 1 from types where id = $2) as \"kind!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "system!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "kind!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "7aeee7a8020a97e9a9e95e02b6da12af000e84514bd9a63bee74c415c6465ab3"
+}

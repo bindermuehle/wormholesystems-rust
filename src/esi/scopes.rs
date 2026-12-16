@@ -12,10 +12,12 @@ pub enum Scope {
     /// Optional: the corporation's structure list with its fuel timers. Only answers for a
     /// character with the Station Manager role.
     ReadCorporationStructures,
+    /// Optional: where a character has items, for the structures that still stand.
+    ReadAssets,
 }
 
 impl Scope {
-    pub const ALL: [Scope; 7] = [
+    pub const ALL: [Scope; 8] = [
         Scope::ReadLocation,
         Scope::ReadShipType,
         Scope::ReadOnline,
@@ -23,6 +25,7 @@ impl Scope {
         Scope::ReadStructures,
         Scope::ReadNotifications,
         Scope::ReadCorporationStructures,
+        Scope::ReadAssets,
     ];
 
     /// What sign-in asks for, and what a character is warned about lacking. The rest are
@@ -47,6 +50,7 @@ impl Scope {
             Scope::ReadStructures => "esi-universe.read_structures.v1",
             Scope::ReadNotifications => "esi-characters.read_notifications.v1",
             Scope::ReadCorporationStructures => "esi-corporations.read_structures.v1",
+            Scope::ReadAssets => "esi-assets.read_assets.v1",
         }
     }
 

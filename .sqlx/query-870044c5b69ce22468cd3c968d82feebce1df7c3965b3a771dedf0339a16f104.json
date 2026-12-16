@@ -1,0 +1,280 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select m.id, m.structure_id, m.solar_system_id, m.type_id, m.name, m.owner, m.notes,\n                  m.gone_at, m.created_at, cb.name as \"created_by?\",\n                  m.updated_at, ub.name as \"updated_by?\",\n                  s.name as \"esi_name?\", s.solar_system_id as \"esi_system?\",\n                  s.type_id as \"esi_type?\", s.updated_at as \"esi_at?\",\n                  co.id as \"corporation_id?\", co.name as \"corporation?\",\n                  al.id as \"alliance_id?\", al.name as \"alliance?\",\n                  t.id as \"kind_id?\", t.name as \"kind?\"\n           from map_structures m\n           left join characters cb on cb.id = m.created_by\n           left join characters ub on ub.id = m.updated_by\n           left join structures s on s.id = m.structure_id and s.name is not null\n           left join corporations co on co.id = s.owner_corporation_id\n           left join alliances al on al.id = co.alliance_id\n           left join types t on t.id = coalesce(m.type_id, s.type_id)\n           where m.map_id = map_root($1)\n           order by m.updated_at desc, m.id desc",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "map_structures",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "structure_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "map_structures",
+            "name": "structure_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "solar_system_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "map_structures",
+            "name": "solar_system_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "type_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "map_structures",
+            "name": "type_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "map_structures",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "owner",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "map_structures",
+            "name": "owner"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "notes",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "map_structures",
+            "name": "notes"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "gone_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "map_structures",
+            "name": "gone_at"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "map_structures",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "created_by?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "characters",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "updated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "map_structures",
+            "name": "updated_at"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "updated_by?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "characters",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "esi_name?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "structures",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "esi_system?",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "structures",
+            "name": "solar_system_id"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "esi_type?",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "structures",
+            "name": "type_id"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "esi_at?",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "structures",
+            "name": "updated_at"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "corporation_id?",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "corporations",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "corporation?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "corporations",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
+        "name": "alliance_id?",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "alliances",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 19,
+        "name": "alliance?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "alliances",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 20,
+        "name": "kind_id?",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "types",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 21,
+        "name": "kind?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "types",
+            "name": "name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "870044c5b69ce22468cd3c968d82feebce1df7c3965b3a771dedf0339a16f104"
+}

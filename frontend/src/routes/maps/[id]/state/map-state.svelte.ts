@@ -54,6 +54,7 @@ import { SignaturesApi } from './signatures';
 import { SystemsApi } from './systems';
 import { TabsApi } from './tabs';
 import { IgnoredApi } from './ignored';
+import { StructureIntelApi } from './structure-intel';
 import { PersonalWatchlistApi, WatchlistApi } from './watchlist';
 import { WaypointsApi } from './waypoints';
 import { PlacementApi } from './placement';
@@ -154,6 +155,7 @@ export class MapState {
 	tabs: TabsApi;
 	connections: ConnectionsApi;
 	signatures: SignaturesApi;
+	structures: StructureIntelApi;
 	watchlist: WatchlistApi;
 	personalWatchlist: PersonalWatchlistApi;
 	ignored: IgnoredApi;
@@ -465,6 +467,13 @@ export class MapState {
 			},
 			all: () => this.queries.signatures.data ?? [],
 			run,
+		});
+		this.structures = new StructureIntelApi({
+			get mapId() {
+				return tab();
+			},
+			run,
+			refetch: () => this.queries.client.invalidateQueries({ queryKey: key.structureIntel(tab()) }),
 		});
 		this.watchlist = new WatchlistApi({
 			get mapId() {

@@ -75,6 +75,11 @@ import type { SetHome } from './types/SetHome';
 import type { SetCallout } from './types/SetCallout';
 import type { SetNotes } from './types/SetNotes';
 import type { SystemLayout } from './types/SystemLayout';
+import type { AddStructureBody } from './types/AddStructureBody';
+import type { KnownStructure } from './types/KnownStructure';
+import type { MyAssetStructures } from './types/MyAssetStructures';
+import type { RemoveMapStructure } from './types/RemoveMapStructure';
+import type { UpdateMapStructure } from './types/UpdateMapStructure';
 import type { SetSystemIntel } from './types/SetSystemIntel';
 import type { SetOccupier } from './types/SetOccupier';
 import type { SetPinned } from './types/SetPinned';
@@ -348,6 +353,22 @@ export function createApi(
 
 		mapStructures: (mapId: number, signal?: AbortSignal) =>
 			get<MapStructures>(`/api/maps/${mapId}/structures`, signal),
+
+		// What the map has written down about structures, and the viewer's own items in them.
+		structureIntel: (mapId: number, signal?: AbortSignal) =>
+			get<KnownStructure[]>(`/api/maps/${mapId}/structure-intel`, signal),
+		addStructureIntel: (cmd: AddStructureBody) =>
+			post<number>(`/api/maps/${cmd.map_id}/structure-intel/add`, cmd),
+		updateStructureIntel: (cmd: UpdateMapStructure) =>
+			post<null>(`/api/maps/${cmd.map_id}/structure-intel/update`, cmd),
+		removeStructureIntel: (cmd: RemoveMapStructure) =>
+			post<null>(`/api/maps/${cmd.map_id}/structure-intel/remove`, cmd),
+		myAssetStructures: (mapId: number, signal?: AbortSignal) =>
+			get<MyAssetStructures>(`/api/maps/${mapId}/structure-intel/mine`, signal),
+		shareAssetStructure: (mapId: number, structureId: number) =>
+			put<number>(`/api/maps/${mapId}/structure-intel/mine/${structureId}`, null),
+		unshareAssetStructure: (mapId: number, structureId: number) =>
+			del<null>(`/api/maps/${mapId}/structure-intel/mine/${structureId}`),
 
 		// Places the system, connects it, and links the signature in one undoable step. The
 		// response is empty, the socket drives the refetch.

@@ -47,6 +47,8 @@ full [openapi.json](https://esi.evetech.net/meta/openapi.json).
   10 minutes, 15 tokens per 15 minutes per character.
 - `GET /corporations/{id}/structures` — `esi-corporations.read_structures.v1`, paged.
   Cached an hour; 403 without the Station Manager role.
+- `GET /characters/{id}/assets` — `esi-assets.read_assets.v1`, paged. Cached an hour; feeds
+  the [asset watch](../processes.md#asset-watch).
 
 **Public lookups** — no token; resolve names and keep access-driving affiliations
 fresh:
@@ -77,5 +79,6 @@ sign-in:
 - `esi-universe.read_structures.v1` — names the structure a pilot is docked in
 - `esi-characters.read_notifications.v1` — structure attacks and fuel warnings
 - `esi-corporations.read_structures.v1` — structure fuel timers
+- `esi-assets.read_assets.v1` — which structures a pilot has items in
 
 The public lookups need **no** scope.

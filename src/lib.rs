@@ -4,6 +4,7 @@ pub mod allowlist;
 pub mod announcement;
 pub mod api;
 pub mod app;
+pub mod asset_watch;
 pub mod auth;
 pub mod background;
 pub mod cli;

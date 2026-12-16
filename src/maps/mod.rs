@@ -28,6 +28,7 @@ pub mod search;
 pub mod signatures;
 pub mod solar_system;
 mod store;
+pub mod structure_intel;
 pub mod structures;
 pub mod system_intel;
 pub mod tabs;

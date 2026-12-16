@@ -259,6 +259,37 @@ adds nothing, whatever a director of the same corporation shares elsewhere.
 - An event's key is corporation, type, subject and time, not ESI's notification id.
 - Skips a tick while Tranquility is down, like the other pollers.
 
+## Asset watch
+
+Reads which player structures pilots have items in, so a map can tell whether one still
+stands (`src/asset_watch.rs`). An item left in a structure stays on its owner's asset list
+for as long as the structure does, whether or not they may still dock.
+
+**Who is read.** Every character with a user whose working token has
+`esi-assets.read_assets.v1`, hourly, which is how long ESI caches the list. Like the
+structure watch it does not care whether anyone has the app open.
+
+**What is kept.** `asset_structures`: per character the structure ids, with up to ten item
+ids each. Never what an item is. An item counts when it lies in a hangar or a delivery bay
+(`Hangar`, `Deliveries`, `CapsuleerDeliveries`) of something that is not one of the
+character's own items and whose id is in the range of player structures.
+
+**When a structure is no longer on the list**, its item ids say why: in asset safety
+(`asset_safety`), elsewhere (`moved`), or nowhere (`vanished`). The last is the weakest,
+since a ship that undocked and was lost looks the same.
+
+**Invariants & expected behaviour**
+
+- It is the whole list or nothing. A page that fails, or a list longer than
+  `MAX_PAGES`, changes nothing: half a list would read as structures lost.
+- The rows are their pilot's alone until they tell a map (`map_structure_seeds`). A map then
+  sees the sighting, never whose items it comes from, and only while that user has access.
+- Structures without a name are asked for with the same character's token, if it has
+  `esi-universe.read_structures.v1`. Being refused is normal, and tried again later.
+- Items moved out of a structure no map was told about are forgotten at once, or every
+  station call in a ship would be remembered.
+- Each read publishes `structures_changed` to the maps the character has told.
+
 ## Discord alerts
 
 Evaluating an alert and sending its message are separate, so a slow or dead Discord
@@ -303,6 +334,7 @@ Once a day (`retention::sweep`), rows that only ever accumulate are dropped:
 | `map_alert_deliveries` | `killmail:`, `structure_event:` and `fuel:` keys older than 30 days; `placement:` keys older than 30 days whose placement no longer exists | a delivery is the dedup record, so it stays while its occasion can recur; a killmail is only offered once |
 | `structure_events` | older than 30 days | the card shows a week, and older ones while their timer runs |
 | `corporation_structures` | not listed for 7 days | nobody reads for that corporation any more |
+| `asset_structures` | lost for 30 days, and no map was told | what a map was told about stays, as what its entry goes by |
 | `map_alert_events` | older than 90 days | the alert settings page shows the newest 50 to 200 |
 | `sessions` | past `expires_at` | already refused at the door |
 

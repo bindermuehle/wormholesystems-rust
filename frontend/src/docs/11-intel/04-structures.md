@@ -62,6 +62,11 @@ EVE sends a notification when unanchoring starts but none when it is over, so th
 notices by the structure missing from the corporation's list. That takes up to about an
 hour, and needs the **Corporation structures** permission.
 
+## Other people's structures
+
+Enemy structures, and how to tell that one still stands, are in the Intel dialog under
+[Structures](/documentation/intel/looking-things-up).
+
 ## Alerts
 
 An attack that just happened shows as a notice on the map for every member who has it

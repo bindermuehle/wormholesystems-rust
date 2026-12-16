@@ -1,0 +1,826 @@
+//! Structures a map has written down, ours or not, and how sure we are they still stand.
+//!
+//! A member writes one down by hand, or shares one they have items in (see
+//! [`crate::asset_watch`]). Both end up as the same row: ESI only names a structure to
+//! pilots on its access list, so one that was seeded behind enemy lines often needs its
+//! name and system typed in all the same.
+//!
+//! Writing is a map command like any other, with an undo. Sharing items is not: whether a
+//! pilot's items speak for a structure is theirs to say and to take back, so it lives in a
+//! table of its own that no undo touches.
+
+use std::collections::HashMap;
+
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use sqlx::PgPool;
+
+use super::command::{CommandOutput, Effect, MapCommand, Tx, run};
+use super::error::{MapError, Result};
+use super::view::{SystemSearchResult, systems_for};
+use super::{Actor, text_enum};
+use crate::realtime::MapEvent;
+
+const MAX_LINE: usize = 100;
+const MAX_NOTES: usize = 10_000;
+
+/// What a member writes about a structure. Blank text counts as nothing.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, ts_rs::TS, utoipa::ToSchema)]
+#[ts(export)]
+pub struct StructureFields {
+    pub solar_system_id: Option<i64>,
+    pub type_id: Option<i64>,
+    pub name: Option<String>,
+    /// Who owns it, free text.
+    pub owner: Option<String>,
+    /// Markdown.
+    pub notes: Option<String>,
+    /// It is known to be gone.
+    pub gone: bool,
+}
+
+impl StructureFields {
+    fn cleaned(self) -> Result<Self> {
+        let line = |value: Option<String>, what: &str| -> Result<Option<String>> {
+            let value = value
+                .map(|v| v.trim().to_string())
+                .filter(|v| !v.is_empty());
+            if value.as_ref().is_some_and(|v| v.chars().count() > MAX_LINE) {
+                return Err(MapError::Validation(format!(
+                    "{what} is at most {MAX_LINE} characters"
+                )));
+            }
+            Ok(value)
+        };
+        let notes = self.notes.filter(|n| !n.trim().is_empty());
+        if notes
+            .as_ref()
+            .is_some_and(|n| n.chars().count() > MAX_NOTES)
+        {
+            return Err(MapError::Validation(format!(
+                "the notes are at most {MAX_NOTES} characters"
+            )));
+        }
+        Ok(Self {
+            name: line(self.name, "the name")?,
+            owner: line(self.owner, "the owner")?,
+            notes,
+            ..self
+        })
+    }
+}
+
+/// Write a structure down. `structure_id` is only set by [`seed`], which has checked that
+/// the actor has items there: naming any id here would hand out what ESI told others.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AddMapStructure {
+    pub map_id: i64,
+    pub structure_id: Option<i64>,
+    pub fields: StructureFields,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS, utoipa::ToSchema)]
+#[ts(export)]
+pub struct UpdateMapStructure {
+    pub map_id: i64,
+    pub id: i64,
+    pub fields: StructureFields,
+    /// The `updated_at` the editor last read. When it is no longer that, someone else
+    /// saved in between and this is a 409.
+    #[serde(default)]
+    #[ts(optional)]
+    pub expected: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS, utoipa::ToSchema)]
+#[ts(export)]
+pub struct RemoveMapStructure {
+    pub map_id: i64,
+    pub id: i64,
+}
+
+/// Put a structure back exactly as it was, whether it was changed or removed. Internal,
+/// the inverse of the other three and of itself.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RestoreMapStructure {
+    pub map_id: i64,
+    pub structure: StoredStructure,
+}
+
+/// A `map_structures` row, authors and times included.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StoredStructure {
+    pub id: i64,
+    pub structure_id: Option<i64>,
+    pub solar_system_id: Option<i64>,
+    pub type_id: Option<i64>,
+    pub name: Option<String>,
+    pub owner: Option<String>,
+    pub notes: Option<String>,
+    pub gone_at: Option<DateTime<Utc>>,
+    pub created_at: DateTime<Utc>,
+    pub created_by: Option<i64>,
+    pub updated_at: DateTime<Utc>,
+    pub updated_by: Option<i64>,
+}
+
+async fn read_row(tx: &mut Tx<'_>, map_id: i64, id: i64) -> Result<Option<StoredStructure>> {
+    Ok(sqlx::query_as!(
+        StoredStructure,
+        "select id, structure_id, solar_system_id, type_id, name, owner, notes, gone_at,
+                created_at, created_by, updated_at, updated_by
+         from map_structures where map_id = map_root($1) and id = $2",
+        map_id,
+        id,
+    )
+    .fetch_optional(&mut **tx)
+    .await?)
+}
+
+/// What to call a structure in the history: its name as written or as ESI has it, else
+/// what it is.
+async fn label(tx: &mut Tx<'_>, id: i64) -> Result<String> {
+    Ok(sqlx::query_scalar!(
+        r#"select coalesce(m.name, s.name, t.name, 'a structure') as "label!"
+           from map_structures m
+           left join structures s on s.id = m.structure_id
+           left join types t on t.id = coalesce(m.type_id, s.type_id)
+           where m.id = $1"#,
+        id,
+    )
+    .fetch_one(&mut **tx)
+    .await?)
+}
+
+/// A system or type that does not exist is the caller's mistake, not a broken constraint.
+async fn check_references(tx: &mut Tx<'_>, fields: &StructureFields) -> Result<()> {
+    let known = sqlx::query!(
+        r#"select $1::bigint is null or exists(select 1 from solar_systems where id = $1)
+                      as "system!",
+                  $2::bigint is null or exists(select 1 from types where id = $2) as "kind!""#,
+        fields.solar_system_id,
+        fields.type_id,
+    )
+    .fetch_one(&mut **tx)
+    .await?;
+    if !known.system {
+        return Err(MapError::Validation("unknown solar system".into()));
+    }
+    if !known.kind {
+        return Err(MapError::Validation("unknown structure type".into()));
+    }
+    Ok(())
+}
+
+/// The list is the whole map's, so every tab hears of it.
+async fn announced(tx: &mut Tx<'_>, map_id: i64, effect: Effect) -> Result<Effect> {
+    let tabs = super::tabs::family_ids(&mut **tx, map_id).await?;
+    Ok(effect.emit_all(
+        tabs.into_iter()
+            .map(|map_id| MapEvent::HistoryChanged { map_id }),
+    ))
+}
+
+pub(super) async fn apply_add_structure(tx: &mut Tx<'_>, cmd: AddMapStructure) -> Result<Effect> {
+    let fields = cmd.fields.cleaned()?;
+    if cmd.structure_id.is_none() && fields.solar_system_id.is_none() {
+        return Err(MapError::Validation("pick the system it is in".into()));
+    }
+    check_references(tx, &fields).await?;
+    let id = sqlx::query_scalar!(
+        "insert into map_structures
+             (map_id, structure_id, solar_system_id, type_id, name, owner, notes, gone_at,
+              created_by, updated_by)
+         values (map_root($1), $2, $3, $4, $5, $6, $7, case when $8 then now() end,
+                 acting_character(), acting_character())
+         on conflict (map_id, structure_id) do nothing
+         returning id",
+        cmd.map_id,
+        cmd.structure_id,
+        fields.solar_system_id,
+        fields.type_id,
+        fields.name,
+        fields.owner,
+        fields.notes,
+        fields.gone,
+    )
+    .fetch_optional(&mut **tx)
+    .await?
+    .ok_or_else(|| MapError::Conflict("the map already has this structure".into()))?;
+    let label = label(tx, id).await?;
+    let effect = Effect::new(
+        "structures.added",
+        format!("wrote down {label}"),
+        CommandOutput::Count(u64::try_from(id).unwrap_or_default()),
+    )
+    .undo_with(MapCommand::RemoveMapStructure(RemoveMapStructure {
+        map_id: cmd.map_id,
+        id,
+    }));
+    announced(tx, cmd.map_id, effect).await
+}
+
+pub(super) async fn apply_update_structure(
+    tx: &mut Tx<'_>,
+    cmd: UpdateMapStructure,
+) -> Result<Effect> {
+    let before = read_row(tx, cmd.map_id, cmd.id)
+        .await?
+        .ok_or(MapError::NotFound)?;
+    if cmd.expected.is_some_and(|at| at != before.updated_at) {
+        return Err(MapError::Conflict(
+            "someone else edited this structure since you opened it".into(),
+        ));
+    }
+    let fields = cmd.fields.cleaned()?;
+    if before.structure_id.is_none() && fields.solar_system_id.is_none() {
+        return Err(MapError::Validation("pick the system it is in".into()));
+    }
+    check_references(tx, &fields).await?;
+    sqlx::query!(
+        "update map_structures
+         set solar_system_id = $2, type_id = $3, name = $4, owner = $5, notes = $6,
+             gone_at = case when $7 then coalesce(gone_at, now()) end,
+             updated_at = now(), updated_by = acting_character()
+         where id = $1",
+        cmd.id,
+        fields.solar_system_id,
+        fields.type_id,
+        fields.name,
+        fields.owner,
+        fields.notes,
+        fields.gone,
+    )
+    .execute(&mut **tx)
+    .await?;
+    let label = label(tx, cmd.id).await?;
+    let effect = Effect::new(
+        "structures.updated",
+        format!("edited {label}"),
+        CommandOutput::None,
+    )
+    .undo_with(MapCommand::RestoreMapStructure(RestoreMapStructure {
+        map_id: cmd.map_id,
+        structure: before,
+    }));
+    announced(tx, cmd.map_id, effect).await
+}
+
+pub(super) async fn apply_remove_structure(
+    tx: &mut Tx<'_>,
+    cmd: RemoveMapStructure,
+) -> Result<Effect> {
+    let before = read_row(tx, cmd.map_id, cmd.id)
+        .await?
+        .ok_or(MapError::NotFound)?;
+    let label = label(tx, cmd.id).await?;
+    sqlx::query!("delete from map_structures where id = $1", cmd.id)
+        .execute(&mut **tx)
+        .await?;
+    let effect = Effect::new(
+        "structures.removed",
+        format!("removed {label}"),
+        CommandOutput::None,
+    )
+    .undo_with(MapCommand::RestoreMapStructure(RestoreMapStructure {
+        map_id: cmd.map_id,
+        structure: before,
+    }));
+    announced(tx, cmd.map_id, effect).await
+}
+
+pub(super) async fn apply_restore_structure(
+    tx: &mut Tx<'_>,
+    cmd: RestoreMapStructure,
+) -> Result<Effect> {
+    let RestoreMapStructure { map_id, structure } = cmd;
+    let before = read_row(tx, map_id, structure.id).await?;
+    let restored = sqlx::query!(
+        "insert into map_structures
+             (id, map_id, structure_id, solar_system_id, type_id, name, owner, notes, gone_at,
+              created_at, created_by, updated_at, updated_by)
+         overriding system value
+         -- A character deleted since cannot be named by what is put back.
+         values ($1, map_root($2), $3, $4, $5, $6, $7, $8, $9,
+                 $10, (select id from characters where id = $11),
+                 $12, (select id from characters where id = $13))
+         on conflict (id) do update set
+             solar_system_id = excluded.solar_system_id, type_id = excluded.type_id,
+             name = excluded.name, owner = excluded.owner, notes = excluded.notes,
+             gone_at = excluded.gone_at, updated_at = excluded.updated_at,
+             updated_by = excluded.updated_by",
+        structure.id,
+        map_id,
+        structure.structure_id,
+        structure.solar_system_id,
+        structure.type_id,
+        structure.name,
+        structure.owner,
+        structure.notes,
+        structure.gone_at,
+        structure.created_at,
+        structure.created_by,
+        structure.updated_at,
+        structure.updated_by,
+    )
+    .execute(&mut **tx)
+    .await;
+    match restored {
+        Ok(_) => {}
+        // Removed, then shared again: the new entry stands.
+        Err(sqlx::Error::Database(err)) if err.is_unique_violation() => {
+            return Err(MapError::Conflict(
+                "the map already has this structure".into(),
+            ));
+        }
+        Err(err) => return Err(err.into()),
+    }
+    let label = label(tx, structure.id).await?;
+    let inverse = match before {
+        Some(before) => MapCommand::RestoreMapStructure(RestoreMapStructure {
+            map_id,
+            structure: before,
+        }),
+        None => MapCommand::RemoveMapStructure(RemoveMapStructure {
+            map_id,
+            id: structure.id,
+        }),
+    };
+    let effect = Effect::new(
+        "structures.restored",
+        format!("put back {label}"),
+        CommandOutput::None,
+    )
+    .undo_with(inverse);
+    announced(tx, map_id, effect).await
+}
+
+/// Write one down by hand. Member+. Returns its id.
+pub async fn add(pool: &PgPool, actor: Actor, map_id: i64, fields: StructureFields) -> Result<i64> {
+    let id = run(
+        pool,
+        actor,
+        AddMapStructure {
+            map_id,
+            structure_id: None,
+            fields,
+        },
+    )
+    .await?;
+    Ok(i64::try_from(id).unwrap_or_default())
+}
+
+/// Let a map know that the actor's characters have items in a structure, and write the
+/// structure down if it is not yet. Member+. Returns the entry's id.
+pub async fn seed(pool: &PgPool, actor: Actor, map_id: i64, structure_id: i64) -> Result<i64> {
+    super::access::require_role(pool, map_id, actor.user_id, super::Role::Member).await?;
+    let shared = sqlx::query!(
+        "insert into map_structure_seeds (map_id, structure_id, character_id)
+         select map_root($1), a.structure_id, a.character_id
+         from asset_structures a
+         join characters c on c.id = a.character_id
+         where a.structure_id = $2 and c.user_id = $3
+         -- A no-op, so that sharing what is already shared still counts as found.
+         on conflict (map_id, structure_id, character_id)
+             do update set structure_id = excluded.structure_id",
+        map_id,
+        structure_id,
+        actor.user_id,
+    )
+    .execute(pool)
+    .await?;
+    if shared.rows_affected() == 0 {
+        return Err(MapError::NotFound);
+    }
+    let entry = async || {
+        sqlx::query_scalar!(
+            "select id from map_structures where map_id = map_root($1) and structure_id = $2",
+            map_id,
+            structure_id,
+        )
+        .fetch_optional(pool)
+        .await
+    };
+    if let Some(id) = entry().await? {
+        announce(pool, map_id).await?;
+        return Ok(id);
+    }
+    let cmd = AddMapStructure {
+        map_id,
+        structure_id: Some(structure_id),
+        fields: StructureFields::default(),
+    };
+    match run(pool, actor, cmd).await {
+        Ok(id) => Ok(i64::try_from(id).unwrap_or_default()),
+        // Somebody else shared it at the same moment.
+        Err(MapError::Conflict(_)) => entry().await?.ok_or(MapError::NotFound),
+        Err(err) => Err(err),
+    }
+}
+
+/// Take back what [`seed`] shared. The entry stays: what was written about it is the map's.
+/// Open to whoever shared it, whatever their role has become.
+pub async fn unseed(pool: &PgPool, actor: Actor, map_id: i64, structure_id: i64) -> Result<()> {
+    let removed = sqlx::query!(
+        "delete from map_structure_seeds s
+         using characters c
+         where s.map_id = map_root($1) and s.structure_id = $2
+           and c.id = s.character_id and c.user_id = $3",
+        map_id,
+        structure_id,
+        actor.user_id,
+    )
+    .execute(pool)
+    .await?;
+    if removed.rows_affected() == 0 {
+        return Err(MapError::NotFound);
+    }
+    announce(pool, map_id).await
+}
+
+async fn announce(pool: &PgPool, map_id: i64) -> Result<()> {
+    for map_id in super::tabs::family_ids(pool, map_id).await? {
+        crate::realtime::hub().publish(MapEvent::StructuresChanged { map_id });
+    }
+    Ok(())
+}
+
+text_enum! {
+    /// What a pilot's items say about the structure they were left in.
+    pub enum SightingState {
+        /// They are there, so it is.
+        Standing => "standing",
+        /// The owner took them out, which says nothing either way.
+        Moved => "moved",
+        /// They went to asset safety: it was destroyed or unanchored.
+        AssetSafety => "asset_safety",
+        /// They are gone without having been moved. In wormhole space, where there is no
+        /// asset safety, that is how a lost structure looks.
+        Vanished => "vanished",
+    }
+}
+
+/// What items left in a structure say about it, taken over every pilot who shares theirs.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS, utoipa::ToSchema)]
+#[ts(export)]
+pub struct Sighting {
+    pub state: SightingState,
+    /// The last time any of the items was seen there.
+    pub last_seen_at: DateTime<Utc>,
+    /// Since when none are.
+    pub missing_at: Option<DateTime<Utc>>,
+    /// How many characters have, or had, items there.
+    pub characters: i64,
+}
+
+/// One character's view of one structure.
+struct Trace {
+    last_seen_at: DateTime<Utc>,
+    missing_at: Option<DateTime<Utc>>,
+    missing: Option<String>,
+}
+
+/// One pilot whose items are still there settles it. Otherwise the latest to lose theirs
+/// knows best, except that taking them out is no news about the structure.
+fn sighting(traces: &[Trace]) -> Option<Sighting> {
+    let last_seen_at = traces.iter().map(|t| t.last_seen_at).max()?;
+    let state = |t: &Trace| match t.missing.as_deref() {
+        None => SightingState::Standing,
+        Some(missing) => SightingState::from_db(missing).unwrap_or(SightingState::Moved),
+    };
+    let best = traces.iter().max_by_key(|t| {
+        let rank = match state(t) {
+            SightingState::Standing => 2,
+            SightingState::AssetSafety | SightingState::Vanished => 1,
+            SightingState::Moved => 0,
+        };
+        (rank, t.missing_at)
+    })?;
+    Some(Sighting {
+        state: state(best),
+        last_seen_at,
+        missing_at: best.missing_at,
+        characters: i64::try_from(traces.len()).unwrap_or(i64::MAX),
+    })
+}
+
+/// What ESI says about a structure, as far as anybody here was ever let in.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, ts_rs::TS, utoipa::ToSchema)]
+#[ts(export)]
+pub struct StructureFacts {
+    pub name: Option<String>,
+    pub solar_system_id: Option<i64>,
+    pub type_id: Option<i64>,
+    pub owner: Option<String>,
+    pub owner_id: Option<i64>,
+    pub owner_alliance: Option<String>,
+    pub owner_alliance_id: Option<i64>,
+    /// When ESI last said so.
+    pub read_at: Option<DateTime<Utc>>,
+}
+
+/// A structure the map has written down.
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS, utoipa::ToSchema)]
+#[ts(export)]
+pub struct KnownStructure {
+    pub id: i64,
+    pub structure_id: Option<i64>,
+    /// What members wrote. Where it is blank, `facts` fills in.
+    pub fields: StructureFields,
+    pub facts: StructureFacts,
+    /// The system it is in, as written or as ESI has it.
+    pub system: Option<SystemSearchResult>,
+    /// The type, likewise.
+    pub type_id: Option<i64>,
+    pub type_name: Option<String>,
+    pub sighting: Option<Sighting>,
+    /// Whether the viewer's own items are among those shared.
+    pub shared_by_me: bool,
+    pub gone_at: Option<DateTime<Utc>>,
+    pub created_at: DateTime<Utc>,
+    pub created_by: Option<String>,
+    pub updated_at: DateTime<Utc>,
+    pub updated_by: Option<String>,
+}
+
+/// Every structure the map has written down, latest change first.
+pub async fn list(pool: &PgPool, map_id: i64, user_id: i64) -> Result<Vec<KnownStructure>> {
+    let rows = sqlx::query!(
+        r#"select m.id, m.structure_id, m.solar_system_id, m.type_id, m.name, m.owner, m.notes,
+                  m.gone_at, m.created_at, cb.name as "created_by?",
+                  m.updated_at, ub.name as "updated_by?",
+                  s.name as "esi_name?", s.solar_system_id as "esi_system?",
+                  s.type_id as "esi_type?", s.updated_at as "esi_at?",
+                  co.id as "corporation_id?", co.name as "corporation?",
+                  al.id as "alliance_id?", al.name as "alliance?",
+                  t.id as "kind_id?", t.name as "kind?"
+           from map_structures m
+           left join characters cb on cb.id = m.created_by
+           left join characters ub on ub.id = m.updated_by
+           left join structures s on s.id = m.structure_id and s.name is not null
+           left join corporations co on co.id = s.owner_corporation_id
+           left join alliances al on al.id = co.alliance_id
+           left join types t on t.id = coalesce(m.type_id, s.type_id)
+           where m.map_id = map_root($1)
+           order by m.updated_at desc, m.id desc"#,
+        map_id,
+    )
+    .fetch_all(pool)
+    .await?;
+
+    let mut traces: HashMap<i64, Vec<Trace>> = HashMap::new();
+    let mut mine: HashMap<i64, bool> = HashMap::new();
+    for r in sqlx::query!(
+        r#"select a.structure_id, a.last_seen_at, a.missing_at, a.missing,
+                  coalesce(c.user_id = $2, false) as "mine!"
+           from map_structure_seeds sd
+           join asset_structures a on a.structure_id = sd.structure_id
+                                  and a.character_id = sd.character_id
+           join characters c on c.id = a.character_id
+           -- Someone who lost access stops telling the map anything.
+           join map_user_roles r on r.map_id = sd.map_id and r.user_id = c.user_id
+           where sd.map_id = map_root($1)"#,
+        map_id,
+        user_id,
+    )
+    .fetch_all(pool)
+    .await?
+    {
+        *mine.entry(r.structure_id).or_default() |= r.mine;
+        traces.entry(r.structure_id).or_default().push(Trace {
+            last_seen_at: r.last_seen_at,
+            missing_at: r.missing_at,
+            missing: r.missing,
+        });
+    }
+
+    let ids: Vec<i64> = rows
+        .iter()
+        .filter_map(|r| r.solar_system_id.or(r.esi_system))
+        .collect();
+    let systems = systems_by_id(pool, &ids).await?;
+    Ok(rows
+        .into_iter()
+        .map(|r| {
+            let known = r.structure_id.and_then(|id| traces.get(&id));
+            KnownStructure {
+                id: r.id,
+                structure_id: r.structure_id,
+                system: r
+                    .solar_system_id
+                    .or(r.esi_system)
+                    .and_then(|id| systems.get(&id).cloned()),
+                type_id: r.kind_id,
+                type_name: r.kind,
+                sighting: known.and_then(|traces| sighting(traces)),
+                shared_by_me: r
+                    .structure_id
+                    .is_some_and(|id| mine.get(&id).copied().unwrap_or(false)),
+                fields: StructureFields {
+                    solar_system_id: r.solar_system_id,
+                    type_id: r.type_id,
+                    name: r.name,
+                    owner: r.owner,
+                    notes: r.notes,
+                    gone: r.gone_at.is_some(),
+                },
+                facts: StructureFacts {
+                    name: r.esi_name,
+                    solar_system_id: r.esi_system,
+                    type_id: r.esi_type,
+                    owner: r.corporation,
+                    owner_id: r.corporation_id,
+                    owner_alliance: r.alliance,
+                    owner_alliance_id: r.alliance_id,
+                    read_at: r.esi_at,
+                },
+                gone_at: r.gone_at,
+                created_at: r.created_at,
+                created_by: r.created_by,
+                updated_at: r.updated_at,
+                updated_by: r.updated_by,
+            }
+        })
+        .collect())
+}
+
+async fn systems_by_id(pool: &PgPool, ids: &[i64]) -> Result<HashMap<i64, SystemSearchResult>> {
+    Ok(systems_for(pool, ids)
+        .await?
+        .into_iter()
+        .map(|s| (s.id, s))
+        .collect())
+}
+
+/// One of the viewer's characters, and whether its items are read.
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS, utoipa::ToSchema)]
+#[ts(export)]
+pub struct AssetReader {
+    pub character_id: i64,
+    pub name: String,
+    /// It granted the asset permission.
+    pub reads_assets: bool,
+    /// It granted the structure names permission, without which its structures stay
+    /// nameless.
+    pub reads_names: bool,
+    pub read_at: Option<DateTime<Utc>>,
+}
+
+/// A structure the viewer has, or had, items in.
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS, utoipa::ToSchema)]
+#[ts(export)]
+pub struct AssetStructure {
+    pub structure_id: i64,
+    pub facts: StructureFacts,
+    pub system: Option<SystemSearchResult>,
+    pub type_name: Option<String>,
+    pub sighting: Sighting,
+    pub first_seen_at: DateTime<Utc>,
+    /// The viewer's characters with items there.
+    pub characters: Vec<String>,
+    /// Whether this map has been told.
+    pub shared: bool,
+    /// The map's entry for it, when there is one.
+    pub map_structure_id: Option<i64>,
+}
+
+/// What only the viewer sees: where their own items are.
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS, utoipa::ToSchema)]
+#[ts(export)]
+pub struct MyAssetStructures {
+    pub characters: Vec<AssetReader>,
+    pub structures: Vec<AssetStructure>,
+}
+
+/// The structures the user's characters have items in, for them alone.
+pub async fn mine(pool: &PgPool, map_id: i64, user_id: i64) -> Result<MyAssetStructures> {
+    use crate::esi::Scope;
+    let characters = sqlx::query_as!(
+        AssetReader,
+        r#"select c.id as character_id, c.name,
+                  coalesce(bool_or(s.name = $2), false) as "reads_assets!",
+                  coalesce(bool_or(s.name = $3), false) as "reads_names!",
+                  r.read_at as "read_at?"
+           from characters c
+           left join esi_tokens t on t.character_id = c.id and t.rejected_at is null
+           left join esi_token_scopes ts on ts.token_id = t.id
+           left join esi_scopes s on s.id = ts.scope_id
+           left join asset_reads r on r.character_id = c.id
+           where c.user_id = $1
+           group by c.id, c.name, r.read_at
+           order by c.name"#,
+        user_id,
+        Scope::ReadAssets.as_str(),
+        Scope::ReadStructures.as_str(),
+    )
+    .fetch_all(pool)
+    .await?;
+
+    let rows = sqlx::query!(
+        r#"select a.structure_id, a.first_seen_at, a.last_seen_at, a.missing_at, a.missing,
+                  c.name as character, sd.character_id is not null as "shared!",
+                  m.id as "map_structure_id?",
+                  s.name as "esi_name?", s.solar_system_id as "esi_system?",
+                  s.type_id as "esi_type?", s.updated_at as "esi_at?", t.name as "kind?",
+                  co.id as "corporation_id?", co.name as "corporation?",
+                  al.id as "alliance_id?", al.name as "alliance?"
+           from asset_structures a
+           join characters c on c.id = a.character_id
+           left join map_structure_seeds sd on sd.map_id = map_root($1)
+                and sd.structure_id = a.structure_id and sd.character_id = a.character_id
+           left join map_structures m on m.map_id = map_root($1)
+                and m.structure_id = a.structure_id
+           left join structures s on s.id = a.structure_id and s.name is not null
+           left join types t on t.id = s.type_id
+           left join corporations co on co.id = s.owner_corporation_id
+           left join alliances al on al.id = co.alliance_id
+           where c.user_id = $2
+           order by s.name nulls last, a.structure_id, c.name"#,
+        map_id,
+        user_id,
+    )
+    .fetch_all(pool)
+    .await?;
+    let ids: Vec<i64> = rows.iter().filter_map(|r| r.esi_system).collect();
+    let systems = systems_by_id(pool, &ids).await?;
+
+    // The rows of one structure are next to each other, one per character.
+    let mut structures = Vec::new();
+    for group in rows.chunk_by(|a, b| a.structure_id == b.structure_id) {
+        let traces: Vec<Trace> = group
+            .iter()
+            .map(|r| Trace {
+                last_seen_at: r.last_seen_at,
+                missing_at: r.missing_at,
+                missing: r.missing.clone(),
+            })
+            .collect();
+        let (Some(first), Some(sighting)) = (group.first(), sighting(&traces)) else {
+            continue;
+        };
+        structures.push(AssetStructure {
+            structure_id: first.structure_id,
+            facts: StructureFacts {
+                name: first.esi_name.clone(),
+                solar_system_id: first.esi_system,
+                type_id: first.esi_type,
+                owner: first.corporation.clone(),
+                owner_id: first.corporation_id,
+                owner_alliance: first.alliance.clone(),
+                owner_alliance_id: first.alliance_id,
+                read_at: first.esi_at,
+            },
+            system: first.esi_system.and_then(|id| systems.get(&id).cloned()),
+            type_name: first.kind.clone(),
+            sighting,
+            first_seen_at: group
+                .iter()
+                .map(|r| r.first_seen_at)
+                .min()
+                .unwrap_or(first.first_seen_at),
+            characters: group.iter().map(|r| r.character.clone()).collect(),
+            shared: group.iter().any(|r| r.shared),
+            map_structure_id: first.map_structure_id,
+        });
+    }
+    Ok(MyAssetStructures {
+        characters,
+        structures,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn trace(hours_ago: i64, missing: Option<&str>) -> Trace {
+        let now = DateTime::from_timestamp(1_800_000_000, 0).expect("a valid timestamp");
+        let at = now - chrono::Duration::hours(hours_ago);
+        Trace {
+            last_seen_at: at,
+            missing_at: missing.map(|_| at + chrono::Duration::hours(1)),
+            missing: missing.map(str::to_string),
+        }
+    }
+
+    fn state(traces: &[Trace]) -> Option<SightingState> {
+        sighting(traces).map(|s| s.state)
+    }
+
+    #[test]
+    fn one_pilot_still_in_there_settles_it() {
+        let traces = [trace(1, Some("vanished")), trace(9, None)];
+        assert_eq!(state(&traces), Some(SightingState::Standing));
+        assert_eq!(state(&[]), None);
+    }
+
+    #[test]
+    fn taking_items_out_says_less_than_losing_them() {
+        let traces = [trace(1, Some("moved")), trace(9, Some("asset_safety"))];
+        assert_eq!(state(&traces), Some(SightingState::AssetSafety));
+        assert_eq!(
+            state(&[trace(1, Some("moved"))]),
+            Some(SightingState::Moved)
+        );
+    }
+}

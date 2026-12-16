@@ -25,6 +25,7 @@ pub mod naming;
 pub mod reference;
 pub mod search;
 pub mod signatures;
+pub mod structure_intel;
 pub mod structures;
 pub mod systems;
 pub mod tabs;
@@ -347,6 +348,7 @@ fn areas() -> OpenApiRouter<AppState> {
         .merge(access::routes())
         .merge(history::routes())
         .merge(killmails::routes())
+        .merge(structure_intel::routes())
         .merge(structures::routes())
         .merge(tracking::routes())
         .merge(user_settings::routes())

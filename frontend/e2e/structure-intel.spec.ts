@@ -1,0 +1,117 @@
+import { expect, gotoApp, test } from './fixtures';
+import { createMap } from './arrange';
+import { E2E_CHARACTER_ID, withDb } from './db';
+
+// Structures in the intel dialog: written down by hand, and found through the items left in
+// them. What ESI answers and what is made of it are the Rust tests' business.
+
+/** What the asset watch would have stored: an item in a structure EVE does not name. */
+async function leaveItem(structureId: number, missing: string | null = null) {
+	await withDb((db) =>
+		db.query(
+			`insert into asset_structures (character_id, structure_id, item_ids, missing_at, missing)
+			 values ($1, $2, '{1}', case when $3::text is not null then now() end, $3)
+			 on conflict (character_id, structure_id) do update set
+			     missing_at = excluded.missing_at, missing = excluded.missing`,
+			[E2E_CHARACTER_ID, structureId, missing],
+		),
+	);
+}
+
+test('writes a structure down, edits it, and takes it off again', async ({ page, api }) => {
+	const mapId = await createMap(api, 'E2E StructureIntel');
+	await gotoApp(page, `/maps/${mapId}`);
+	await page.keyboard.press('Control+i');
+	const dialog = page.getByTestId('intel-dialog');
+	await dialog.getByTestId('intel-section-structures').click();
+	const rows = dialog.getByTestId('structures-row');
+	await expect(dialog.getByTestId('structures-list')).toContainText('Nothing written down yet');
+
+	await dialog.getByTestId('structures-add').click();
+	const form = dialog.getByTestId('structure-form');
+	// It has to be somewhere.
+	await expect(form.getByTestId('structure-save')).toBeDisabled();
+	await form.getByTestId('system-picker-system').click();
+	await page.getByPlaceholder('Search…').fill('J122515');
+	await page.getByTestId('picker-result').first().click();
+	await form.getByTestId('structure-type').click();
+	await page.getByRole('option', { name: 'Fortizar' }).click();
+	await form.getByTestId('structure-name').fill('Evil Lair');
+	await form.getByTestId('structure-owner').fill('Evictors');
+	await form.getByTestId('structure-notes').fill('Timer at **downtime**');
+	// Half written, so neither Escape nor another row drops it.
+	await page.keyboard.press('Escape');
+	await expect(form).toBeVisible();
+	await form.getByTestId('structure-save').click();
+
+	const detail = dialog.getByTestId('structure-detail');
+	await expect(detail).toContainText('Evil Lair');
+	await expect(detail).toContainText('Fortizar');
+	await expect(detail.locator('strong')).toHaveText('downtime');
+	await expect(rows).toHaveCount(1);
+	await expect(rows).toContainText('J122515');
+	await expect(rows.getByTestId('structures-status')).toHaveText('Unconfirmed');
+
+	await detail.getByTestId('structure-edit').click();
+	await form.getByTestId('structure-gone').click();
+	await form.getByTestId('structure-save').click();
+	await expect(detail.getByTestId('structure-standing')).toContainText('Marked as gone');
+	await expect(rows.getByTestId('structures-status')).toHaveText('Gone');
+
+	await dialog.getByTestId('structures-term').fill('evictors fortizar');
+	await expect(rows).toHaveCount(1);
+	await dialog.getByTestId('structures-term').fill('keepstar');
+	await expect(rows).toHaveCount(0);
+	await dialog.getByTestId('structures-term').clear();
+
+	// Its system is a link there and back.
+	await detail.getByTestId('structure-system').click();
+	await expect(dialog.getByTestId('intel-system-detail')).toContainText('J122515');
+	await dialog.getByTestId('intel-back').click();
+	await expect(detail).toContainText('Evil Lair');
+
+	await detail.getByTestId('structure-remove').click();
+	await expect(rows).toHaveCount(0);
+});
+
+test('a structure with your items in it is yours to share', async ({ page, api }) => {
+	const mapId = await createMap(api, 'E2E StructureSeeds');
+	const structureId = 1_040_000_000_000 + mapId;
+	await leaveItem(structureId);
+	await gotoApp(page, `/maps/${mapId}`);
+	await page.keyboard.press('Control+i');
+	const dialog = page.getByTestId('intel-dialog');
+	await dialog.getByTestId('intel-section-structures').click();
+	const rows = dialog.getByTestId('structures-row');
+	await expect(dialog.getByTestId('structures-list')).toContainText('Nothing written down yet');
+
+	await dialog.getByTestId('structures-view').getByText('With my items').click();
+	await expect(dialog.getByTestId('asset-readers')).toBeVisible();
+	// The database outlives a run, so this is one among others.
+	await dialog.getByTestId('structures-term').fill(String(structureId));
+	await expect(rows).toHaveCount(1);
+	await rows.click();
+	await dialog.getByTestId('structure-share').click();
+
+	const detail = dialog.getByTestId('structure-detail');
+	await expect(detail.getByTestId('structure-unknown')).toContainText('name, system, or type');
+	await expect(detail.getByTestId('structure-standing')).toContainText('Standing');
+	await detail.getByTestId('structure-edit').click();
+	const form = dialog.getByTestId('structure-form');
+	await form.getByTestId('structure-name').fill('Seeded one');
+	await form.getByTestId('structure-save').click();
+	await expect(rows).toContainText('Seeded one');
+
+	// The items went to asset safety, and the list says so.
+	await leaveItem(structureId, 'asset_safety');
+	await gotoApp(page, `/maps/${mapId}`);
+	await page.keyboard.press('Control+i');
+	await dialog.getByTestId('intel-section-structures').click();
+	await expect(rows.getByTestId('structures-status')).toHaveText('Gone');
+	await rows.click();
+
+	// Taking the items back leaves what was written down.
+	await detail.getByTestId('structure-unshare').click();
+	await expect(rows.getByTestId('structures-status')).toHaveText('Unconfirmed');
+	await expect(rows).toContainText('Seeded one');
+});

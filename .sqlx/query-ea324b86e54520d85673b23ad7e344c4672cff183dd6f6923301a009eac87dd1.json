@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "delete from map_structure_seeds s\n         using characters c\n         where s.map_id = map_root($1) and s.structure_id = $2\n           and c.id = s.character_id and c.user_id = $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ea324b86e54520d85673b23ad7e344c4672cff183dd6f6923301a009eac87dd1"
+}

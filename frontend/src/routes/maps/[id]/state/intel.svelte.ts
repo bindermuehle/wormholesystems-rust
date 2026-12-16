@@ -6,13 +6,27 @@ import type { IntelKind } from '$lib/api/types/IntelKind';
 import type { SystemSearchResult } from '$lib/api/types/SystemSearchResult';
 import { emptyFilter, type SystemFilter, type TypeFilter } from '$lib/map/wormhole-space';
 
-export type IntelSection = 'systems' | 'intel' | 'wormholes';
+export type IntelSection = 'systems' | 'intel' | 'structures' | 'wormholes';
 
 export const SECTION_LABELS: Record<IntelSection, string> = {
 	systems: 'Wormhole systems',
 	intel: 'Our intel',
+	structures: 'Structures',
 	wormholes: 'Wormhole types',
 };
+
+/**
+ * `map` is what this map knows; `mine` is where the viewer's own items are, which only they
+ * see.
+ */
+export type StructureFilter = { term: string; view: 'map' | 'mine' };
+
+/**
+ * The structure picked: one written down, one a corporation shares with the map, one the
+ * viewer has items in, or the one about to be written down.
+ */
+export type StructurePick =
+	{ kind: 'known' | 'corporation' | 'mine'; id: number } | { kind: 'new' };
 
 export type NotedFilter = { term: string; kind: IntelKind | 'all' };
 
@@ -21,15 +35,18 @@ type Place = {
 	section: IntelSection;
 	systems: SystemFilter;
 	notes: NotedFilter;
+	structures: StructureFilter;
 	types: TypeFilter;
 	system: SystemSearchResult | null;
 	noted: SystemSearchResult | null;
+	structure: StructurePick | null;
 	code: string | null;
 	/** How far the list was scrolled. */
 	top: number;
 };
 
 const emptyNotes = (): NotedFilter => ({ term: '', kind: 'all' });
+const emptyStructures = (): StructureFilter => ({ term: '', view: 'map' });
 const emptyTypes = (): TypeFilter => ({ term: '', from: null, to: null, size: null });
 
 export class IntelBrowser {
@@ -37,13 +54,15 @@ export class IntelBrowser {
 	section = $state<IntelSection>('systems');
 	systems = $state<SystemFilter>(emptyFilter());
 	notes = $state<NotedFilter>(emptyNotes());
+	structures = $state<StructureFilter>(emptyStructures());
 	types = $state<TypeFilter>(emptyTypes());
 	/** The system each list has picked; what it says about it is the list's neighbour. */
 	system = $state.raw<SystemSearchResult | null>(null);
 	noted = $state.raw<SystemSearchResult | null>(null);
+	structure = $state.raw<StructurePick | null>(null);
 	/** The wormhole type picked, by code. */
 	code = $state<string | null>(null);
-	/** Notes or a callout are being written, so Escape and a click outside leave it open. */
+	/** Notes, a callout or a structure are being written, so Escape and a click outside leave it open. */
 	editing = $state(false);
 
 	/** The element the section's list scrolls in. */
@@ -64,6 +83,9 @@ export class IntelBrowser {
 		} else if (section === 'intel') {
 			this.notes = emptyNotes();
 			this.noted = null;
+		} else if (section === 'structures') {
+			this.structures = emptyStructures();
+			this.structure = null;
 		} else {
 			this.types = emptyTypes();
 			this.code = null;
@@ -116,9 +138,11 @@ export class IntelBrowser {
 			section: this.section,
 			systems: $state.snapshot(this.systems),
 			notes: $state.snapshot(this.notes),
+			structures: $state.snapshot(this.structures),
 			types: $state.snapshot(this.types),
 			system: this.system,
 			noted: this.noted,
+			structure: this.structure,
 			code: this.code,
 			top: this.scroller?.scrollTop ?? 0,
 		};

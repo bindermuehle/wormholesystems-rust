@@ -1,0 +1,136 @@
+// What the intel dialog says about a structure the map has written down: what to call it and
+// how sure we are it still stands. Pure, and `now` is an argument, so the tests agree.
+
+import type { KnownStructure } from '$lib/api/types/KnownStructure';
+import type { Sighting } from '$lib/api/types/Sighting';
+import type { StructureFacts } from '$lib/api/types/StructureFacts';
+import type { StructureFields } from '$lib/api/types/StructureFields';
+
+/** The structures worth writing down, as the form lists them. */
+export const STRUCTURE_TYPES: { id: number; name: string }[] = [
+	{ id: 35832, name: 'Astrahus' },
+	{ id: 35833, name: 'Fortizar' },
+	{ id: 35834, name: 'Keepstar' },
+	{ id: 35825, name: 'Raitaru' },
+	{ id: 35826, name: 'Azbel' },
+	{ id: 35827, name: 'Sotiyo' },
+	{ id: 35835, name: 'Athanor' },
+	{ id: 35836, name: 'Tatara' },
+	{ id: 81826, name: 'Metenox Moon Drill' },
+	{ id: 35841, name: 'Ansiblex Jump Bridge' },
+	{ id: 35840, name: 'Pharolux Cyno Beacon' },
+	{ id: 37534, name: 'Tenebrex Cyno Jammer' },
+	{ id: 81080, name: 'Orbital Skyhook' },
+	{ id: 85230, name: 'Mercenary Den' },
+	{ id: 2233, name: 'Customs Office' },
+	{ id: 12235, name: 'Amarr Control Tower' },
+	{ id: 16213, name: 'Caldari Control Tower' },
+	{ id: 12236, name: 'Gallente Control Tower' },
+	{ id: 16214, name: 'Minmatar Control Tower' },
+];
+
+export interface StructureStatus {
+	/** For the list. */
+	label: string;
+	tone: 'good' | 'warn' | 'bad' | 'muted';
+	/** When it was found to be so. */
+	at: string | null;
+	/** What it rests on, for the panel. */
+	why: string;
+}
+
+/**
+ * How long a sighting holds. Items are read hourly, so one older than this means nobody reads
+ * them any more: the permission is gone, or EVE has been down.
+ */
+const FRESH_MS = 3 * 60 * 60 * 1000;
+
+/** What items left in a structure say about it. */
+export function sightingStatus(sighting: Sighting, now: Date): StructureStatus {
+	switch (sighting.state) {
+		case 'standing': {
+			const fresh = now.getTime() - new Date(sighting.last_seen_at).getTime() < FRESH_MS;
+			return fresh
+				? {
+						label: 'Standing',
+						tone: 'good',
+						at: sighting.last_seen_at,
+						why: 'Items left in it are still there.',
+					}
+				: {
+						label: 'Last seen',
+						tone: 'muted',
+						at: sighting.last_seen_at,
+						why: 'It was there when the items in it were last read, which has stopped.',
+					};
+		}
+		case 'asset_safety':
+			return {
+				label: 'Gone',
+				tone: 'bad',
+				at: sighting.missing_at,
+				why: 'The items in it went to asset safety: it was destroyed or unanchored.',
+			};
+		case 'vanished':
+			return {
+				label: 'Items lost',
+				tone: 'warn',
+				at: sighting.missing_at,
+				why:
+					'The items in it no longer exist. In wormhole space that is how a destroyed ' +
+					'structure looks, but so does a ship that undocked and was lost.',
+			};
+		case 'moved':
+			return {
+				label: 'Items taken out',
+				tone: 'muted',
+				at: sighting.missing_at,
+				why: 'The items in it were moved elsewhere, so nothing vouches for it any more.',
+			};
+	}
+}
+
+export function structureStatus(
+	structure: Pick<KnownStructure, 'gone_at' | 'sighting'>,
+	now: Date,
+): StructureStatus {
+	if (structure.gone_at !== null) {
+		return {
+			label: 'Gone',
+			tone: 'bad',
+			at: structure.gone_at,
+			why: 'Marked as gone by a member.',
+		};
+	}
+	if (structure.sighting) return sightingStatus(structure.sighting, now);
+	return {
+		label: 'Unconfirmed',
+		tone: 'muted',
+		at: null,
+		why: 'Nobody who has items in it shares them with this map.',
+	};
+}
+
+export const TONE_CLASS: Record<StructureStatus['tone'], string> = {
+	good: 'text-emerald-600 dark:text-emerald-400',
+	warn: 'text-amber-600 dark:text-amber-400',
+	bad: 'text-red-600 dark:text-red-400',
+	muted: 'text-muted-foreground',
+};
+
+/** What members called it, else what EVE does. `null` when nobody knows. */
+export function structureName(structure: {
+	fields?: Pick<StructureFields, 'name'>;
+	facts: Pick<StructureFacts, 'name'>;
+}): string | null {
+	return structure.fields?.name ?? structure.facts.name;
+}
+
+/** Whether every word of the search is somewhere in what is known about a structure. */
+export function matchesStructure(term: string, said: (string | null | undefined)[]): boolean {
+	const text = said.join(' ').toLowerCase();
+	return term
+		.toLowerCase()
+		.split(/\s+/)
+		.every((word) => text.includes(word));
+}

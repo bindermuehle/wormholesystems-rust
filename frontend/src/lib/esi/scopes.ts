@@ -7,6 +7,7 @@ import BellRingIcon from '@lucide/svelte/icons/bell-ring';
 import BuildingIcon from '@lucide/svelte/icons/building-2';
 import FuelIcon from '@lucide/svelte/icons/fuel';
 import MapPinIcon from '@lucide/svelte/icons/map-pin';
+import PackageIcon from '@lucide/svelte/icons/package';
 import RouteIcon from '@lucide/svelte/icons/route';
 import ShieldIcon from '@lucide/svelte/icons/shield';
 import ZapIcon from '@lucide/svelte/icons/zap';
@@ -16,6 +17,8 @@ export const LOCATION_SCOPE = 'esi-location.read_location.v1';
 export const STRUCTURES_SCOPE = 'esi-universe.read_structures.v1';
 export const NOTIFICATIONS_SCOPE = 'esi-characters.read_notifications.v1';
 export const CORPORATION_STRUCTURES_SCOPE = 'esi-corporations.read_structures.v1';
+
+export const ASSETS_SCOPE = 'esi-assets.read_assets.v1';
 
 export interface EsiScope {
 	scope: string;
@@ -93,6 +96,16 @@ export const OPTIONAL_SCOPES: EsiScope[] = [
 			"Your corporation's structure list with its fuel timers, so a map can warn days " +
 			'before one runs dry. EVE only answers for a character with the Station Manager role.',
 		icon: FuelIcon,
+	},
+	{
+		scope: ASSETS_SCOPE,
+		name: 'Assets',
+		blurb: 'Finds the structures you have items in, and notices when one is gone.',
+		body:
+			'Where you have items. Leave one in a structure, an enemy one too, and it shows the ' +
+			'structure still stands. Only which structures is kept, never what you own, and only ' +
+			'you see the list until you add a structure to a map.',
+		icon: PackageIcon,
 	},
 ];
 

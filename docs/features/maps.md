@@ -434,7 +434,7 @@ What the tabs of one map share:
 
 - **Access and sharing.** A grant on the map is a grant on each tab; a tab is public or
   shared exactly as its map is. Tabs do not appear in `list_maps`.
-- **Viewer settings, watchlist, ignore list, alerts, shared structures.** These routes
+- **Viewer settings, watchlist, ignore list, alerts, structures.** These routes
   answer for the map when asked of a tab.
 - **Map settings.** `update_map` on a tab changes the map, and the naming, placement and
   ghost settings reach every tab.

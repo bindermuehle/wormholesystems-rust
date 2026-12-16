@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into map_structures\n             (id, map_id, structure_id, solar_system_id, type_id, name, owner, notes, gone_at,\n              created_at, created_by, updated_at, updated_by)\n         overriding system value\n         -- A character deleted since cannot be named by what is put back.\n         values ($1, map_root($2), $3, $4, $5, $6, $7, $8, $9,\n                 $10, (select id from characters where id = $11),\n                 $12, (select id from characters where id = $13))\n         on conflict (id) do update set\n             solar_system_id = excluded.solar_system_id, type_id = excluded.type_id,\n             name = excluded.name, owner = excluded.owner, notes = excluded.notes,\n             gone_at = excluded.gone_at, updated_at = excluded.updated_at,\n             updated_by = excluded.updated_by",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Text",
+        "Text",
+        "Text",
+        "Timestamptz",
+        "Timestamptz",
+        "Int8",
+        "Timestamptz",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e802b53aa4b68ddb327088e29135b326e4e50b546ff73723678594c99d17f24f"
+}

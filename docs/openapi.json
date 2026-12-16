@@ -4101,6 +4101,418 @@
         ]
       }
     },
+    "/api/maps/{id}/structure-intel": {
+      "get": {
+        "tags": [
+          "structures"
+        ],
+        "summary": "`GET /api/maps/{id}/structure-intel`: every structure the map has written down, latest\nchange first. Member+, like the rest of its intel.",
+        "operationId": "list_structure_intel",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The map",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/KnownStructure"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/maps/{id}/structure-intel/add": {
+      "post": {
+        "tags": [
+          "structures"
+        ],
+        "summary": "`POST /api/maps/{id}/structure-intel/add`: write a structure down by hand, and get its\nid back. Member+, and undoable.",
+        "operationId": "add_structure_intel",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The map",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddStructureBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/maps/{id}/structure-intel/mine": {
+      "get": {
+        "tags": [
+          "structures"
+        ],
+        "summary": "`GET /api/maps/{id}/structure-intel/mine`: the structures the caller's own characters\nhave items in, and which of them this map has been told about. Nobody else gets to see\nthis list. Member+.",
+        "operationId": "my_asset_structures",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The map",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyAssetStructures"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/maps/{id}/structure-intel/mine/{structure_id}": {
+      "put": {
+        "tags": [
+          "structures"
+        ],
+        "summary": "`PUT /api/maps/{id}/structure-intel/mine/{structure_id}`: tell the map about a structure\nthe caller has items in, and get its entry's id back. Member+.",
+        "operationId": "share_asset_structure",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The map",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "structure_id",
+            "in": "path",
+            "description": "EVE's id of the structure",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "structures"
+        ],
+        "summary": "`DELETE /api/maps/{id}/structure-intel/mine/{structure_id}`: stop telling the map. What\nit has written about the structure stays.",
+        "operationId": "unshare_asset_structure",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The map",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "structure_id",
+            "in": "path",
+            "description": "EVE's id of the structure",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done; the body is `null`"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/maps/{id}/structure-intel/remove": {
+      "post": {
+        "tags": [
+          "structures"
+        ],
+        "summary": "`POST /api/maps/{id}/structure-intel/remove`: take a structure off the list. Member+,\nand undoable.",
+        "operationId": "remove_structure_intel",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The map",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoveMapStructure"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Done; the body is `null`"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/maps/{id}/structure-intel/update": {
+      "post": {
+        "tags": [
+          "structures"
+        ],
+        "summary": "`POST /api/maps/{id}/structure-intel/update`: replace what is written about a\nstructure. Member+, and undoable.",
+        "operationId": "update_structure_intel",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The map",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMapStructure"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Done; the body is `null`"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/maps/{id}/structures": {
       "get": {
         "tags": [
@@ -7880,6 +8292,23 @@
           }
         }
       },
+      "AddStructureBody": {
+        "type": "object",
+        "description": "A structure to write down by hand.",
+        "required": [
+          "map_id",
+          "fields"
+        ],
+        "properties": {
+          "fields": {
+            "$ref": "#/components/schemas/StructureFields"
+          },
+          "map_id": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "AddSystem": {
         "type": "object",
         "required": [
@@ -8100,6 +8529,103 @@
           },
           "url": {
             "type": "string"
+          }
+        }
+      },
+      "AssetReader": {
+        "type": "object",
+        "description": "One of the viewer's characters, and whether its items are read.",
+        "required": [
+          "character_id",
+          "name",
+          "reads_assets",
+          "reads_names"
+        ],
+        "properties": {
+          "character_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "read_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "reads_assets": {
+            "type": "boolean",
+            "description": "It granted the asset permission."
+          },
+          "reads_names": {
+            "type": "boolean",
+            "description": "It granted the structure names permission, without which its structures stay\nnameless."
+          }
+        }
+      },
+      "AssetStructure": {
+        "type": "object",
+        "description": "A structure the viewer has, or had, items in.",
+        "required": [
+          "structure_id",
+          "facts",
+          "sighting",
+          "first_seen_at",
+          "characters",
+          "shared"
+        ],
+        "properties": {
+          "characters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The viewer's characters with items there."
+          },
+          "facts": {
+            "$ref": "#/components/schemas/StructureFacts"
+          },
+          "first_seen_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "map_structure_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The map's entry for it, when there is one."
+          },
+          "shared": {
+            "type": "boolean",
+            "description": "Whether this map has been told."
+          },
+          "sighting": {
+            "$ref": "#/components/schemas/Sighting"
+          },
+          "structure_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "system": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SystemSearchResult"
+              }
+            ]
+          },
+          "type_name": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -9270,6 +9796,104 @@
           "kspace",
           "selected_system"
         ]
+      },
+      "KnownStructure": {
+        "type": "object",
+        "description": "A structure the map has written down.",
+        "required": [
+          "id",
+          "fields",
+          "facts",
+          "shared_by_me",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "facts": {
+            "$ref": "#/components/schemas/StructureFacts"
+          },
+          "fields": {
+            "$ref": "#/components/schemas/StructureFields",
+            "description": "What members wrote. Where it is blank, `facts` fills in."
+          },
+          "gone_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "shared_by_me": {
+            "type": "boolean",
+            "description": "Whether the viewer's own items are among those shared."
+          },
+          "sighting": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Sighting"
+              }
+            ]
+          },
+          "structure_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "system": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SystemSearchResult",
+                "description": "The system it is in, as written or as ESI has it."
+              }
+            ]
+          },
+          "type_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The type, likewise."
+          },
+          "type_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
       },
       "LayoutItem": {
         "type": "object",
@@ -11276,6 +11900,28 @@
           }
         }
       },
+      "MyAssetStructures": {
+        "type": "object",
+        "description": "What only the viewer sees: where their own items are.",
+        "required": [
+          "characters",
+          "structures"
+        ],
+        "properties": {
+          "characters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssetReader"
+            }
+          },
+          "structures": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssetStructure"
+            }
+          }
+        }
+      },
       "NameBookmark": {
         "type": "object",
         "description": "Ask for the bookmark name of a hole, made while standing in `near`.",
@@ -11738,6 +12384,23 @@
             "format": "int64"
           },
           "solar_system_id": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "RemoveMapStructure": {
+        "type": "object",
+        "required": [
+          "map_id",
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "map_id": {
             "type": "integer",
             "format": "int64"
           }
@@ -13032,6 +13695,48 @@
           "either"
         ]
       },
+      "Sighting": {
+        "type": "object",
+        "description": "What items left in a structure say about it, taken over every pilot who shares theirs.",
+        "required": [
+          "state",
+          "last_seen_at",
+          "characters"
+        ],
+        "properties": {
+          "characters": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many characters have, or had, items there."
+          },
+          "last_seen_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The last time any of the items was seen there."
+          },
+          "missing_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Since when none are."
+          },
+          "state": {
+            "$ref": "#/components/schemas/SightingState"
+          }
+        }
+      },
+      "SightingState": {
+        "type": "string",
+        "description": "What a pilot's items say about the structure they were left in.",
+        "enum": [
+          "standing",
+          "moved",
+          "asset_safety",
+          "vanished"
+        ]
+      },
       "Signature": {
         "type": "object",
         "required": [
@@ -13980,6 +14685,113 @@
           "services_offline"
         ]
       },
+      "StructureFacts": {
+        "type": "object",
+        "description": "What ESI says about a structure, as far as anybody here was ever let in.",
+        "properties": {
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "owner": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "owner_alliance": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "owner_alliance_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "owner_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "read_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When ESI last said so."
+          },
+          "solar_system_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "type_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        }
+      },
+      "StructureFields": {
+        "type": "object",
+        "description": "What a member writes about a structure. Blank text counts as nothing.",
+        "required": [
+          "gone"
+        ],
+        "properties": {
+          "gone": {
+            "type": "boolean",
+            "description": "It is known to be gone."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Markdown."
+          },
+          "owner": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who owns it, free text."
+          },
+          "solar_system_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "type_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        }
+      },
       "Subject": {
         "type": "string",
         "description": "What a rule is about.",
@@ -14671,6 +15483,35 @@
                 "description": "All-or-nothing: the naming block is edited as one form."
               }
             ]
+          }
+        }
+      },
+      "UpdateMapStructure": {
+        "type": "object",
+        "required": [
+          "map_id",
+          "id",
+          "fields"
+        ],
+        "properties": {
+          "expected": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The `updated_at` the editor last read. When it is no longer that, someone else\nsaved in between and this is a 409."
+          },
+          "fields": {
+            "$ref": "#/components/schemas/StructureFields"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "map_id": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },

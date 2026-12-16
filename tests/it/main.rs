@@ -71,6 +71,7 @@ mod sentry_tunnel;
 mod skyhooks;
 mod sovereignty;
 mod stations_search;
+mod structure_intel;
 mod structure_watch;
 mod threat;
 

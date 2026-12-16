@@ -35,6 +35,7 @@ export const key = {
 	access: (id: number) => ['maps', id, 'access'] as const,
 	killmails: (id: number) => ['maps', id, 'killmails'] as const,
 	structures: (id: number) => ['maps', id, 'structures'] as const,
+	structureIntel: (id: number) => ['maps', id, 'structure-intel'] as const,
 	history: (id: number) => ['maps', id, 'history'] as const,
 	watchlist: (id: number) => ['maps', id, 'watchlist'] as const,
 	personalWatchlist: (id: number) => ['maps', id, 'personal-watchlist'] as const,
@@ -138,6 +139,16 @@ export const q = {
 		queryOptions({
 			queryKey: key.structures(id),
 			queryFn: ({ signal }) => api.mapStructures(id, signal),
+		}),
+	structureIntel: (id: number) =>
+		queryOptions({
+			queryKey: [...key.structureIntel(id), 'list'],
+			queryFn: ({ signal }) => api.structureIntel(id, signal),
+		}),
+	myAssetStructures: (id: number) =>
+		queryOptions({
+			queryKey: [...key.structureIntel(id), 'mine'],
+			queryFn: ({ signal }) => api.myAssetStructures(id, signal),
 		}),
 	mapHistory: (id: number) =>
 		queryOptions({
