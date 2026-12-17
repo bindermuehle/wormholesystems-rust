@@ -15,9 +15,15 @@
 	import { SYSTEM_ROW } from '../pickers/columns';
 	import SystemRow from '../pickers/SystemRow.svelte';
 	import type { MapState } from '../../state/map-state.svelte';
+	import type { SystemStructures } from '../../state/system-structures.svelte';
 	import IntelRowMenu from './IntelRowMenu.svelte';
+	import StructureCount from './StructureCount.svelte';
 
-	let { map, rows }: { map: MapState; rows: WormholeSystem[] } = $props();
+	let {
+		map,
+		rows,
+		structures,
+	}: { map: MapState; rows: WormholeSystem[]; structures: SystemStructures } = $props();
 
 	const intel = $derived(map.intel);
 	const known = createQuery(() => ({
@@ -60,6 +66,7 @@
 			{#if map.canWrite}
 				{@const written = intelOf.get(row.system.id)}
 				{@const alias = aliasOf.get(row.system.id)}
+				<StructureCount count={structures.count(row.system.id)} />
 				<span class="flex min-w-0 items-center gap-2" data-testid="intel-system-known">
 					{#if written && written.status !== 'unknown'}
 						{@const StatusIcon = STATUS_ICONS[written.status]}

@@ -26,6 +26,7 @@
 	import { cn } from '$lib/utils';
 	import { SYSTEM_LIST_INTEL, SYSTEM_LIST_LAYOUT, SYSTEM_ROW } from '../pickers/columns';
 	import type { MapState } from '../../state/map-state.svelte';
+	import { systemStructures } from '../../state/system-structures.svelte';
 	import PickedSystem from './PickedSystem.svelte';
 	import SectionLayout from './SectionLayout.svelte';
 	import WormholeSystemRows from './WormholeSystemRows.svelte';
@@ -49,6 +50,8 @@
 	const pages = $derived(results.data?.pages ?? []);
 	const total = $derived(pages.at(-1)?.total ?? null);
 
+	// svelte-ignore state_referenced_locally -- the map instance is stable for this mount.
+	const structures = systemStructures(map);
 	let scroller = $state<HTMLElement | null>(null);
 
 	/** Statics asked for by code, which have no button of their own. */
@@ -195,11 +198,14 @@
 					<span class="text-right" {...props}>AU</span>
 				{/snippet}
 			</Hint>
-			{#if map.canWrite}<span>Our intel</span>{/if}
+			{#if map.canWrite}
+				<span></span>
+				<span>Our intel</span>
+			{/if}
 			<span class="w-4"></span>
 		</div>
 		{#each pages as page, i (i)}
-			<WormholeSystemRows {map} rows={page.systems} />
+			<WormholeSystemRows {map} rows={page.systems} {structures} />
 		{/each}
 		{#if total === null || total === 0}
 			<p class="col-span-full p-4 text-center text-muted-foreground">

@@ -22,9 +22,9 @@ Finds wormhole systems by what they are. The search takes part of a name, and fo
 
 Each row also has the number of planets and moons and the system's diameter in AU.
 
-Next to each system is what your map has on it: its status, its alias, the occupier, and the callout or the start of the notes. Members and above see this.
+Next to each system is what your map has on it: its status, its alias, the occupier, and the callout or the start of the notes. A building in front of that means there are structures in the system; point at it to see how many. Members and above see this.
 
-A picked system shows its statics, its effect with every bonus, who is active there, and what your map knows about it. **Add to map** places it, and a right-click on a row has the same menu as the system on the map. **Remove** there only takes off that one system, whatever is selected on the map.
+A picked system shows its statics, its effect with every bonus, who is active there, and what your map knows about it, with the structures in it. Click one to read about it. They are the same ones the Structures card lists for a system, so some may be public, or only yours to see. **Add to map** places it, and a right-click on a row has the same menu as the system on the map. **Remove** there only takes off that one system, whatever is selected on the map.
 
 ## System layout
 
