@@ -18,7 +18,9 @@
 	import { formatKt } from '$lib/map/mass';
 	import { solarSystemId } from '$lib/map/system';
 	import type { MapState } from '../../state/map-state.svelte';
+	import { systemStructures } from '../../state/system-structures.svelte';
 	import KnownIntel from './KnownIntel.svelte';
+	import StructuresHere from './StructuresHere.svelte';
 
 	let { map, system }: { map: MapState; system: SystemSearchResult } = $props();
 
@@ -35,6 +37,10 @@
 		...q.systemsIntel(map.mapId, [system.id]),
 		enabled: map.canWrite,
 	}));
+
+	// svelte-ignore state_referenced_locally -- the map instance is stable for this mount.
+	const structures = systemStructures(map);
+	const here = $derived(structures.in(system.id));
 
 	/** Turn the panels to the system, and get out of the way of them. */
 	function show() {
@@ -116,6 +122,13 @@
 					{known.isError ? 'Could not load the intel' : 'Loading…'}
 				</p>
 			{/if}
+		</section>
+	{/if}
+
+	{#if here.length > 0}
+		<section class="flex flex-col gap-1.5" data-testid="intel-detail-structures">
+			{@render heading('Structures')}
+			<StructuresHere {map} rows={here} />
 		</section>
 	{/if}
 

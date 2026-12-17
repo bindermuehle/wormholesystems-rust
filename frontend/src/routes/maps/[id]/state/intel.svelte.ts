@@ -152,6 +152,14 @@ export class IntelBrowser {
 		this.open = true;
 	}
 
+	/** One structure, from a system it is in. */
+	showStructure(pick: StructurePick, filter: Partial<StructureFilter> = {}) {
+		this.#leave();
+		this.structures = { ...emptyStructures(), ...filter };
+		this.structure = pick;
+		this.section = 'structures';
+	}
+
 	/** Open the dialog on the structure a link is to, new or known. */
 	openLink(link: StructureLink) {
 		this.start('structures');

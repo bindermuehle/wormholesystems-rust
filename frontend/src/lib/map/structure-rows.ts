@@ -11,6 +11,7 @@ import {
 	structureName,
 	structureSources,
 	structureStatus,
+	STRUCTURE_ORDER,
 	type StructureRow,
 } from './structure-intel';
 import { toSearchResult } from './system';
@@ -114,29 +115,59 @@ export function corporationRows(shared: MapStructure[], known: KnownStructure[])
 	return shared.filter((s) => !written.has(s.structure_id)).map(corporationRow);
 }
 
+/** Every list there is. */
+export interface StructureLists {
+	known: KnownStructure[];
+	shared: MapStructure[];
+	mine: AssetStructure[];
+	open: PublicStructures | null;
+}
+
 /**
- * Every structure known in one system, once each: as the map has it, and after those the ones
- * it has not been told about.
+ * Every structure known, once each: as the map has it, and after those the ones it has not
+ * been told about.
  */
-export function rowsInSystem(
-	systemId: number,
-	lists: {
-		known: KnownStructure[];
-		shared: MapStructure[];
-		mine: AssetStructure[];
-		open: PublicStructures | null;
-	},
-	now: Date,
-): StructureRow[] {
+function everyRow(lists: StructureLists, now: Date): StructureRow[] {
 	const listed = new Set([...lists.known, ...lists.shared].flatMap((s) => s.structure_id ?? []));
 	const mine = lists.mine.filter((s) => !listed.has(s.structure_id));
 	for (const s of mine) listed.add(s.structure_id);
 	const open = (lists.open?.structures ?? []).filter((s) => !listed.has(s.structure_id));
-	const rows = [
+	return [
 		...lists.known.map((s) => knownRow(s, now)),
 		...corporationRows(lists.shared, lists.known),
 		...mine.map((s) => myRow(s, now)),
 		...open.map((s) => publicRow(s, lists.open?.listed_at ?? null)),
 	];
-	return rows.filter((row) => row.system?.id === systemId);
+}
+
+/** The map's own first, then by name. */
+const inOrder = (rows: StructureRow[]) =>
+	rows.sort((a, b) => Number(b.onMap) - Number(a.onMap) || STRUCTURE_ORDER.name(a, b));
+
+/** Those in one system. */
+export function rowsInSystem(systemId: number, lists: StructureLists, now: Date): StructureRow[] {
+	return inOrder(everyRow(lists, now).filter((row) => row.system?.id === systemId));
+}
+
+/** All of them by the system they are in, less those nobody has placed. */
+export function rowsBySystem(lists: StructureLists, now: Date): Map<number, StructureRow[]> {
+	const systems = new Map<number, StructureRow[]>();
+	for (const row of everyRow(lists, now)) {
+		if (!row.system) continue;
+		const there = systems.get(row.system.id);
+		if (there) there.push(row);
+		else systems.set(row.system.id, [row]);
+	}
+	for (const rows of systems.values()) inOrder(rows);
+	return systems;
+}
+
+/** The list of the intel dialog a structure is on, and the search that finds it there. */
+export function placeOf(row: StructureRow): { view: 'map' | 'mine' | 'public'; term: string } {
+	const { kind } = row.pick;
+	return {
+		view: kind === 'mine' || kind === 'public' ? kind : 'map',
+		// The public ones are many, and this one may be far down.
+		term: kind === 'public' ? (row.name ?? '') : '',
+	};
 }

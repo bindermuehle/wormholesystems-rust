@@ -13,14 +13,8 @@
 	import { Button } from '$lib/components/ui/button';
 	import * as ContextMenu from '$lib/components/ui/context-menu';
 	import { timeAgoShort } from '$lib/format';
-	import {
-		shortName,
-		sourceLabels,
-		STRUCTURE_ORDER,
-		TONE_CLASS,
-		type StructureRow,
-	} from '$lib/map/structure-intel';
-	import { knownPick, rowsInSystem } from '$lib/map/structure-rows';
+	import { shortName, sourceLabels, TONE_CLASS, type StructureRow } from '$lib/map/structure-intel';
+	import { knownPick, placeOf, rowsInSystem } from '$lib/map/structure-rows';
 	import { isGone } from '$lib/map/structures';
 	import { ticking } from '$lib/now.svelte';
 	import { cn } from '$lib/utils';
@@ -46,7 +40,7 @@
 				open: open.data ?? null,
 			},
 			now,
-		).sort((a, b) => Number(b.onMap) - Number(a.onMap) || STRUCTURE_ORDER.name(a, b)),
+		),
 	);
 	const loading = $derived(known.isPending || mine.isPending || open.isPending);
 	const failed = $derived(known.isError || mine.isError || open.isError);
@@ -83,12 +77,7 @@
 
 	/** Read about it, and edit it, in the intel dialog. */
 	function read(row: StructureRow) {
-		const { kind } = row.pick;
-		map.intel.openStructure(row.pick, {
-			view: kind === 'mine' || kind === 'public' ? kind : 'map',
-			// The public ones are many, and this one may be far down.
-			term: kind === 'public' ? (row.name ?? '') : '',
-		});
+		map.intel.openStructure(row.pick, placeOf(row));
 	}
 
 	const keyOf = (row: StructureRow) => `${row.pick.kind}${row.pick.id}`;

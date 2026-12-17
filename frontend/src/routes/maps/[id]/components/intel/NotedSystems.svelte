@@ -18,9 +18,11 @@
 	import { markdownText } from '$lib/markdown';
 	import { cn } from '$lib/utils';
 	import type { MapState } from '../../state/map-state.svelte';
+	import { systemStructures } from '../../state/system-structures.svelte';
 	import IntelRowMenu from './IntelRowMenu.svelte';
 	import PickedSystem from './PickedSystem.svelte';
 	import SectionLayout from './SectionLayout.svelte';
+	import StructureCount from './StructureCount.svelte';
 
 	let { map }: { map: MapState } = $props();
 
@@ -53,6 +55,8 @@
 	]);
 	const total = $derived(pages.at(-1)?.total ?? null);
 
+	// svelte-ignore state_referenced_locally -- the map instance is stable for this mount.
+	const structures = systemStructures(map);
 	let scroller = $state<HTMLElement | null>(null);
 </script>
 
@@ -116,7 +120,7 @@
 				<IntelRowMenu
 					{map}
 					system={row.system}
-					class="px-2 py-1.5 grid grid-cols-[1rem_2rem_6rem_minmax(0,10rem)_minmax(0,1fr)_2.5rem] items-center gap-x-3"
+					class="px-2 py-1.5 grid grid-cols-[1rem_2rem_6rem_0.875rem_minmax(0,10rem)_minmax(0,1fr)_2.5rem] items-center gap-x-3"
 				>
 					<StatusIcon
 						class="size-3.5"
@@ -144,6 +148,7 @@
 					{:else}
 						<span class="truncate text-foreground">{row.system.name}</span>
 					{/if}
+					<StructureCount count={structures.count(row.system.id)} />
 					<span class="truncate">{row.occupying_group ?? row.alias ?? ''}</span>
 					<span class="truncate text-muted-foreground">
 						{row.callout?.text ?? markdownText(row.notes ?? '')}

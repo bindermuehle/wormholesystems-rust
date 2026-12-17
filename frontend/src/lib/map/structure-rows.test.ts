@@ -4,7 +4,7 @@ import type { AssetStructure } from '$lib/api/types/AssetStructure';
 import type { KnownStructure } from '$lib/api/types/KnownStructure';
 import type { MapStructure } from '$lib/api/types/MapStructure';
 import type { PublicStructures } from '$lib/api/types/PublicStructures';
-import { rowsInSystem } from './structure-rows';
+import { rowsBySystem, rowsInSystem } from './structure-rows';
 
 const now = new Date('2026-12-16T20:00:00Z');
 const HERE = 31001882;
@@ -45,16 +45,13 @@ describe('rowsInSystem', () => {
 				structures: [100, 300, 400].map((structure_id) => ({ structure_id, system })),
 			},
 		};
-		const rows = rowsInSystem(
-			HERE,
-			{
-				known: lists.known as unknown as KnownStructure[],
-				shared: lists.shared as unknown as MapStructure[],
-				mine: lists.mine as unknown as AssetStructure[],
-				open: lists.open as unknown as PublicStructures,
-			},
-			now,
-		);
+		const every = {
+			known: lists.known as unknown as KnownStructure[],
+			shared: lists.shared as unknown as MapStructure[],
+			mine: lists.mine as unknown as AssetStructure[],
+			open: lists.open as unknown as PublicStructures,
+		};
+		const rows = rowsInSystem(HERE, every, now);
 		expect(rows.map((r) => [r.pick.kind, r.pick.id])).toEqual([
 			['known', 1],
 			['known', 2],
@@ -63,5 +60,8 @@ describe('rowsInSystem', () => {
 			['mine', 300],
 			['public', 400],
 		]);
+		const systems = rowsBySystem(every, now);
+		expect(systems.get(HERE)).toEqual(rows);
+		expect(systems.get(30000142)?.map((r) => r.pick.id)).toEqual([3]);
 	});
 });

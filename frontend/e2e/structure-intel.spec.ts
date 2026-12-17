@@ -1,7 +1,7 @@
 import type { Locator } from '@playwright/test';
 
 import { expect, gotoApp, test } from './fixtures';
-import { createMap, listPublicly } from './arrange';
+import { addSystem, createMap, listPublicly } from './arrange';
 import { E2E_CHARACTER_ID, withDb } from './db';
 
 // Structures in the intel dialog: written down by hand, and found through the items left in
@@ -449,4 +449,66 @@ test('a public structure is found, sorted and added', async ({ page, api }) => {
 	await dialog.getByTestId('intel-section-structures').click();
 	await expect(rows.getByTestId('structures-status')).toHaveText('Unlisted');
 	await expect(rows).toContainText('Beta');
+});
+
+test('the systems lists mark who has structures, and the details name them', async ({
+	page,
+	api,
+}) => {
+	const mapId = await createMap(api, 'E2E StructureMarks');
+	// Nobody else's: the database outlives a run, and public ones are on every map.
+	const J114008 = 31000763;
+	await withDb((db) =>
+		db.query('delete from public_structures where solar_system_id = $1', [J114008]),
+	);
+	await listPublicly([
+		{ id: 1_110_000_000_000 + mapId, name: 'J114008 - Open House', system: J114008 },
+	]);
+	const write = async (path: string, data: Record<string, unknown>) =>
+		expect(
+			(await api.post(`/api/maps/${mapId}/${path}`, { data: { map_id: mapId, ...data } })).ok(),
+		).toBe(true);
+	const at = { solar_system_id: J114008, type_id: 35833, owner: null, notes: null };
+	await write('structure-intel/add', { fields: { ...at, name: 'Evil Lair', gone: false } });
+	await write('structure-intel/add', { fields: { ...at, name: 'Rubble', gone: true } });
+	const placed = await addSystem(api, mapId, J114008);
+	await write('systems/set-notes', { map_solar_system_id: placed, notes: 'Busy' });
+
+	await gotoApp(page, `/maps/${mapId}`);
+	await page.keyboard.press('Control+i');
+	const dialog = page.getByTestId('intel-dialog');
+	const mark = dialog.getByTestId('intel-system-structures');
+	await dialog.getByTestId('intel-system-term').fill('J11400');
+	const row = dialog.getByTestId('intel-system').filter({ hasText: 'J114008' });
+	// What is gone is not there any more.
+	await expect(row.getByTestId('intel-system-structures')).toHaveAttribute(
+		'aria-label',
+		'2 structures',
+	);
+	await mark.hover();
+	await expect(page.locator('[data-slot="tooltip-content"]')).toHaveText('2 structures');
+	await expect(mark).toHaveCount(1);
+
+	await row.click();
+	const here = dialog.getByTestId('intel-detail-structure');
+	await expect(here).toHaveCount(3);
+	await expect(here.nth(0)).toContainText('Evil Lair');
+	await expect(here.nth(1)).toContainText('Gone');
+	await expect(here.nth(2)).toContainText('Open House');
+	await expect(here.nth(2)).toContainText('Public');
+
+	// Each leads to the structure, and back.
+	await here.nth(0).click();
+	await expect(dialog.getByTestId('structure-detail')).toContainText('Evil Lair');
+	await dialog.getByTestId('intel-back').click();
+	await expect(dialog.getByTestId('intel-system-term')).toHaveValue('J11400');
+	await here.nth(2).click();
+	await expect(dialog.getByTestId('structure-add-public')).toBeVisible();
+	await dialog.getByTestId('intel-back').click();
+
+	// What the map wrote down about systems has them too.
+	await dialog.getByTestId('intel-section-intel').click();
+	await expect(mark).toHaveAttribute('aria-label', '2 structures');
+	await dialog.getByTestId('intel-noted-system').click();
+	await expect(here).toHaveCount(3);
 });

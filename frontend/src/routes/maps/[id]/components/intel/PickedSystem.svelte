@@ -33,6 +33,14 @@
 		void Promise.allSettled([
 			client.ensureQueryData(q.systemLayout(next.id)),
 			untrack(() => map.canWrite) && client.ensureQueryData(q.systemsIntel(map.mapId, [next.id])),
+			...(untrack(() => map.canWrite)
+				? [
+						client.ensureQueryData(q.structureIntel(map.mapId)),
+						client.ensureQueryData(q.mapStructures(map.mapId)),
+						client.ensureQueryData(q.myAssetStructures(map.mapId)),
+						client.ensureQueryData(q.publicStructures(map.mapId)),
+					]
+				: []),
 			isWormholeClass(next.wormhole_class_id) && client.ensureQueryData(q.threatAnalysis(next.id)),
 			next.effect_name !== null &&
 				next.wormhole_class_id !== null &&
