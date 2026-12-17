@@ -3,10 +3,12 @@
 	// to date, so there is nothing to write down.
 	import type { MapStructure } from '$lib/api/types/MapStructure';
 	import EveImage from '$lib/components/EveImage.svelte';
-	import { timeAgo, utcShort } from '$lib/format';
+	import { utcShort } from '$lib/format';
+	import { CORPORATION_SOURCE } from '$lib/map/structure-intel';
 	import { toSearchResult } from '$lib/map/system';
 	import type { MapState } from '../../state/map-state.svelte';
 	import StructureHeader from './StructureHeader.svelte';
+	import StructureSources from './StructureSources.svelte';
 
 	let { map, structure, now }: { map: MapState; structure: MapStructure; now: Date } = $props();
 
@@ -51,7 +53,5 @@
 			<dd>{label === 'State' ? value : utcShort(value ?? '')}</dd>
 		{/each}
 	</dl>
-	<p class="text-[10px] text-muted-foreground">
-		Shared by a member of the corporation. EVE listed it {timeAgo(structure.updated_at, now)}.
-	</p>
+	<StructureSources sources={[{ ...CORPORATION_SOURCE, at: structure.updated_at }]} {now} />
 </div>

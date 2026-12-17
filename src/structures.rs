@@ -3,8 +3,9 @@
 //! ESI lists every public structure's id without a token, but naming one needs a character
 //! with the optional `esi-universe.read_structures.v1`. So once an hour this borrows a
 //! random such character's token and names the public structures we have not named, or
-//! named too long ago, a bounded batch at a time. Private ones are named by the poller with
-//! the token of the pilot docked inside ([`crate::pilots::structures`]).
+//! named too long ago, a bounded batch at a time. Those are in `public_structures`, for every
+//! map to see ([`crate::maps::structure_intel::public`]). Private ones are named by the poller
+//! with the token of the pilot docked inside ([`crate::pilots::structures`]).
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -57,7 +58,16 @@ async fn sync_once(pool: &PgPool, sso: &Sso, tokens: &TokenCache, esi: &EsiClien
             return;
         }
     };
-    let wanted = match needing_names(pool, &ids, BATCH).await {
+    // EVE always has some. None at all is an answer gone wrong, not every one of them gone.
+    if ids.is_empty() {
+        tracing::warn!("structure sync: ESI listed no public structures");
+        return;
+    }
+    let wanted = async {
+        note_listed(pool, &ids).await?;
+        needing_names(pool, BATCH).await
+    };
+    let wanted = match wanted.await {
         Ok(wanted) if wanted.is_empty() => return,
         Ok(wanted) => wanted,
         Err(err) => {
@@ -83,7 +93,11 @@ async fn sync_once(pool: &PgPool, sso: &Sso, tokens: &TokenCache, esi: &EsiClien
                 return;
             }
             let outcome = match esi.structure(&token, id).await {
-                Ok(structure) => store(&pool, id, &structure).await.map(|()| true),
+                Ok(structure) => {
+                    let owner = [structure.owner_id];
+                    entities::ensure(&pool, &esi, EntityKind::Corporation, &owner).await;
+                    store_public(&pool, id, &structure).await.map(|()| true)
+                }
                 Err(EsiError::Api {
                     status: 403 | 404, ..
                 }) => note_refused(&pool, id).await.map(|()| false),
@@ -160,20 +174,31 @@ async fn borrow_token(pool: &PgPool, sso: &Sso, tokens: &TokenCache) -> Option<S
     None
 }
 
-/// Of `ids`, the ones worth asking about, at most `limit`: never named first, then those
-/// named over a week ago. One ESI refused is left alone for a day.
-pub async fn needing_names(pool: &PgPool, ids: &[i64], limit: i64) -> sqlx::Result<Vec<i64>> {
-    sqlx::query_scalar!(
-        r#"select w.id as "id!"
-           from unnest($1::bigint[]) as w(id)
-           left join structures s on s.id = w.id
-           where s.id is null
-              or s.updated_at < now() - case when s.name is null
-                                             then interval '1 day'
-                                             else interval '7 days' end
-           order by s.id is not null, s.updated_at
-           limit $2"#,
+/// Record what is on EVE's list of public structures right now. The rest of the table is what
+/// used to be.
+pub async fn note_listed(pool: &PgPool, ids: &[i64]) -> sqlx::Result<()> {
+    sqlx::query!(
+        "insert into public_structures (id) select distinct unnest($1::bigint[])
+         on conflict (id) do update set listed_at = excluded.listed_at",
         ids,
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// Of the listed ones, those worth asking about, at most `limit`: never asked first, then the
+/// ones named over a week ago. One ESI refused is left alone for a day.
+pub async fn needing_names(pool: &PgPool, limit: i64) -> sqlx::Result<Vec<i64>> {
+    sqlx::query_scalar!(
+        "select id from public_structures
+         where listed_at = (select max(listed_at) from public_structures)
+           and (asked_at is null
+                or asked_at < now() - case when name is null
+                                           then interval '1 day'
+                                           else interval '7 days' end)
+         order by asked_at nulls first, id
+         limit $1",
         limit,
     )
     .fetch_all(pool)
@@ -256,12 +281,36 @@ pub async fn store(pool: &PgPool, structure_id: i64, structure: &Structure) -> s
     Ok(())
 }
 
+/// Record what ESI said about a public structure: for the maps, and for the pilots docked in
+/// it.
+pub async fn store_public(
+    pool: &PgPool,
+    structure_id: i64,
+    structure: &Structure,
+) -> sqlx::Result<()> {
+    sqlx::query!(
+        "update public_structures
+         set name = $2, solar_system_id = (select id from solar_systems where id = $3),
+             type_id = (select id from types where id = $4),
+             owner_corporation_id = (select id from corporations where id = $5),
+             described_at = now(), asked_at = now()
+         where id = $1",
+        structure_id,
+        structure.name,
+        structure.solar_system_id,
+        structure.type_id,
+        structure.owner_id,
+    )
+    .execute(pool)
+    .await?;
+    store(pool, structure_id, structure).await
+}
+
 /// ESI would not name it for the borrowed token. Stamped so the sync leaves it for a day; a
 /// name it already had is kept, and a pilot docked inside can still name it.
 pub async fn note_refused(pool: &PgPool, structure_id: i64) -> sqlx::Result<()> {
     sqlx::query!(
-        "insert into structures (id) values ($1)
-         on conflict (id) do update set updated_at = now()",
+        "update public_structures set asked_at = now() where id = $1",
         structure_id,
     )
     .execute(pool)

@@ -19,16 +19,21 @@ export const SECTION_LABELS: Record<IntelSection, string> = {
 
 /**
  * `map` is what this map knows; `mine` is where the viewer's own items are, which only they
- * see.
+ * see; `public` is what EVE tells everybody.
  */
-export type StructureFilter = { term: string; view: 'map' | 'mine' };
+export type StructureFilter = {
+	term: string;
+	view: 'map' | 'mine' | 'public';
+	/** Of the public ones, only those in a system the tab draws. */
+	nearby?: boolean;
+};
 
 /**
  * The structure picked: one written down, one a corporation shares with the map, one the
- * viewer has items in, or the one about to be written down.
+ * viewer has items in, a public one, or the one about to be written down.
  */
 export type StructurePick =
-	| { kind: 'known' | 'corporation' | 'mine'; id: number }
+	| { kind: 'known' | 'corporation' | 'mine' | 'public'; id: number }
 	/** `instead`: the link was pasted on another structure that could have used one. */
 	| { kind: 'new'; link?: StructureLink; instead?: boolean };
 

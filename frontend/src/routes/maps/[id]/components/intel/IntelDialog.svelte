@@ -56,7 +56,7 @@
 
 <Dialog.Root bind:open={intel.open}>
 	<Dialog.Content
-		class="h-[85vh] grid-cols-[11rem_minmax(0,1fr)] grid-rows-[minmax(0,1fr)] gap-0 overflow-hidden rounded-md p-0 sm:max-w-[min(80rem,calc(100%-3rem))]"
+		class="h-[85vh] grid-cols-[11rem_minmax(0,1fr)] grid-rows-[minmax(0,1fr)] gap-0 overflow-hidden rounded-md p-0 sm:max-w-[min(90rem,calc(100%-3rem))]"
 		data-testid="intel-dialog"
 		onEscapeKeydown={keepOpen}
 		onInteractOutside={keepOpen}

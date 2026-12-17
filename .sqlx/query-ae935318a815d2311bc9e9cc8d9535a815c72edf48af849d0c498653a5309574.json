@@ -1,0 +1,45 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select name as \"name!\", solar_system_id, type_id, owner_corporation_id\n           from (select name, solar_system_id, type_id, owner_corporation_id, described_at\n                 from map_structure_facts where map_id = map_root($1) and structure_id = $2\n                 union all\n                 select name, solar_system_id, type_id, owner_corporation_id, described_at\n                 from public_structures where id = $2 and name is not null) told\n           order by described_at desc\n           limit 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "solar_system_id",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "type_id",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "owner_corporation_id",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "ae935318a815d2311bc9e9cc8d9535a815c72edf48af849d0c498653a5309574"
+}

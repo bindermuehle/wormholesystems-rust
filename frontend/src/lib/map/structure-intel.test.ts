@@ -1,13 +1,19 @@
 import { describe, expect, it } from 'vitest';
 
+import type { KnownStructure } from '$lib/api/types/KnownStructure';
+import type { PublicListing } from '$lib/api/types/PublicListing';
 import type { Sighting } from '$lib/api/types/Sighting';
 import {
 	canTakeLink,
 	matchesStructure,
 	missingFacts,
 	parseStructureLink,
+	shortName,
+	STRUCTURE_ORDER,
 	structureName,
+	structureSources,
 	structureStatus,
+	type StructureRow,
 } from './structure-intel';
 
 const now = new Date('2026-12-16T20:00:00Z');
@@ -17,8 +23,12 @@ const seen = (state: Sighting['state'], last_seen_at: string): Sighting => ({
 	missing_at: state === 'standing' ? null : '2026-12-16T19:30:00Z',
 	characters: 1,
 });
-const label = (sighting: Sighting | null, gone_at: string | null = null, shared_by_me = false) =>
-	structureStatus({ sighting, gone_at, shared_by_me }, now).label;
+const label = (
+	sighting: Sighting | null,
+	gone_at: string | null = null,
+	shared_by_me = false,
+	listing: PublicListing | null = null,
+) => structureStatus({ sighting, gone_at, shared_by_me, listing }, now).label;
 
 describe('structureStatus', () => {
 	it('only vouches for a structure while the items in it are being read', () => {
@@ -33,6 +43,19 @@ describe('structureStatus', () => {
 		expect(label(seen('asset_safety', last))).toBe('Gone');
 		expect(label(seen('vanished', last))).toBe('Items lost');
 		expect(label(seen('moved', last))).toBe('Items taken out');
+	});
+
+	it('goes by the public list where the items say nothing newer', () => {
+		const listed = { listed: true, listed_at: '2026-12-16T19:45:00Z' };
+		const last = '2026-12-16T18:30:00Z';
+		expect(label(null, null, false, listed)).toBe('Standing');
+		expect(label(seen('moved', last), null, false, listed)).toBe('Items taken out');
+		const later = { ...seen('vanished', last), missing_at: '2026-12-16T18:40:00Z' };
+		expect(label(later, null, false, listed)).toBe('Standing');
+		expect(label(null, null, false, { ...listed, listed: false })).toBe('Unlisted');
+		expect(label(null, null, false, { ...listed, listed_at: '2026-12-15T00:00:00Z' })).toBe(
+			'Last seen',
+		);
 	});
 
 	it('takes a member at their word over the items', () => {
@@ -103,5 +126,44 @@ describe('canTakeLink', () => {
 		expect(canTakeLink({ ...entry, system: { name: 'J122515' } }, link)).toBe(false);
 		expect(canTakeLink({ ...entry, type_id: 35832 }, link)).toBe(false);
 		expect(canTakeLink({ ...entry, structure_id: 1 }, link)).toBe(false);
+	});
+});
+
+describe('structureSources', () => {
+	const nothing = {
+		sighting: null,
+		listing: null,
+		facts: { name: null, public: false, read_at: null },
+		fields: { name: null, solar_system_id: null, type_id: null, owner: null },
+		updated_at: '2026-12-16T12:00:00Z',
+	};
+	const labels = (known: object) =>
+		structureSources({ ...nothing, ...known } as unknown as KnownStructure).map((s) => s.label);
+
+	it('names everything the map goes by', () => {
+		expect(labels({})).toEqual(['Members']);
+		expect(labels({ sighting: seen('standing', '2026-12-16T19:10:00Z') })).toEqual(['Items']);
+		expect(
+			labels({
+				listing: { listed: true, listed_at: '2026-12-16T19:45:00Z' },
+				facts: { name: 'Home', public: true, read_at: null },
+				fields: { ...nothing.fields, owner: { kind: 'corporation', id: 1 } },
+			}),
+		).toEqual(['Public list', 'Members']);
+		expect(labels({ facts: { name: 'Home', public: false, read_at: null } })).toEqual(['Docking']);
+	});
+});
+
+describe('the table', () => {
+	it('leaves out the system next to it', () => {
+		expect(shortName('J120455 - Home - sweet', 'J120455')).toBe('Home - sweet');
+		expect(shortName('J120455 - Home', 'Jita')).toBe('J120455 - Home');
+		expect(shortName('J120455 - ', 'J120455')).toBe('J120455 - ');
+	});
+
+	it('puts the unnamed last', () => {
+		const named = (name: string | null) => ({ name, system: null }) as StructureRow;
+		const rows = [named(null), named('Base 10'), named('base 9')];
+		expect(rows.sort(STRUCTURE_ORDER.name).map((r) => r.name)).toEqual(['base 9', 'Base 10', null]);
 	});
 });

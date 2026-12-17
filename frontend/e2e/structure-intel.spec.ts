@@ -102,7 +102,7 @@ test('a structure with your items in it is yours to share', async ({ page, api }
 	// The database outlives a run, so this is one among others.
 	await dialog.getByTestId('structures-term').fill(String(structureId));
 	await expect(rows).toHaveCount(1);
-	await expect(rows).toContainText('Paste its link to name it');
+	await expect(rows).toContainText('Unnamed');
 	await rows.click();
 	await expect(dialog.getByTestId('structure-link-hint')).toContainText('into a chat window');
 	await dialog.getByTestId('structure-share').click();
@@ -341,4 +341,61 @@ test('an owner who is on the map is marked as friendly', async ({ page, api }) =
 	await rows.click();
 	await expect(dialog.getByTestId('structure-owned-by')).toContainText('E2E Friends');
 	await expect(dialog.getByTestId('structure-owned-by').getByTestId('friendly-mark')).toBeVisible();
+});
+
+test('a public structure is found, sorted and added', async ({ page, api }) => {
+	const mapId = await createMap(api, 'E2E StructurePublic');
+	const first = 1_090_000_000_000 + mapId * 10;
+	// What an earlier run listed is off the list by now.
+	await withDb((db) =>
+		db.query(
+			`insert into public_structures (id, name, solar_system_id, type_id, described_at)
+			 values ($1, 'Jita - Beta ${mapId}', 30000142, 35832, now()),
+			        ($1 + 1, 'J122515 - Alpha ${mapId}', 31001882, 35833, now())`,
+			[first],
+		),
+	);
+	await gotoApp(page, `/maps/${mapId}`);
+	await page.keyboard.press('Control+i');
+	const dialog = page.getByTestId('intel-dialog');
+	await dialog.getByTestId('intel-section-structures').click();
+	const rows = dialog.getByTestId('structures-row');
+	await dialog.getByTestId('structures-view').getByText('Public').click();
+	await dialog.getByTestId('structures-term').fill(String(mapId));
+	await expect(rows).toHaveCount(2);
+	await expect(rows.first()).toContainText('Alpha');
+	await dialog.getByTestId('structures-sort-name').click();
+	await expect(rows.first()).toContainText('Beta');
+	await dialog.getByTestId('structures-sort-type').click();
+	await expect(rows.first()).toContainText('Astrahus');
+
+	// Nothing is on this tab yet.
+	await dialog.getByTestId('structures-nearby').click();
+	await expect(rows).toHaveCount(0);
+	await dialog.getByTestId('structures-nearby').click();
+
+	await rows.first().click();
+	await dialog.getByTestId('structure-add-public').click();
+	const detail = dialog.getByTestId('structure-detail');
+	await expect(detail).toContainText(`Jita - Beta ${mapId}`);
+	await expect(detail.getByTestId('structure-sources')).toContainText('Public list');
+	// Adding it says nothing about the viewer's own items.
+	await expect(detail.getByTestId('structure-unshare')).toHaveCount(0);
+	await expect(rows).toHaveCount(1);
+	await expect(rows.getByTestId('structures-status')).toHaveText('Standing');
+	await expect(rows.getByTestId('structures-source')).toHaveText('Public list');
+
+	// Off EVE's list, and the map says so.
+	await withDb((db) =>
+		db.query(
+			`insert into public_structures (id) values ($1)
+			 on conflict (id) do update set listed_at = now()`,
+			[first + 2],
+		),
+	);
+	await gotoApp(page, `/maps/${mapId}`);
+	await page.keyboard.press('Control+i');
+	await dialog.getByTestId('intel-section-structures').click();
+	await expect(rows.getByTestId('structures-status')).toHaveText('Unlisted');
+	await expect(rows).toContainText('Beta');
 });

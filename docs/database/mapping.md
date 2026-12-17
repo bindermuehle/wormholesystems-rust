@@ -384,7 +384,7 @@ their jumps land), reads Viewer+; every change publishes
 |---|---|---|
 | `id` | pk | |
 | `map_id` | fk maps | the root |
-| `structure_id` | bigint, null | EVE's id, for one that came from a pilot's items or a pasted link |
+| `structure_id` | bigint, null | EVE's id, for one that came from a pilot's items, a pasted link or the public list |
 | `solar_system_id`, `type_id`, `name`, `notes` | null | as members wrote them; notes are markdown |
 | `owner_corporation_id`, `owner_alliance_id` | fk, null | who members say owns it, at most one of the two |
 | `gone_at` | timestamptz, null | a member marked it as gone |
@@ -393,7 +393,8 @@ their jumps land), reads Viewer+; every change publishes
 **Invariants & expected behaviour**
 
 - Unique `(map_id, structure_id)`.
-- A blank column falls back to `map_structure_facts`, so one without a `structure_id` needs
+- A blank column falls back to `map_structure_facts` or
+  [`public_structures`](./universe.md#public_structures), whichever ESI said last, so one without a `structure_id` needs
   a `solar_system_id`.
 - Every change is a map command with an undo, which puts authors and times back as well.
 

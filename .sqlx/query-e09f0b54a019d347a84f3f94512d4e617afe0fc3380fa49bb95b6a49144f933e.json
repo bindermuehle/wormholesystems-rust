@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select m.id, m.structure_id, m.solar_system_id, m.type_id, m.name, m.notes,\n                  m.owner_corporation_id, m.owner_alliance_id,\n                  ow.id as \"owner_id?\", ow.name as \"owner?\", ow.ticker as \"owner_ticker?\",\n                  ow.alliance_id as \"owner_alliance?\", ow.alliance as \"owner_alliance_name?\",\n                  m.gone_at, m.created_at, cb.name as \"created_by?\",\n                  m.updated_at, ub.name as \"updated_by?\",\n                  s.name as \"esi_name?\", s.solar_system_id as \"esi_system?\",\n                  s.type_id as \"esi_type?\", s.described_at as \"esi_at?\",\n                  co.id as \"corporation_id?\", co.name as \"corporation?\",\n                  al.id as \"alliance_id?\", al.name as \"alliance?\",\n                  t.id as \"kind_id?\", t.name as \"kind?\"\n           from map_structures m\n           left join characters cb on cb.id = m.created_by\n           left join characters ub on ub.id = m.updated_by\n           left join map_structure_facts s on s.map_id = m.map_id\n                and s.structure_id = m.structure_id\n           left join corporations co on co.id = s.owner_corporation_id\n           left join alliances al on al.id = co.alliance_id\n           left join types t on t.id = coalesce(m.type_id, s.type_id)\n           left join lateral (\n               select c.id, c.name, c.ticker, c.alliance_id, a.name as alliance\n               from corporations c left join alliances a on a.id = c.alliance_id\n               where m.owner_alliance_id is null\n                 and c.id = coalesce(m.owner_corporation_id, s.owner_corporation_id)\n               union all\n               select id, name, ticker, null, null from alliances where id = m.owner_alliance_id\n           ) ow on true\n           where m.map_id = map_root($1)\n           order by m.updated_at desc, m.id desc",
+  "query": "select m.id, m.structure_id, m.solar_system_id, m.type_id, m.name, m.notes,\n                  m.owner_corporation_id, m.owner_alliance_id,\n                  ow.id as \"owner_id?\", ow.name as \"owner?\", ow.ticker as \"owner_ticker?\",\n                  ow.alliance_id as \"owner_alliance?\", ow.alliance as \"owner_alliance_name?\",\n                  m.gone_at, m.created_at, cb.name as \"created_by?\",\n                  m.updated_at, ub.name as \"updated_by?\",\n                  s.name as \"esi_name?\", s.solar_system_id as \"esi_system?\",\n                  s.type_id as \"esi_type?\", s.described_at as \"esi_at?\",\n                  co.id as \"corporation_id?\", co.name as \"corporation?\",\n                  al.id as \"alliance_id?\", al.name as \"alliance?\",\n                  t.id as \"kind_id?\", t.name as \"kind?\",\n                  s.public as \"esi_public?\", p.listed_at as \"listed_at?\",\n                  p.listed_at = (select max(listed_at) from public_structures) as listed\n           from map_structures m\n           left join characters cb on cb.id = m.created_by\n           left join characters ub on ub.id = m.updated_by\n           left join public_structures p on p.id = m.structure_id\n           -- Whoever was told last knows best.\n           left join lateral (\n               select name, solar_system_id, type_id, owner_corporation_id, described_at,\n                      false as public\n               from map_structure_facts\n               where map_id = m.map_id and structure_id = m.structure_id\n               union all\n               select p.name, p.solar_system_id, p.type_id, p.owner_corporation_id,\n                      p.described_at, true\n               where p.name is not null\n               order by described_at desc limit 1\n           ) s on true\n           left join corporations co on co.id = s.owner_corporation_id\n           left join alliances al on al.id = co.alliance_id\n           left join types t on t.id = coalesce(m.type_id, s.type_id)\n           left join lateral (\n               select c.id, c.name, c.ticker, c.alliance_id, a.name as alliance\n               from corporations c left join alliances a on a.id = c.alliance_id\n               where m.owner_alliance_id is null\n                 and c.id = coalesce(m.owner_corporation_id, s.owner_corporation_id)\n               union all\n               select id, name, ticker, null, null from alliances where id = m.owner_alliance_id\n           ) ow on true\n           where m.map_id = map_root($1) order by m.updated_at desc, m.id desc",
   "describe": {
     "columns": [
       {
@@ -180,45 +180,25 @@
         "ordinal": 18,
         "name": "esi_name?",
         "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "map_structure_facts",
-            "name": "name"
-          }
-        }
+        "origin": "Expression"
       },
       {
         "ordinal": 19,
         "name": "esi_system?",
         "type_info": "Int8",
-        "origin": {
-          "Table": {
-            "table": "map_structure_facts",
-            "name": "solar_system_id"
-          }
-        }
+        "origin": "Expression"
       },
       {
         "ordinal": 20,
         "name": "esi_type?",
         "type_info": "Int8",
-        "origin": {
-          "Table": {
-            "table": "map_structure_facts",
-            "name": "type_id"
-          }
-        }
+        "origin": "Expression"
       },
       {
         "ordinal": 21,
         "name": "esi_at?",
         "type_info": "Timestamptz",
-        "origin": {
-          "Table": {
-            "table": "map_structure_facts",
-            "name": "described_at"
-          }
-        }
+        "origin": "Expression"
       },
       {
         "ordinal": 22,
@@ -285,6 +265,29 @@
             "name": "name"
           }
         }
+      },
+      {
+        "ordinal": 28,
+        "name": "esi_public?",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 29,
+        "name": "listed_at?",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "public_structures",
+            "name": "listed_at"
+          }
+        }
+      },
+      {
+        "ordinal": 30,
+        "name": "listed",
+        "type_info": "Bool",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -311,17 +314,20 @@
       false,
       false,
       false,
-      false,
-      true,
-      true,
-      false,
-      false,
-      false,
+      null,
+      null,
+      null,
+      null,
       false,
       false,
       false,
-      false
+      false,
+      false,
+      false,
+      null,
+      false,
+      null
     ]
   },
-  "hash": "4ab08828727fc86a4d0cb2d42b50d76be79a85fa7ee4c7dbd3deeebf4b80561b"
+  "hash": "e09f0b54a019d347a84f3f94512d4e617afe0fc3380fa49bb95b6a49144f933e"
 }

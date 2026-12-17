@@ -4438,6 +4438,123 @@
         ]
       }
     },
+    "/api/maps/{id}/structure-intel/public": {
+      "get": {
+        "tags": [
+          "structures"
+        ],
+        "summary": "`GET /api/maps/{id}/structure-intel/public`: every structure on EVE's public list, and\nwhich of them this map has written down. Member+.",
+        "operationId": "public_structures",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The map",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicStructures"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/maps/{id}/structure-intel/public/{structure_id}": {
+      "put": {
+        "tags": [
+          "structures"
+        ],
+        "summary": "`PUT /api/maps/{id}/structure-intel/public/{structure_id}`: write a public structure down,\nand get its entry's id back, the one there already if the map has it. Member+, and undoable.",
+        "operationId": "add_public_structure",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The map",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "structure_id",
+            "in": "path",
+            "description": "EVE's id of the structure",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/maps/{id}/structure-intel/remove": {
       "post": {
         "tags": [
@@ -8756,6 +8873,17 @@
             "type": "string",
             "format": "date-time"
           },
+          "listing": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PublicListing",
+                "description": "Left out for one that was never public."
+              }
+            ]
+          },
           "map_structure_id": {
             "type": [
               "integer",
@@ -10025,6 +10153,17 @@
           "id": {
             "type": "integer",
             "format": "int64"
+          },
+          "listing": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PublicListing",
+                "description": "Left out for one that was never public."
+              }
+            ]
           },
           "owner": {
             "oneOf": [
@@ -12592,6 +12731,118 @@
           "other"
         ]
       },
+      "PublicListing": {
+        "type": "object",
+        "description": "Where a structure is on EVE's list of public ones, which is read once an hour.",
+        "required": [
+          "listed",
+          "listed_at"
+        ],
+        "properties": {
+          "listed": {
+            "type": "boolean",
+            "description": "It was on the list the last time that was read. Otherwise it is gone or no longer\npublic."
+          },
+          "listed_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it was last seen on it."
+          }
+        }
+      },
+      "PublicStructure": {
+        "type": "object",
+        "description": "A structure anybody may dock at, as EVE lists them.",
+        "required": [
+          "structure_id",
+          "name",
+          "friendly"
+        ],
+        "properties": {
+          "friendly": {
+            "type": "boolean",
+            "description": "The owner is on this map, see [`friends`]."
+          },
+          "map_structure_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The map's entry for it, when there is one."
+          },
+          "name": {
+            "type": "string"
+          },
+          "owner": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Organization"
+              }
+            ]
+          },
+          "read_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When ESI last described it."
+          },
+          "structure_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "system": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SystemSearchResult"
+              }
+            ]
+          },
+          "type_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "type_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "PublicStructures": {
+        "type": "object",
+        "required": [
+          "structures"
+        ],
+        "properties": {
+          "listed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When EVE's list was last read. Left out before the first time."
+          },
+          "structures": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicStructure"
+            }
+          }
+        }
+      },
       "ReferenceCounts": {
         "type": "object",
         "description": "How much of New Eden this install has loaded. The landing page states these, so they\nare the real contents of this database rather than numbers written into a page.",
@@ -14969,7 +15220,10 @@
       },
       "StructureFacts": {
         "type": "object",
-        "description": "What ESI says about a structure, as far as it told a member who shares theirs with this map.",
+        "description": "What ESI says about a structure: to everybody if it is public, and otherwise as far as it\ntold a member who shares theirs with this map.",
+        "required": [
+          "public"
+        ],
         "properties": {
           "name": {
             "type": [
@@ -15002,6 +15256,10 @@
               "null"
             ],
             "format": "int64"
+          },
+          "public": {
+            "type": "boolean",
+            "description": "It says so to everybody."
           },
           "read_at": {
             "type": [

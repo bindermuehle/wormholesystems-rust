@@ -19,8 +19,8 @@ use wormholesystems::esi::sso::{Sso, SsoConfig};
 use wormholesystems::esi::{EsiClient, Token, TokenCache, TokenStore};
 use wormholesystems::maps::history::{MapIdBody, undo};
 use wormholesystems::maps::structure_intel::{
-    RemoveMapStructure, SightingState, StructureFields, UpdateMapStructure, add, add_linked, list,
-    mine, seed, unseed,
+    RemoveMapStructure, SightingState, StructureFields, UpdateMapStructure, add, add_linked,
+    add_public, list, mine, public, seed, unseed,
 };
 use wormholesystems::maps::{Actor, MapError, Role, run};
 use wormholesystems::organizations::{OrganizationKind, OrganizationRef};
@@ -400,7 +400,11 @@ async fn the_routes_are_the_members() {
     assert_eq!(refused.status, StatusCode::FORBIDDEN);
     let added = request_json(app(&pool), "POST", &add, Some(&owner), body).await;
     assert_eq!(added.status, StatusCode::OK);
-    for path in [base.clone(), format!("{base}/mine")] {
+    for path in [
+        base.clone(),
+        format!("{base}/mine"),
+        format!("{base}/public"),
+    ] {
         let refused = fetch(app(&pool), &path, Some(&viewer)).await;
         assert_eq!(refused.status, StatusCode::FORBIDDEN);
         let allowed = fetch(app(&pool), &path, Some(&owner)).await;
@@ -593,4 +597,55 @@ async fn an_owner_who_is_on_the_map_is_friendly() {
         .await
         .unwrap();
     assert_eq!(friendly().await, [0; 0]);
+}
+
+#[tokio::test]
+async fn a_public_structure_is_everybodys_to_know() {
+    use wormholesystems::esi::entities::Structure;
+    use wormholesystems::structures::{note_listed, store, store_public};
+
+    let (pool, _db) = common::db::fresh().await;
+    let w = world(&pool).await;
+    let told = |name: &str| Structure {
+        name: name.into(),
+        owner_id: 2001,
+        solar_system_id: SYS_A,
+        type_id: None,
+    };
+    note_listed(&pool, &[STRUCTURE, OTHER]).await.unwrap();
+    store_public(&pool, STRUCTURE, &told("Jita - Open House"))
+        .await
+        .unwrap();
+    // A pilot docked in a private one. The other listed one was never described.
+    store(&pool, LOCKED, &told("Jita - Secret")).await.unwrap();
+
+    let found = public(&pool, w.map_id).await.unwrap();
+    assert!(found.listed_at.is_some());
+    let names: Vec<_> = found.structures.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(names, ["Jita - Open House"]);
+    assert_eq!(found.structures[0].owner.as_ref().map(|o| o.id), Some(2001));
+    assert_eq!(found.structures[0].map_structure_id, None);
+
+    let private = add_public(&pool, w.owner, w.map_id, LOCKED).await;
+    assert!(matches!(private, Err(MapError::NotFound)));
+    let id = add_public(&pool, w.owner, w.map_id, STRUCTURE)
+        .await
+        .unwrap();
+    let again = add_public(&pool, w.owner, w.map_id, STRUCTURE).await;
+    assert_eq!(again.unwrap(), id);
+    let found = public(&pool, w.map_id).await.unwrap();
+    assert_eq!(found.structures[0].map_structure_id, Some(id));
+
+    let seen = list(&pool, w.map_id, w.owner.user_id).await.unwrap();
+    assert_eq!(seen[0].facts.name.as_deref(), Some("Jita - Open House"));
+    assert!(seen[0].facts.public && seen[0].listing.as_ref().unwrap().listed);
+    // Adding it says nothing about the pilot's items.
+    assert!(!seen[0].shared_by_me);
+
+    // Off the list, the map still knows what it was.
+    note_listed(&pool, &[OTHER]).await.unwrap();
+    assert!(public(&pool, w.map_id).await.unwrap().structures.is_empty());
+    let seen = list(&pool, w.map_id, w.owner.user_id).await.unwrap();
+    assert_eq!(seen[0].facts.name.as_deref(), Some("Jita - Open House"));
+    assert!(!seen[0].listing.as_ref().unwrap().listed);
 }

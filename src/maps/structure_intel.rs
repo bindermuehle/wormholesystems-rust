@@ -3,7 +3,8 @@
 //! A member writes one down by hand, or shares one they have items in (see
 //! [`crate::asset_watch`]). Both end up as the same row: ESI only names a structure to
 //! pilots on its access list, so one that was seeded behind enemy lines often needs its
-//! name and system typed in all the same.
+//! name and system typed in all the same. The public ones need neither: EVE lists and names
+//! those for everybody ([`crate::structures`]), and one of them is written down with a click.
 //!
 //! Writing is a map command like any other, with an undo. Sharing items is not: whether a
 //! pilot's items speak for a structure is theirs to say and to take back, so it lives in a
@@ -166,11 +167,12 @@ async fn read_row(tx: &mut Tx<'_>, map_id: i64, id: i64) -> Result<Option<Stored
 /// what it is.
 async fn label(tx: &mut Tx<'_>, id: i64) -> Result<String> {
     Ok(sqlx::query_scalar!(
-        r#"select coalesce(m.name, s.name, t.name, 'a structure') as "label!"
+        r#"select coalesce(m.name, s.name, p.name, t.name, 'a structure') as "label!"
            from map_structures m
            left join map_structure_facts s on s.map_id = m.map_id
                 and s.structure_id = m.structure_id
-           left join types t on t.id = coalesce(m.type_id, s.type_id)
+           left join public_structures p on p.id = m.structure_id
+           left join types t on t.id = coalesce(m.type_id, s.type_id, p.type_id)
            where m.id = $1"#,
         id,
     )
@@ -519,6 +521,39 @@ pub async fn add_linked(
     Ok(id)
 }
 
+/// Write a public structure down. Says nothing about the actor's items, which [`seed`] does.
+/// Member+. Returns the entry's id, the one there already if the map has it.
+pub async fn add_public(
+    pool: &PgPool,
+    actor: Actor,
+    map_id: i64,
+    structure_id: i64,
+) -> Result<i64> {
+    super::access::require_role(pool, map_id, actor.user_id, super::Role::Member).await?;
+    let found = sqlx::query!(
+        r#"select (select id from map_structures
+                   where map_id = map_root($1) and structure_id = $2) as entry,
+                  exists(select 1 from public_structures
+                         where id = $2 and name is not null) as "public!""#,
+        map_id,
+        structure_id,
+    )
+    .fetch_one(pool)
+    .await?;
+    if let Some(id) = found.entry {
+        return Ok(id);
+    }
+    if !found.public {
+        return Err(MapError::NotFound);
+    }
+    let cmd = AddMapStructure {
+        map_id,
+        structure_id: Some(structure_id),
+        fields: StructureFields::default(),
+    };
+    Ok(i64::try_from(run(pool, actor, cmd).await?).unwrap_or_default())
+}
+
 /// Let the map know of whatever items the actor's characters have in the structure, or will.
 /// For an entry that has just been given its id.
 pub async fn watch_for(
@@ -612,8 +647,14 @@ async fn leave_to_esi(
     fields: &mut StructureFields,
 ) -> Result<()> {
     let Some(facts) = sqlx::query!(
-        "select name, solar_system_id, type_id, owner_corporation_id from map_structure_facts
-         where map_id = map_root($1) and structure_id = $2",
+        r#"select name as "name!", solar_system_id, type_id, owner_corporation_id
+           from (select name, solar_system_id, type_id, owner_corporation_id, described_at
+                 from map_structure_facts where map_id = map_root($1) and structure_id = $2
+                 union all
+                 select name, solar_system_id, type_id, owner_corporation_id, described_at
+                 from public_structures where id = $2 and name is not null) told
+           order by described_at desc
+           limit 1"#,
         map_id,
         structure_id,
     )
@@ -725,7 +766,26 @@ fn sighting(traces: &[Trace]) -> Option<Sighting> {
     })
 }
 
-/// What ESI says about a structure, as far as it told a member who shares theirs with this map.
+/// Where a structure is on EVE's list of public ones, which is read once an hour.
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS, utoipa::ToSchema)]
+#[ts(export)]
+pub struct PublicListing {
+    /// It was on the list the last time that was read. Otherwise it is gone or no longer
+    /// public.
+    pub listed: bool,
+    /// When it was last seen on it.
+    pub listed_at: DateTime<Utc>,
+}
+
+fn listing(listed_at: Option<DateTime<Utc>>, listed: Option<bool>) -> Option<PublicListing> {
+    listed_at.map(|listed_at| PublicListing {
+        listed: listed.unwrap_or_default(),
+        listed_at,
+    })
+}
+
+/// What ESI says about a structure: to everybody if it is public, and otherwise as far as it
+/// told a member who shares theirs with this map.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, ts_rs::TS, utoipa::ToSchema)]
 #[ts(export)]
 pub struct StructureFacts {
@@ -738,6 +798,8 @@ pub struct StructureFacts {
     pub owner_alliance_id: Option<i64>,
     /// When ESI last said so.
     pub read_at: Option<DateTime<Utc>>,
+    /// It says so to everybody.
+    pub public: bool,
 }
 
 /// A structure the map has written down.
@@ -759,6 +821,8 @@ pub struct KnownStructure {
     pub type_id: Option<i64>,
     pub type_name: Option<String>,
     pub sighting: Option<Sighting>,
+    /// Left out for one that was never public.
+    pub listing: Option<PublicListing>,
     /// Whether the viewer lets the map know of their items in it, also while there are none.
     pub shared_by_me: bool,
     pub gone_at: Option<DateTime<Utc>>,
@@ -831,6 +895,35 @@ async fn friends(pool: &PgPool, map_id: i64) -> Result<HashSet<i64>> {
     .collect())
 }
 
+fn is_friend(friends: &HashSet<i64>, owner: [Option<i64>; 2]) -> bool {
+    owner.iter().flatten().any(|id| friends.contains(id))
+}
+
+fn organization(
+    kind: OrganizationKind,
+    named: Option<(i64, String)>,
+    ticker: Option<String>,
+    alliance: Option<(i64, String)>,
+) -> Option<Organization> {
+    let (id, name) = named?;
+    let (alliance_id, alliance) = alliance.unzip();
+    Some(Organization {
+        kind,
+        id,
+        name,
+        ticker: ticker.unwrap_or_default(),
+        alliance_id,
+        alliance,
+    })
+}
+
+fn system_of(
+    systems: &HashMap<i64, SystemSearchResult>,
+    id: Option<i64>,
+) -> Option<SystemSearchResult> {
+    systems.get(&id?).cloned()
+}
+
 /// Every structure the map has written down, latest change first.
 pub async fn list(pool: &PgPool, map_id: i64, user_id: i64) -> Result<Vec<KnownStructure>> {
     let rows = sqlx::query!(
@@ -844,12 +937,25 @@ pub async fn list(pool: &PgPool, map_id: i64, user_id: i64) -> Result<Vec<KnownS
                   s.type_id as "esi_type?", s.described_at as "esi_at?",
                   co.id as "corporation_id?", co.name as "corporation?",
                   al.id as "alliance_id?", al.name as "alliance?",
-                  t.id as "kind_id?", t.name as "kind?"
+                  t.id as "kind_id?", t.name as "kind?",
+                  s.public as "esi_public?", p.listed_at as "listed_at?",
+                  p.listed_at = (select max(listed_at) from public_structures) as listed
            from map_structures m
            left join characters cb on cb.id = m.created_by
            left join characters ub on ub.id = m.updated_by
-           left join map_structure_facts s on s.map_id = m.map_id
-                and s.structure_id = m.structure_id
+           left join public_structures p on p.id = m.structure_id
+           -- Whoever was told last knows best.
+           left join lateral (
+               select name, solar_system_id, type_id, owner_corporation_id, described_at,
+                      false as public
+               from map_structure_facts
+               where map_id = m.map_id and structure_id = m.structure_id
+               union all
+               select p.name, p.solar_system_id, p.type_id, p.owner_corporation_id,
+                      p.described_at, true
+               where p.name is not null
+               order by described_at desc limit 1
+           ) s on true
            left join corporations co on co.id = s.owner_corporation_id
            left join alliances al on al.id = co.alliance_id
            left join types t on t.id = coalesce(m.type_id, s.type_id)
@@ -861,8 +967,7 @@ pub async fn list(pool: &PgPool, map_id: i64, user_id: i64) -> Result<Vec<KnownS
                union all
                select id, name, ticker, null, null from alliances where id = m.owner_alliance_id
            ) ow on true
-           where m.map_id = map_root($1)
-           order by m.updated_at desc, m.id desc"#,
+           where m.map_id = map_root($1) order by m.updated_at desc, m.id desc"#,
         map_id,
     )
     .fetch_all(pool)
@@ -870,47 +975,35 @@ pub async fn list(pool: &PgPool, map_id: i64, user_id: i64) -> Result<Vec<KnownS
 
     let (traces, mine) = seeds(pool, map_id, user_id).await?;
     let friends = friends(pool, map_id).await?;
-    let ids: Vec<i64> = rows
-        .iter()
-        .filter_map(|r| r.solar_system_id.or(r.esi_system))
-        .collect();
-    let systems = systems_by_id(pool, &ids).await?;
+    let ids = rows.iter().map(|r| r.solar_system_id.or(r.esi_system));
+    let systems = systems_by_id(pool, ids).await?;
     Ok(rows
         .into_iter()
         .map(|r| {
             let known = r.structure_id.and_then(|id| traces.get(&id));
+            let written = written_owner(r.owner_corporation_id, r.owner_alliance_id);
             KnownStructure {
                 id: r.id,
                 structure_id: r.structure_id,
-                system: r
-                    .solar_system_id
-                    .or(r.esi_system)
-                    .and_then(|id| systems.get(&id).cloned()),
+                system: system_of(&systems, r.solar_system_id.or(r.esi_system)),
                 type_id: r.kind_id,
                 type_name: r.kind,
-                friendly: [r.owner_id, r.owner_alliance]
-                    .iter()
-                    .flatten()
-                    .any(|id| friends.contains(id)),
-                owner: r.owner_id.zip(r.owner).map(|(id, name)| Organization {
-                    kind: if r.owner_alliance_id.is_some() {
-                        OrganizationKind::Alliance
-                    } else {
-                        OrganizationKind::Corporation
-                    },
-                    id,
-                    name,
-                    ticker: r.owner_ticker.unwrap_or_default(),
-                    alliance_id: r.owner_alliance,
-                    alliance: r.owner_alliance_name,
-                }),
+                friendly: is_friend(&friends, [r.owner_id, r.owner_alliance]),
+                owner: organization(
+                    // What ESI says is always a corporation.
+                    written.map_or(OrganizationKind::Corporation, |o| o.kind),
+                    r.owner_id.zip(r.owner),
+                    r.owner_ticker,
+                    r.owner_alliance.zip(r.owner_alliance_name),
+                ),
                 sighting: known.and_then(|traces| sighting(traces)),
+                listing: listing(r.listed_at, r.listed),
                 shared_by_me: r.structure_id.is_some_and(|id| mine.contains(&id)),
                 fields: StructureFields {
                     solar_system_id: r.solar_system_id,
                     type_id: r.type_id,
                     name: r.name,
-                    owner: written_owner(r.owner_corporation_id, r.owner_alliance_id),
+                    owner: written,
                     notes: r.notes,
                     gone: r.gone_at.is_some(),
                 },
@@ -923,6 +1016,7 @@ pub async fn list(pool: &PgPool, map_id: i64, user_id: i64) -> Result<Vec<KnownS
                     owner_alliance: r.alliance,
                     owner_alliance_id: r.alliance_id,
                     read_at: r.esi_at,
+                    public: r.esi_public.unwrap_or_default(),
                 },
                 gone_at: r.gone_at,
                 created_at: r.created_at,
@@ -941,8 +1035,12 @@ fn written_owner(corporation: Option<i64>, alliance: Option<i64>) -> Option<Orga
         .or(alliance.map(of(OrganizationKind::Alliance)))
 }
 
-async fn systems_by_id(pool: &PgPool, ids: &[i64]) -> Result<HashMap<i64, SystemSearchResult>> {
-    Ok(systems_for(pool, ids)
+async fn systems_by_id(
+    pool: &PgPool,
+    ids: impl Iterator<Item = Option<i64>>,
+) -> Result<HashMap<i64, SystemSearchResult>> {
+    let ids: Vec<i64> = ids.flatten().collect();
+    Ok(systems_for(pool, &ids)
         .await?
         .into_iter()
         .map(|s| (s.id, s))
@@ -976,6 +1074,8 @@ pub struct AssetStructure {
     pub type_name: Option<String>,
     pub owner: Option<String>,
     pub sighting: Sighting,
+    /// Left out for one that was never public.
+    pub listing: Option<PublicListing>,
     pub first_seen_at: DateTime<Utc>,
     /// The viewer's characters with items there.
     pub characters: Vec<String>,
@@ -1023,11 +1123,13 @@ pub async fn mine(pool: &PgPool, map_id: i64, user_id: i64) -> Result<MyAssetStr
         r#"select a.structure_id, a.first_seen_at, a.last_seen_at, a.missing_at, a.missing,
                   c.name as character, sd.character_id is not null as "shared!",
                   m.id as "map_structure_id?",
-                  coalesce(m.name, s.name, f.name) as name,
-                  coalesce(m.solar_system_id, s.solar_system_id, f.solar_system_id)
-                      as solar_system_id,
+                  coalesce(m.name, s.name, f.name, p.name) as name,
+                  coalesce(m.solar_system_id, s.solar_system_id, f.solar_system_id,
+                           p.solar_system_id) as solar_system_id,
                   t.id as "type_id?", t.name as "type_name?",
-                  coalesce(al.name, co.name) as owner
+                  coalesce(al.name, co.name) as owner,
+                  p.listed_at as "listed_at?",
+                  p.listed_at = (select max(listed_at) from public_structures) as listed
            from asset_structures a
            join characters c on c.id = a.character_id
            left join map_structure_seeds sd on sd.map_id = map_root($1)
@@ -1036,6 +1138,7 @@ pub async fn mine(pool: &PgPool, map_id: i64, user_id: i64) -> Result<MyAssetStr
                 and m.structure_id = a.structure_id
            left join map_structure_facts f on f.map_id = m.map_id
                 and f.structure_id = m.structure_id
+           left join public_structures p on p.id = a.structure_id
            -- What ESI told any of the viewer's characters, but nobody else's.
            left join lateral (
                select o.name, o.solar_system_id, o.type_id, o.owner_corporation_id
@@ -1046,20 +1149,19 @@ pub async fn mine(pool: &PgPool, map_id: i64, user_id: i64) -> Result<MyAssetStr
                order by o.described_at desc
                limit 1
            ) s on true
-           left join types t on t.id = coalesce(m.type_id, s.type_id, f.type_id)
+           left join types t on t.id = coalesce(m.type_id, s.type_id, f.type_id, p.type_id)
            left join alliances al on al.id = m.owner_alliance_id
            left join corporations co
                 on co.id = coalesce(m.owner_corporation_id, s.owner_corporation_id,
-                                    f.owner_corporation_id)
+                                    f.owner_corporation_id, p.owner_corporation_id)
            where c.user_id = $2
-           order by coalesce(m.name, s.name, f.name) nulls last, a.structure_id, c.name"#,
+           order by coalesce(m.name, s.name, f.name, p.name) nulls last, a.structure_id, c.name"#,
         map_id,
         user_id,
     )
     .fetch_all(pool)
     .await?;
-    let ids: Vec<i64> = rows.iter().filter_map(|r| r.solar_system_id).collect();
-    let systems = systems_by_id(pool, &ids).await?;
+    let systems = systems_by_id(pool, rows.iter().map(|r| r.solar_system_id)).await?;
 
     // The rows of one structure are next to each other, one per character.
     let mut structures = Vec::new();
@@ -1078,13 +1180,12 @@ pub async fn mine(pool: &PgPool, map_id: i64, user_id: i64) -> Result<MyAssetStr
         structures.push(AssetStructure {
             structure_id: first.structure_id,
             name: first.name.clone(),
-            system: first
-                .solar_system_id
-                .and_then(|id| systems.get(&id).cloned()),
+            system: system_of(&systems, first.solar_system_id),
             type_id: first.type_id,
             type_name: first.type_name.clone(),
             owner: first.owner.clone(),
             sighting,
+            listing: listing(first.listed_at, first.listed),
             first_seen_at: group
                 .iter()
                 .map(|r| r.first_seen_at)
@@ -1098,6 +1199,77 @@ pub async fn mine(pool: &PgPool, map_id: i64, user_id: i64) -> Result<MyAssetStr
     Ok(MyAssetStructures {
         characters: asset_readers(pool, user_id).await?,
         structures,
+    })
+}
+
+/// A structure anybody may dock at, as EVE lists them.
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS, utoipa::ToSchema)]
+#[ts(export)]
+pub struct PublicStructure {
+    pub structure_id: i64,
+    pub name: String,
+    pub system: Option<SystemSearchResult>,
+    pub type_id: Option<i64>,
+    pub type_name: Option<String>,
+    pub owner: Option<Organization>,
+    /// The owner is on this map, see [`friends`].
+    pub friendly: bool,
+    /// When ESI last described it.
+    pub read_at: Option<DateTime<Utc>>,
+    /// The map's entry for it, when there is one.
+    pub map_structure_id: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS, utoipa::ToSchema)]
+#[ts(export)]
+pub struct PublicStructures {
+    /// When EVE's list was last read. Left out before the first time.
+    pub listed_at: Option<DateTime<Utc>>,
+    pub structures: Vec<PublicStructure>,
+}
+
+/// Every structure on EVE's public list that ESI has described, by name.
+pub async fn public(pool: &PgPool, map_id: i64) -> Result<PublicStructures> {
+    let rows = sqlx::query!(
+        r#"select p.id, p.name as "name!", p.solar_system_id, p.described_at, p.listed_at,
+                  t.id as "type_id?", t.name as "type_name?", m.id as "map_structure_id?",
+                  co.id as "owner_id?", co.name as "owner?", co.ticker as "ticker?",
+                  al.id as "alliance_id?", al.name as "alliance?"
+           from public_structures p
+           left join types t on t.id = p.type_id
+           left join corporations co on co.id = p.owner_corporation_id
+           left join alliances al on al.id = co.alliance_id
+           left join map_structures m on m.map_id = map_root($1) and m.structure_id = p.id
+           where p.name is not null
+             and p.listed_at = (select max(listed_at) from public_structures)
+           order by p.name, p.id"#,
+        map_id,
+    )
+    .fetch_all(pool)
+    .await?;
+    let friends = friends(pool, map_id).await?;
+    let systems = systems_by_id(pool, rows.iter().map(|r| r.solar_system_id)).await?;
+    Ok(PublicStructures {
+        listed_at: rows.first().map(|r| r.listed_at),
+        structures: rows
+            .into_iter()
+            .map(|r| PublicStructure {
+                structure_id: r.id,
+                name: r.name,
+                system: system_of(&systems, r.solar_system_id),
+                type_id: r.type_id,
+                type_name: r.type_name,
+                friendly: is_friend(&friends, [r.owner_id, r.alliance_id]),
+                owner: organization(
+                    OrganizationKind::Corporation,
+                    r.owner_id.zip(r.owner),
+                    r.ticker,
+                    r.alliance_id.zip(r.alliance),
+                ),
+                read_at: r.described_at,
+                map_structure_id: r.map_structure_id,
+            })
+            .collect(),
     })
 }
 

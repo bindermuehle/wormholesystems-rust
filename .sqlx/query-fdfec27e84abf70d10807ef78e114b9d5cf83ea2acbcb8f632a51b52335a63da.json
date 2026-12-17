@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update public_structures set asked_at = now() where id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "fdfec27e84abf70d10807ef78e114b9d5cf83ea2acbcb8f632a51b52335a63da"
+}

@@ -5,7 +5,7 @@
 	import type { AssetStructure } from '$lib/api/types/AssetStructure';
 	import { Button } from '$lib/components/ui/button';
 	import { timeAgo } from '$lib/format';
-	import { missingFacts, sightingStatus } from '$lib/map/structure-intel';
+	import { missingFacts, structureStatus } from '$lib/map/structure-intel';
 	import type { MapState } from '../../state/map-state.svelte';
 	import StructureHeader from './StructureHeader.svelte';
 	import StructureLinkHint from './StructureLinkHint.svelte';
@@ -65,7 +65,7 @@
 	{/if}
 
 	<StructureStanding
-		status={sightingStatus(structure.sighting, now)}
+		status={structureStatus({ ...structure, gone_at: null, shared_by_me: true }, now)}
 		sighting={structure.sighting}
 		{now}
 	/>

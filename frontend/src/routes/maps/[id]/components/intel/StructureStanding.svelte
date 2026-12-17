@@ -16,11 +16,9 @@
 		{/if}
 	</p>
 	<p class="text-muted-foreground">{status.why}</p>
-	{#if sighting}
+	{#if sighting?.missing_at}
 		<p class="text-[10px] text-muted-foreground">
-			{#if sighting.missing_at}Items last seen in it {timeAgo(sighting.last_seen_at, now)}.{/if}
-			Known through {sighting.characters}
-			{sighting.characters === 1 ? 'character' : 'characters'}.
+			Items last seen in it {timeAgo(sighting.last_seen_at, now)}.
 		</p>
 	{/if}
 </section>

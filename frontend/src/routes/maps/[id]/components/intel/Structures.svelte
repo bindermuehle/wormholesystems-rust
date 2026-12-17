@@ -1,58 +1,43 @@
 <script lang="ts">
 	// Structures: what this map knows about them, whoever owns them, and the ones the viewer
-	// has items in, which is how a structure is known to still stand.
+	// has items in, which is how a structure is known to still stand, and the public ones EVE
+	// tells everybody about.
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import { createQuery } from '@tanstack/svelte-query';
 
 	import { q } from '$lib/api/queries';
 	import type { StructureFields } from '$lib/api/types/StructureFields';
-	import type { SystemSearchResult } from '$lib/api/types/SystemSearchResult';
-	import ClassBadge from '$lib/components/ClassBadge.svelte';
-	import EveImage from '$lib/components/EveImage.svelte';
-	import FriendlyMark from '$lib/components/FriendlyMark.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
+	import { Toggle } from '$lib/components/ui/toggle';
 	import * as ToggleGroup from '$lib/components/ui/toggle-group';
-	import { timeAgoShort } from '$lib/format';
 	import {
 		canTakeLink,
+		CORPORATION_SOURCE,
 		matchesStructure,
 		missingFacts,
 		parseStructureLink,
-		sightingStatus,
+		sourceLabels,
 		structureName,
+		structureSources,
 		structureStatus,
-		TONE_CLASS,
 		type StructureLink,
-		type StructureStatus,
+		type StructureRow,
 	} from '$lib/map/structure-intel';
-	import { toSearchResult } from '$lib/map/system';
+	import { solarSystemId, toSearchResult } from '$lib/map/system';
 	import { tickingMs } from '$lib/now.svelte';
-	import { cn } from '$lib/utils';
 	import type { StructurePick } from '../../state/intel.svelte';
 	import type { MapState } from '../../state/map-state.svelte';
 	import AssetReaders from './AssetReaders.svelte';
 	import CorporationStructure from './CorporationStructure.svelte';
-	import IntelRowMenu from './IntelRowMenu.svelte';
 	import KnownStructure from './KnownStructure.svelte';
 	import MyStructure from './MyStructure.svelte';
+	import PublicStructure from './PublicStructure.svelte';
 	import SectionLayout from './SectionLayout.svelte';
 	import StructureForm from './StructureForm.svelte';
+	import StructureTable from './StructureTable.svelte';
 
 	let { map }: { map: MapState } = $props();
-
-	type Row = {
-		pick: Exclude<StructurePick, { kind: 'new' }>;
-		typeId: number | null;
-		typeName: string | null;
-		name: string | null;
-		system: SystemSearchResult | null;
-		owner: string | null;
-		friendly?: boolean;
-		status: StructureStatus;
-		/** Searched as well, though the row does not show it. */
-		more?: string | null;
-	};
 
 	const intel = $derived(map.intel);
 	const view = $derived(intel.structures.view);
@@ -63,8 +48,12 @@
 	const known = createQuery(() => q.structureIntel(map.mapId));
 	const shared = createQuery(() => q.mapStructures(map.mapId));
 	const mine = createQuery(() => q.myAssetStructures(map.mapId));
+	const open = createQuery(() => ({
+		...q.publicStructures(map.mapId),
+		enabled: view === 'public',
+	}));
 
-	const knownRows = $derived<Row[]>(
+	const knownRows = $derived<StructureRow[]>(
 		(known.data ?? []).map((s) => ({
 			pick: { kind: 'known', id: s.id },
 			typeId: s.type_id,
@@ -74,13 +63,14 @@
 			owner: s.owner?.name ?? null,
 			friendly: s.friendly,
 			status: structureStatus(s, now),
-			more: [s.owner?.ticker, s.owner?.alliance, s.friendly && 'friendly', s.fields.notes]
-				.filter(Boolean)
-				.join(' '),
+			sources: structureSources(s),
+			characters: '',
+			onMap: true,
+			more: [s.owner?.ticker, s.owner?.alliance, s.fields.notes].filter(Boolean).join(' '),
 		})),
 	);
 	// What members' corporations own is on the list too, without writing it down again.
-	const corporationRows = $derived.by<Row[]>(() => {
+	const corporationRows = $derived.by<StructureRow[]>(() => {
 		const written = new Set((known.data ?? []).map((s) => s.structure_id));
 		return (shared.data?.structures ?? [])
 			.filter((s) => !written.has(s.structure_id))
@@ -103,11 +93,19 @@
 							}),
 				owner: s.corporation_name ?? null,
 				friendly: true,
-				more: 'friendly',
-				status: { label: 'Ours', tone: 'good', at: s.updated_at, why: '' },
+				status: {
+					label: 'Ours',
+					tone: 'good',
+					at: s.updated_at,
+					why: "It is a member's own corporation's.",
+				},
+				sources: [CORPORATION_SOURCE],
+				characters: '',
+				onMap: true,
+				more: '',
 			}));
 	});
-	const myRows = $derived<Row[]>(
+	const myRows = $derived<StructureRow[]>(
 		(mine.data?.structures ?? []).map((s) => ({
 			pick: { kind: 'mine', id: s.structure_id },
 			typeId: s.type_id,
@@ -115,11 +113,36 @@
 			name: s.name,
 			system: s.system,
 			owner: s.owner,
-			status: sightingStatus(s.sighting, now),
-			more: `${s.structure_id} ${s.characters.join(' ')}`,
+			friendly: false,
+			status: structureStatus({ ...s, gone_at: null, shared_by_me: true }, now),
+			sources: [],
+			characters: s.characters.join(', '),
+			onMap: s.shared,
+			more: String(s.structure_id),
 		})),
 	);
-	const all = $derived(view === 'map' ? [...knownRows, ...corporationRows] : myRows);
+	const onTab = $derived(new Set(map.systems.all.map(solarSystemId)));
+	const publicRows = $derived<StructureRow[]>(
+		(open.data?.structures ?? [])
+			.filter((s) => !intel.structures.nearby || (s.system !== null && onTab.has(s.system.id)))
+			.map((s) => ({
+				pick: { kind: 'public', id: s.structure_id },
+				typeId: s.type_id,
+				typeName: s.type_name,
+				name: s.name,
+				system: s.system,
+				owner: s.owner?.name ?? null,
+				friendly: s.friendly,
+				status: { label: 'Standing', tone: 'good', at: open.data?.listed_at ?? null, why: '' },
+				sources: [],
+				characters: '',
+				onMap: s.map_structure_id !== null,
+				more: [s.owner?.ticker, s.owner?.alliance].filter(Boolean).join(' '),
+			})),
+	);
+	const all = $derived(
+		{ map: [...knownRows, ...corporationRows], mine: myRows, public: publicRows }[view],
+	);
 	const rows = $derived(
 		all.filter((r) =>
 			matchesStructure(term, [
@@ -129,11 +152,14 @@
 				r.system?.region,
 				r.owner,
 				r.status.label,
+				r.friendly ? 'friendly' : null,
+				sourceLabels(r),
+				r.characters,
 				r.more,
 			]),
 		),
 	);
-	const query = $derived(view === 'map' ? known : mine);
+	const query = $derived({ map: known, mine, public: open }[view]);
 
 	const picked = $derived(intel.structure);
 	const pickedKnown = $derived(
@@ -149,11 +175,20 @@
 			? mine.data?.structures.find((s) => s.structure_id === picked.id)
 			: undefined,
 	);
+	const pickedPublic = $derived(
+		picked?.kind === 'public'
+			? open.data?.structures.find((s) => s.structure_id === picked.id)
+			: undefined,
+	);
 	const showing = $derived(
-		picked?.kind === 'new' || !!pickedKnown || !!pickedCorporation || !!pickedMine,
+		picked?.kind === 'new' ||
+			!!pickedKnown ||
+			!!pickedCorporation ||
+			!!pickedMine ||
+			!!pickedPublic,
 	);
 
-	const isPicked = (pick: Row['pick']) =>
+	const isPicked = (pick: StructureRow['pick']) =>
 		picked !== null && picked.kind !== 'new' && picked.kind === pick.kind && picked.id === pick.id;
 
 	/** Leaving a form would drop what is in it. */
@@ -205,21 +240,25 @@
 		if (intel.structure?.kind === 'new') intel.structure = null;
 	}
 
-	const ROW =
-		'grid grid-cols-[1.5rem_minmax(0,1.4fr)_2rem_6rem_minmax(0,1fr)_6rem_2.5rem] items-center gap-x-3 px-2 py-1.5';
+	const EMPTY = {
+		map: 'Pick a structure to see what is known about it.',
+		mine: 'Pick one to add it to this map. Only you see this list.',
+		public: 'Pick one to add it to this map.',
+	};
+	const listKey = $derived(`${view} ${term} ${intel.structures.nearby ?? false}`);
+	let scroller = $state<HTMLElement | null>(null);
 </script>
 
 <svelte:window onpastecapture={onpaste} />
 
 <SectionLayout
 	{intel}
-	listKey={`${view} ${term}`}
+	{listKey}
+	bind:scroller
 	{filters}
 	{list}
 	detail={showing ? detail : null}
-	empty={view === 'map'
-		? 'Pick a structure to see what is known about it.'
-		: 'Pick one to add it to this map. Only you see this list.'}
+	empty={EMPTY[view]}
 />
 
 {#snippet filters()}
@@ -248,7 +287,21 @@
 		>
 			<ToggleGroup.Item value="map" class="px-3 text-xs">On this map</ToggleGroup.Item>
 			<ToggleGroup.Item value="mine" class="px-3 text-xs">With my items</ToggleGroup.Item>
+			<ToggleGroup.Item value="public" class="px-3 text-xs">Public</ToggleGroup.Item>
 		</ToggleGroup.Root>
+		{#if view === 'public'}
+			<Toggle
+				variant="outline"
+				class="px-3 text-xs"
+				disabled={intel.editing}
+				bind:pressed={
+					() => intel.structures.nearby ?? false, (on) => (intel.structures.nearby = on)
+				}
+				data-testid="structures-nearby"
+			>
+				In systems on the map
+			</Toggle>
+		{/if}
 		<span class="ml-auto text-muted-foreground tabular-nums" data-testid="structures-total">
 			{#if query.data}{rows.length} {rows.length === 1 ? 'structure' : 'structures'}{/if}
 		</span>
@@ -272,79 +325,32 @@
 	{#if view === 'mine' && mine.data}
 		<AssetReaders characters={mine.data.characters} mapId={map.mapId} {now} />
 	{/if}
-	<div class="flex flex-col p-2" data-testid="structures-list">
-		{#each rows as row (`${row.pick.kind}${row.pick.id}`)}
-			<button
-				type="button"
-				class={cn(
-					'rounded-sm text-left hover:bg-muted/50',
-					isPicked(row.pick) && 'bg-accent hover:bg-accent',
-				)}
-				aria-pressed={isPicked(row.pick)}
-				data-testid="structures-row"
-				onclick={() => pick(row.pick)}
-			>
-				{#if row.system}
-					<IntelRowMenu {map} system={row.system} class={ROW}>{@render cells(row)}</IntelRowMenu>
-				{:else}
-					<div class={ROW}>{@render cells(row)}</div>
-				{/if}
-			</button>
-		{:else}
-			<p class="p-4 text-center text-muted-foreground">
-				{#if query.isPending}
-					Loading…
-				{:else if query.isError}
-					Could not load the structures
-				{:else if term}
-					No structure matches
-				{:else if view === 'map'}
-					Nothing written down yet. Add a structure by hand, paste its link from EVE's chat, or look
-					under "With my items" for the ones you left something in.
-				{:else if mine.data?.characters.some((c) => c.reads_assets)}
-					None of your items are in a player structure.
-				{:else}
-					Leave an item in a structure, an enemy one too, and it shows up here for as long as the
-					structure stands.
-				{/if}
-			</p>
-		{/each}
-	</div>
+	<StructureTable {map} {view} {rows} {isPicked} onpick={pick} {now} {scroller} {empty} />
 {/snippet}
 
-{#snippet cells(row: Row)}
-	<!-- A box of its own: an image that fails to load collapses, and would take the column
-	     with it. -->
-	<span class="flex size-6">
-		{#if row.typeId}<EveImage kind="type" id={row.typeId} class="size-6 rounded" />{/if}
-	</span>
-	<span class="flex min-w-0 flex-col">
-		<span class={cn('truncate', row.name ? 'text-foreground' : 'text-muted-foreground')}>
-			{row.name ?? (row.typeName ? `Unnamed ${row.typeName}` : 'Unnamed structure')}
-		</span>
-		{#if row.name && row.typeName}
-			<span class="truncate text-[10px] text-muted-foreground">{row.typeName}</span>
-		{:else if !row.name}
-			<span class="truncate text-[10px] text-muted-foreground">Paste its link to name it</span>
+{#snippet empty()}
+	{#if query.isPending}
+		Loading…
+	{:else if query.isError}
+		Could not load the structures
+	{:else if term}
+		No structure matches
+	{:else if view === 'map'}
+		Nothing written down yet. Add a structure by hand, paste its link from EVE's chat, or pick one
+		under "With my items" or "Public".
+	{:else if view === 'public'}
+		{#if intel.structures.nearby}
+			None in a system on this tab.
+		{:else}
+			EVE's list of public structures has not been read yet. It is once an hour, when somebody has
+			granted the Structure names permission.
 		{/if}
-	</span>
-	{#if row.system}
-		<ClassBadge classId={row.system.wormhole_class_id} security={row.system.security} />
-		<span class="truncate text-foreground">{row.system.name}</span>
+	{:else if mine.data?.characters.some((c) => c.reads_assets)}
+		None of your items are in a player structure.
 	{:else}
-		<span></span>
-		<span class="text-muted-foreground/70">Unknown</span>
+		Leave an item in a structure, an enemy one too, and it shows up here for as long as the
+		structure stands.
 	{/if}
-	<span class="flex min-w-0 items-center gap-1.5 text-muted-foreground">
-		{#if row.friendly}<FriendlyMark />{/if}
-		<span class="truncate">{row.owner ?? ''}</span>
-	</span>
-	<span class={cn('truncate', TONE_CLASS[row.status.tone])} data-testid="structures-status">
-		{row.status.label}
-	</span>
-	<span class="text-right font-mono text-[10px] text-muted-foreground tabular-nums">
-		{row.status.at ? timeAgoShort(row.status.at, now) : ''}
-	</span>
 {/snippet}
 
 {#snippet detail()}
@@ -367,5 +373,7 @@
 		<CorporationStructure {map} structure={pickedCorporation} {now} />
 	{:else if pickedMine}
 		<MyStructure {map} structure={pickedMine} {now} />
+	{:else if pickedPublic}
+		<PublicStructure {map} structure={pickedPublic} listedAt={open.data?.listed_at ?? null} {now} />
 	{/if}
 {/snippet}

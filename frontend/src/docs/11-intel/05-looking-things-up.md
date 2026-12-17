@@ -48,7 +48,27 @@ Structures worth remembering, whoever owns them, with their system, owner and no
 
 An owner who is on this map is marked as friendly. That is every corporation and alliance with access, and those of the pilots and corporations with access. There is nothing to set up, and searching for `friendly` finds them.
 
+There are three lists, each a table you can sort by clicking a column header:
+
+- **On this map** is what the map knows, for every member.
+- **With my items** is where you left something, which only you see.
+- **Public** is every structure EVE lists as open to anyone. **In systems on the map** leaves only those in a system on the tab you are on, and **Add to this map** puts one on the map's list, to write notes on and to keep an eye on.
+
+### Where it comes from
+
+The **Source** column says what the map goes by. Point at it to read how that works, or pick the structure to see all of it under **How we know**:
+
+| Source          | Means                                                                                                      |
+| --------------- | ---------------------------------------------------------------------------------------------------------- |
+| **Items**       | Members left items in it, and EVE keeps those on their asset list for as long as it stands.                |
+| **Public list** | It is, or was, on EVE's list of public structures, which is read once an hour.                             |
+| **Docking**     | EVE told a member's character its name, system, type and owner, which it only does for those who may dock. |
+| **Corporation** | A member shares their corporation's structures with the map.                                               |
+| **Members**     | Someone wrote it down, and nothing in EVE confirms it.                                                     |
+
 ### Knowing that one still stands
+
+A public structure stands for as long as it is on EVE's list. For any other it takes an item.
 
 Leave an item in a structure and it stays on your asset list for as long as the structure does, also when its owners no longer let you dock. With the optional **Assets** permission the app reads that list once an hour, and **With my items** shows every structure you have something in. Only you see that list. What is kept is which structures they are, never what you own.
 
@@ -66,13 +86,14 @@ The order does not matter: without an item it says **Waiting** until one shows u
 
 | Shows               | Means                                                                                                                                                                                                  |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Standing**        | The items are there, so the structure is.                                                                                                                                                              |
+| **Standing**        | The items are there, or it is on EVE's public list.                                                                                                                                                    |
 | **Last seen**       | It was there, but nobody has been able to read the items since.                                                                                                                                        |
 | **Gone**            | The items went to asset safety, or a member marked it as gone.                                                                                                                                         |
 | **Items lost**      | The items no longer exist. In wormhole space, where there is no asset safety, that is how a destroyed structure looks. So does a ship that undocked and was lost, so leave something you will not use. |
 | **Items taken out** | You moved them, so they say nothing about the structure any more.                                                                                                                                      |
+| **Unlisted**        | It was on EVE's public list and no longer is: it is gone, or its owner closed it to the public.                                                                                                        |
 | **Waiting**         | You pasted its link, but none of your items have been seen in it yet.                                                                                                                                  |
-| **Unconfirmed**     | Nobody with items in it has shared them.                                                                                                                                                               |
+| **Unconfirmed**     | It is not public, and nobody with items in it has shared them.                                                                                                                                         |
 
 EVE gives a structure's name, system and owner only to pilots who may dock there. If you grant **Structure names** as well, the app asks for them while you still can, and they stay known after you are locked out. Otherwise they show as **Unnamed**.
 

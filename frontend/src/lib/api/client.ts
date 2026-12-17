@@ -78,6 +78,7 @@ import type { SystemLayout } from './types/SystemLayout';
 import type { AddStructureBody } from './types/AddStructureBody';
 import type { KnownStructure } from './types/KnownStructure';
 import type { MyAssetStructures } from './types/MyAssetStructures';
+import type { PublicStructures } from './types/PublicStructures';
 import type { RemoveMapStructure } from './types/RemoveMapStructure';
 import type { UpdateMapStructure } from './types/UpdateMapStructure';
 import type { SetSystemIntel } from './types/SetSystemIntel';
@@ -368,6 +369,10 @@ export function createApi(
 			post<null>(`/api/maps/${cmd.map_id}/structure-intel/remove`, cmd),
 		myAssetStructures: (mapId: number, signal?: AbortSignal) =>
 			get<MyAssetStructures>(`/api/maps/${mapId}/structure-intel/mine`, signal),
+		publicStructures: (mapId: number, signal?: AbortSignal) =>
+			get<PublicStructures>(`/api/maps/${mapId}/structure-intel/public`, signal),
+		addPublicStructure: (mapId: number, structureId: number) =>
+			put<number>(`/api/maps/${mapId}/structure-intel/public/${structureId}`, null),
 		shareAssetStructure: (mapId: number, structureId: number) =>
 			put<number>(`/api/maps/${mapId}/structure-intel/mine/${structureId}`, null),
 		unshareAssetStructure: (mapId: number, structureId: number) =>

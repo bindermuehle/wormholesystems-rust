@@ -1,0 +1,172 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select p.id, p.name as \"name!\", p.solar_system_id, p.described_at, p.listed_at,\n                  t.id as \"type_id?\", t.name as \"type_name?\", m.id as \"map_structure_id?\",\n                  co.id as \"owner_id?\", co.name as \"owner?\", co.ticker as \"ticker?\",\n                  al.id as \"alliance_id?\", al.name as \"alliance?\"\n           from public_structures p\n           left join types t on t.id = p.type_id\n           left join corporations co on co.id = p.owner_corporation_id\n           left join alliances al on al.id = co.alliance_id\n           left join map_structures m on m.map_id = map_root($1) and m.structure_id = p.id\n           where p.name is not null\n             and p.listed_at = (select max(listed_at) from public_structures)\n           order by p.name, p.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "public_structures",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "public_structures",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "solar_system_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "public_structures",
+            "name": "solar_system_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "described_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "public_structures",
+            "name": "described_at"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "listed_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "public_structures",
+            "name": "listed_at"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "type_id?",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "types",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "type_name?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "types",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "map_structure_id?",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "map_structures",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "owner_id?",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "corporations",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "owner?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "corporations",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "ticker?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "corporations",
+            "name": "ticker"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "alliance_id?",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "alliances",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "alliance?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "alliances",
+            "name": "name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "fb44f6a1e644c3eac3dc54b5a10211b2b979aef3124d722ab7c4907b86f11a7d"
+}

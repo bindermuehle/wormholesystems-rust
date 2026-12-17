@@ -140,7 +140,9 @@ name: `character_status` holds the raw station/structure ids, and the name is a 
 - **Public structures, hourly.** List them with `GET /universe/structures` (no token), then
   name up to 1000 per pass with `GET /universe/structures/{id}`, using the token of a random
   character who granted `esi-universe.read_structures.v1`. Never-named ids go first, then
-  names older than a week.
+  names older than a week. The list and what ESI says is kept in `public_structures`, which
+  the intel dialog shows to every map, along with whether one is still on the list. An empty
+  list is taken for an error.
 - **Private structures, from the poller.** ESI shows one only to characters on its docking
   list, so the pilot docked inside is asked, with their own token. Retried per pilot and
   structure: a minute without the permission (so granting it names the structure promptly),

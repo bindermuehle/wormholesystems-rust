@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update public_structures\n         set name = $2, solar_system_id = (select id from solar_systems where id = $3),\n             type_id = (select id from types where id = $4),\n             owner_corporation_id = (select id from corporations where id = $5),\n             described_at = now(), asked_at = now()\n         where id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1c5801e15f8cb06bff4a7abd824eaae6752391879c946deb322cefa3517796c8"
+}

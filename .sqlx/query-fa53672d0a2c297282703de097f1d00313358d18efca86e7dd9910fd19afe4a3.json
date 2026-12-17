@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select a.structure_id, a.first_seen_at, a.last_seen_at, a.missing_at, a.missing,\n                  c.name as character, sd.character_id is not null as \"shared!\",\n                  m.id as \"map_structure_id?\",\n                  coalesce(m.name, s.name, f.name) as name,\n                  coalesce(m.solar_system_id, s.solar_system_id, f.solar_system_id)\n                      as solar_system_id,\n                  t.id as \"type_id?\", t.name as \"type_name?\",\n                  coalesce(al.name, co.name) as owner\n           from asset_structures a\n           join characters c on c.id = a.character_id\n           left join map_structure_seeds sd on sd.map_id = map_root($1)\n                and sd.structure_id = a.structure_id and sd.character_id = a.character_id\n           left join map_structures m on m.map_id = map_root($1)\n                and m.structure_id = a.structure_id\n           left join map_structure_facts f on f.map_id = m.map_id\n                and f.structure_id = m.structure_id\n           -- What ESI told any of the viewer's characters, but nobody else's.\n           left join lateral (\n               select o.name, o.solar_system_id, o.type_id, o.owner_corporation_id\n               from asset_structures o\n               join characters oc on oc.id = o.character_id\n               where oc.user_id = $2 and o.structure_id = a.structure_id\n                 and o.name is not null\n               order by o.described_at desc\n               limit 1\n           ) s on true\n           left join types t on t.id = coalesce(m.type_id, s.type_id, f.type_id)\n           left join alliances al on al.id = m.owner_alliance_id\n           left join corporations co\n                on co.id = coalesce(m.owner_corporation_id, s.owner_corporation_id,\n                                    f.owner_corporation_id)\n           where c.user_id = $2\n           order by coalesce(m.name, s.name, f.name) nulls last, a.structure_id, c.name",
+  "query": "select a.structure_id, a.first_seen_at, a.last_seen_at, a.missing_at, a.missing,\n                  c.name as character, sd.character_id is not null as \"shared!\",\n                  m.id as \"map_structure_id?\",\n                  coalesce(m.name, s.name, f.name, p.name) as name,\n                  coalesce(m.solar_system_id, s.solar_system_id, f.solar_system_id,\n                           p.solar_system_id) as solar_system_id,\n                  t.id as \"type_id?\", t.name as \"type_name?\",\n                  coalesce(al.name, co.name) as owner,\n                  p.listed_at as \"listed_at?\",\n                  p.listed_at = (select max(listed_at) from public_structures) as listed\n           from asset_structures a\n           join characters c on c.id = a.character_id\n           left join map_structure_seeds sd on sd.map_id = map_root($1)\n                and sd.structure_id = a.structure_id and sd.character_id = a.character_id\n           left join map_structures m on m.map_id = map_root($1)\n                and m.structure_id = a.structure_id\n           left join map_structure_facts f on f.map_id = m.map_id\n                and f.structure_id = m.structure_id\n           left join public_structures p on p.id = a.structure_id\n           -- What ESI told any of the viewer's characters, but nobody else's.\n           left join lateral (\n               select o.name, o.solar_system_id, o.type_id, o.owner_corporation_id\n               from asset_structures o\n               join characters oc on oc.id = o.character_id\n               where oc.user_id = $2 and o.structure_id = a.structure_id\n                 and o.name is not null\n               order by o.described_at desc\n               limit 1\n           ) s on true\n           left join types t on t.id = coalesce(m.type_id, s.type_id, f.type_id, p.type_id)\n           left join alliances al on al.id = m.owner_alliance_id\n           left join corporations co\n                on co.id = coalesce(m.owner_corporation_id, s.owner_corporation_id,\n                                    f.owner_corporation_id, p.owner_corporation_id)\n           where c.user_id = $2\n           order by coalesce(m.name, s.name, f.name, p.name) nulls last, a.structure_id, c.name",
   "describe": {
     "columns": [
       {
@@ -125,6 +125,23 @@
         "name": "owner",
         "type_info": "Text",
         "origin": "Expression"
+      },
+      {
+        "ordinal": 13,
+        "name": "listed_at?",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "public_structures",
+            "name": "listed_at"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "listed",
+        "type_info": "Bool",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -146,8 +163,10 @@
       null,
       false,
       false,
+      null,
+      false,
       null
     ]
   },
-  "hash": "f812bc35190a053f10649753ac8b71860b9f31f58438c026b856a934dcc6855c"
+  "hash": "fa53672d0a2c297282703de097f1d00313358d18efca86e7dd9910fd19afe4a3"
 }

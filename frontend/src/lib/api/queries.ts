@@ -150,6 +150,11 @@ export const q = {
 			queryKey: [...key.structureIntel(id), 'mine'],
 			queryFn: ({ signal }) => api.myAssetStructures(id, signal),
 		}),
+	publicStructures: (id: number) =>
+		queryOptions({
+			queryKey: [...key.structureIntel(id), 'public'],
+			queryFn: ({ signal }) => api.publicStructures(id, signal),
+		}),
 	mapHistory: (id: number) =>
 		queryOptions({
 			queryKey: key.history(id),

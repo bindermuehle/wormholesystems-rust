@@ -38,6 +38,11 @@ export class StructureIntelApi {
 		);
 	}
 
+	/** Write down one from EVE's public list. Says nothing of the viewer's items. Resolves like [`add`]. */
+	addPublic(structureId: number): Promise<number | null> {
+		return this.listed('addStructure', () => api.addPublicStructure(this.host.mapId, structureId));
+	}
+
 	unshare(structureId: number) {
 		void this.host
 			.run('unshareStructure', () => api.unshareAssetStructure(this.host.mapId, structureId))

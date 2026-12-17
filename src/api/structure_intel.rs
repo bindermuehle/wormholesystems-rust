@@ -13,8 +13,8 @@ use crate::app::AppState;
 use crate::esi::entities::Structure;
 use crate::maps::access::require_role;
 use crate::maps::structure_intel::{
-    self as intel, KnownStructure, MyAssetStructures, RemoveMapStructure, StructureFields,
-    UpdateMapStructure,
+    self as intel, KnownStructure, MyAssetStructures, PublicStructures, RemoveMapStructure,
+    StructureFields, UpdateMapStructure,
 };
 use crate::maps::{Actor, Role};
 
@@ -26,6 +26,8 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(remove_structure_intel))
         .routes(routes!(my_asset_structures))
         .routes(routes!(share_asset_structure, unshare_asset_structure))
+        .routes(routes!(public_structures))
+        .routes(routes!(add_public_structure))
 }
 
 /// A structure to write down by hand.
@@ -213,4 +215,43 @@ pub async fn unshare_asset_structure(
     let actor = require_actor(&state.db, &creds).await?;
     intel::unseed(&state.db, actor, map_id, structure_id).await?;
     Ok(Json(()))
+}
+
+/// `GET /api/maps/{id}/structure-intel/public`: every structure on EVE's public list, and
+/// which of them this map has written down. Member+.
+#[utoipa::path(
+    get,
+    path = "/api/maps/{id}/structure-intel/public",
+    tag = "structures",
+    params(("id" = i64, Path, description = "The map")),
+    responses((status = 200, body = PublicStructures, description = "OK"), super::MapReadErrors),
+)]
+pub async fn public_structures(
+    State(state): State<AppState>,
+    creds: Credentials,
+    Path(map_id): Path<i64>,
+) -> ApiResult<PublicStructures> {
+    require_role_on_map(&state, &creds, map_id, Role::Member).await?;
+    Ok(Json(intel::public(&state.db, map_id).await?))
+}
+
+/// `PUT /api/maps/{id}/structure-intel/public/{structure_id}`: write a public structure down,
+/// and get its entry's id back, the one there already if the map has it. Member+, and undoable.
+#[utoipa::path(
+    put,
+    path = "/api/maps/{id}/structure-intel/public/{structure_id}",
+    tag = "structures",
+    params(("id" = i64, Path, description = "The map"),
+           ("structure_id" = i64, Path, description = "EVE's id of the structure")),
+    responses((status = 200, body = i64, description = "OK"), super::MapWriteErrors),
+)]
+pub async fn add_public_structure(
+    State(state): State<AppState>,
+    creds: Credentials,
+    Path((map_id, structure_id)): Path<(i64, i64)>,
+) -> ApiResult<i64> {
+    let actor = require_actor(&state.db, &creds).await?;
+    Ok(Json(
+        intel::add_public(&state.db, actor, map_id, structure_id).await?,
+    ))
 }

@@ -5,13 +5,12 @@
 	import TrashIcon from '@lucide/svelte/icons/trash-2';
 
 	import type { KnownStructure } from '$lib/api/types/KnownStructure';
-	import EveImage from '$lib/components/EveImage.svelte';
-	import FriendlyMark from '$lib/components/FriendlyMark.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { timeAgo } from '$lib/format';
 	import {
 		missingFacts,
 		structureName,
+		structureSources,
 		structureStatus,
 		type StructureLink,
 	} from '$lib/map/structure-intel';
@@ -20,6 +19,8 @@
 	import StructureForm from './StructureForm.svelte';
 	import StructureHeader from './StructureHeader.svelte';
 	import StructureLinkHint from './StructureLinkHint.svelte';
+	import StructureOwner from './StructureOwner.svelte';
+	import StructureSources from './StructureSources.svelte';
 	import StructureStanding from './StructureStanding.svelte';
 
 	let { map, structure, now }: { map: MapState; structure: KnownStructure; now: Date } = $props();
@@ -103,22 +104,9 @@
 
 		<section class="flex flex-col gap-1">
 			<h3 class="text-muted-foreground">Owner</h3>
-			{#if structure.owner}
-				{@const owner = structure.owner}
-				<p class="flex flex-wrap items-center gap-2" data-testid="structure-owned-by">
-					<EveImage kind={owner.kind} id={owner.id} class="size-5 rounded" />
-					<span>{owner.name} <span class="text-muted-foreground">[{owner.ticker}]</span></span>
-					{#if structure.friendly}<FriendlyMark />{/if}
-					{#if owner.alliance_id !== null}
-						<EveImage kind="alliance" id={owner.alliance_id} class="size-5 rounded" />
-						<span class="text-muted-foreground">{owner.alliance}</span>
-					{/if}
-				</p>
-				{#if facts.owner_id !== null && structure.fields.owner && facts.owner_id !== owner.id && facts.owner_alliance_id !== owner.id}
-					<p class="text-muted-foreground">EVE says {facts.owner}.</p>
-				{/if}
-			{:else}
-				<p class="text-muted-foreground/70">Unknown</p>
+			<StructureOwner owner={structure.owner} friendly={structure.friendly} />
+			{#if structure.owner && facts.owner_id !== null && structure.fields.owner && facts.owner_id !== structure.owner.id && facts.owner_alliance_id !== structure.owner.id}
+				<p class="text-muted-foreground">EVE says {facts.owner}.</p>
 			{/if}
 		</section>
 
@@ -134,6 +122,8 @@
 				<p class="text-muted-foreground/70">None</p>
 			{/if}
 		</section>
+
+		<StructureSources sources={structureSources(structure)} {now} />
 
 		{#if structure.shared_by_me && structure.structure_id !== null}
 			{@const id = structure.structure_id}
