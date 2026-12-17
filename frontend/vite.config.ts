@@ -28,6 +28,8 @@ const sentry = process.env.SENTRY_AUTH_TOKEN
 
 export default defineConfig({
 	build: { sourcemap: true },
+	// What the API names in `x-app-version`; both images are given the same one.
+	define: { __APP_COMMIT__: JSON.stringify(process.env.GIT_SHA ?? '') },
 	plugins: [
 		sentry,
 		tailwindcss(),
@@ -38,6 +40,8 @@ export default defineConfig({
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true,
 			},
 			adapter: adapter(),
+			// How often an open tab looks for a deploy (`UpdateWatch.svelte`).
+			version: { pollInterval: 2 * 60 * 1000 },
 			// Sent as a header on every rendered page. Nothing is prerendered, so `auto`
 			// always picks a fresh nonce, which SvelteKit puts on its own scripts and
 			// app.html puts on the theme script.

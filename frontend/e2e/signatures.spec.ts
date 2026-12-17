@@ -17,6 +17,7 @@ async function openAsMember(
 	browser: import('@playwright/test').Browser,
 	mapId: number,
 	query: string,
+	prepare: (page: import('@playwright/test').Page) => Promise<void> = async () => {},
 ) {
 	const member = await createIdentity(6);
 	await grantAccess(mapId, member.characterId, 'member');
@@ -25,6 +26,7 @@ async function openAsMember(
 		{ name: 'ws_session', value: member.session, domain: 'localhost', path: '/' },
 	]);
 	const page = await ctx.newPage();
+	await prepare(page);
 	await page.goto(`/maps/${mapId}${query}`);
 	await page.waitForSelector('html[data-hydrated="true"]');
 	return { page, ctx };
@@ -128,6 +130,41 @@ test('paste diff tints and lazy delete cascade to connection and orphan endpoint
 	const conns = await api.get(`/api/maps/${mapId}`);
 	const view = await conns.json();
 	expect(view.connections.filter((c: { id: number }) => c.id === connId)).toHaveLength(0);
+	await ctx.close();
+});
+
+test('a paste goes through when the localized names are gone, as after a deploy', async ({
+	browser,
+	api,
+}) => {
+	const mapId = await createMap(api, 'E2E SigDeploy');
+	await addSystem(api, mapId, J122515, { x: 200, y: 200 });
+	const { page, ctx } = await openAsMember(browser, mapId, `?system=${J122515}`, async (page) => {
+		await page.route('**/translations*', (route) => route.abort());
+	});
+	await pasteViaEvent(
+		page,
+		'DAT-301\tCosmic Signature\tData Site\tUnsecured Frontier Receiver\t100%\t1 AU',
+	);
+	const row = page.getByTestId('sig-row');
+	await expect(row).toHaveCount(1);
+	await expect(row).toContainText('Unsecured Frontier Receiver');
+	await expect(page.getByText('Only English site names are recognized')).toBeVisible();
+	await ctx.close();
+});
+
+test('the localized names are there before the first paste', async ({ browser, api }) => {
+	const mapId = await createMap(api, 'E2E SigNames');
+	await addSystem(api, mapId, J122515, { x: 200, y: 200 });
+	const loaded: string[] = [];
+	const { page, ctx } = await openAsMember(browser, mapId, `?system=${J122515}`, async (page) => {
+		page.on('requestfinished', (request) => loaded.push(request.url()));
+	});
+	await expect.poll(() => loaded.some((url) => url.includes('translations'))).toBe(true);
+	// The deploy happens now.
+	await page.route('**/translations*', (route) => route.abort());
+	await pasteViaEvent(page, 'DAT-302\tKosmische Signatur\tDatengebiet\t\t20%\t1 AU');
+	await expect(page.getByTestId('sig-row').getByTestId('sig-category')).toContainText('Data');
 	await ctx.close();
 });
 
