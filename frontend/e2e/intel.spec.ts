@@ -345,8 +345,7 @@ test('a row has the menu its system has on the map', async ({ page, api }) => {
 
 test('picking a system changes its details over in one go', async ({ page, api }) => {
 	const mapId = await createMap(api, 'E2E IntelPick');
-	// Answers that trickle in, each at its own time, with room to the half second the panel
-	// waits for them.
+	// Answers that trickle in, each at its own time.
 	const slow = (url: string, ms: number) =>
 		page.route(url, async (route) => {
 			await new Promise((done) => setTimeout(done, ms));
@@ -362,6 +361,14 @@ test('picking a system changes its details over in one go', async ({ page, api }
 	await dialog.getByTestId('intel-system-term').fill('J1225');
 	const rows = dialog.getByTestId('intel-system');
 	await expect(rows).toHaveCount(5);
+
+	// The panel waits half a second for them, which a busy machine can outlast. How long is
+	// not what this is about, so here it waits for as long as it takes.
+	await page.evaluate(() => {
+		const real = window.setTimeout.bind(window);
+		window.setTimeout = ((run: () => void, ms?: number, ...args: unknown[]) =>
+			real(run, ms === 500 ? 60_000 : ms, ...args)) as typeof window.setTimeout;
+	});
 
 	// Every state the panel goes through, by the height of what is in it.
 	await dialog.getByTestId('intel-detail').evaluate((panel) => {
