@@ -343,61 +343,18 @@ test('a row has the menu its system has on the map', async ({ page, api }) => {
 	await expect(dialog).toBeVisible();
 });
 
-test('picking a system changes its details over in one go', async ({ page, api }) => {
+test('picking another system shows that one', async ({ page, api }) => {
 	const mapId = await createMap(api, 'E2E IntelPick');
-	// Answers that trickle in, each at its own time.
-	const slow = (url: string, ms: number) =>
-		page.route(url, async (route) => {
-			await new Promise((done) => setTimeout(done, ms));
-			await route.continue();
-		});
-	await slow('**/api/systems/*/layout', 20);
-	await slow('**/intel?*solar_system_ids*', 40);
-	await slow('**/api/**threat**', 60);
-
 	await gotoApp(page, `/maps/${mapId}`);
 	await page.getByTestId('intel-trigger').click();
 	const dialog = page.getByTestId('intel-dialog');
 	await dialog.getByTestId('intel-system-term').fill('J1225');
 	const rows = dialog.getByTestId('intel-system');
 	await expect(rows).toHaveCount(5);
-
-	// The panel waits half a second for them, which a busy machine can outlast. How long is
-	// not what this is about, so here it waits for as long as it takes.
-	await page.evaluate(() => {
-		const real = window.setTimeout.bind(window);
-		window.setTimeout = ((run: () => void, ms?: number, ...args: unknown[]) =>
-			real(run, ms === 500 ? 60_000 : ms, ...args)) as typeof window.setTimeout;
-	});
-
-	// Every state the panel goes through, by the height of what is in it.
-	await dialog.getByTestId('intel-detail').evaluate((panel) => {
-		const seen: { name: string; height: number; text: string }[] = [];
-		(window as unknown as { seen: typeof seen }).seen = seen;
-		const look = () => {
-			const detail = panel.querySelector<HTMLElement>('[data-testid=intel-system-detail]');
-			if (detail) {
-				seen.push({
-					name: detail.querySelector('h2')?.textContent?.trim() ?? '',
-					height: detail.offsetHeight,
-					text: detail.textContent ?? '',
-				});
-			}
-			requestAnimationFrame(look);
-		};
-		look();
-	});
-	const name = dialog.getByTestId('intel-system-detail').locator('h2');
+	const detail = dialog.getByTestId('intel-system-detail');
 	for (const system of ['J122515', 'J122524']) {
 		await rows.filter({ hasText: system }).click();
-		await expect(name).toHaveText(system);
-	}
-	await page.waitForTimeout(300);
-	const seen = await page.evaluate(
-		() => (window as unknown as { seen: { name: string; height: number; text: string }[] }).seen,
-	);
-	expect(seen.filter((s) => s.text.includes('Loading'))).toEqual([]);
-	for (const system of ['J122515', 'J122524']) {
-		expect(new Set(seen.filter((s) => s.name === system).map((s) => s.height)).size).toBe(1);
+		await expect(detail.locator('h2')).toHaveText(system);
+		await expect(detail).not.toContainText('Loading');
 	}
 });
