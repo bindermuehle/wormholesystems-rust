@@ -2,6 +2,7 @@
 // request bodies are the generated wire types, so a field the server renames stops
 // compiling here instead of quietly being ignored.
 
+import { withDb } from './db';
 import { expect, type APIRequestContext, type Locator } from '@playwright/test';
 
 import type { AddConnection } from '../src/lib/api/types/AddConnection';
@@ -82,5 +83,24 @@ export async function holds<T>(read: () => Promise<T>, expected: T, ms: number, 
 		expect((await read()) as unknown).toEqual(expected);
 		if (Date.now() >= until) return;
 		await new Promise((resolve) => setTimeout(resolve, every));
+	}
+}
+
+/**
+ * Put structures on EVE's public list. On the list means having its newest time, so all of
+ * them share one far ahead: neither another spec nor the API's own read takes them off.
+ */
+export async function listPublicly(
+	structures: { id: number; name: string; system: number; type?: number }[],
+) {
+	for (const { id, name, system, type = 35832 } of structures) {
+		await withDb((db) =>
+			db.query(
+				`insert into public_structures
+				     (id, name, solar_system_id, type_id, described_at, asked_at, listed_at)
+				 values ($1, $2, $3, $4, now(), now(), '2999-01-01')`,
+				[id, name, system, type],
+			),
+		);
 	}
 }

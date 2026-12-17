@@ -1228,8 +1228,16 @@ pub struct PublicStructures {
     pub structures: Vec<PublicStructure>,
 }
 
-/// Every structure on EVE's public list that ESI has described, by name.
-pub async fn public(pool: &PgPool, map_id: i64) -> Result<PublicStructures> {
+/// Which of the public structures to read.
+#[derive(Debug, Clone, Default, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct PublicQuery {
+    /// Only those in this system.
+    pub solar_system_id: Option<i64>,
+}
+
+/// The structures on EVE's public list that ESI has described, by name.
+pub async fn public(pool: &PgPool, map_id: i64, query: &PublicQuery) -> Result<PublicStructures> {
     let rows = sqlx::query!(
         r#"select p.id, p.name as "name!", p.solar_system_id, p.described_at, p.listed_at,
                   t.id as "type_id?", t.name as "type_name?", m.id as "map_structure_id?",
@@ -1242,8 +1250,10 @@ pub async fn public(pool: &PgPool, map_id: i64) -> Result<PublicStructures> {
            left join map_structures m on m.map_id = map_root($1) and m.structure_id = p.id
            where p.name is not null
              and p.listed_at = (select max(listed_at) from public_structures)
+             and ($2::bigint is null or p.solar_system_id = $2)
            order by p.name, p.id"#,
         map_id,
+        query.solar_system_id,
     )
     .fetch_all(pool)
     .await?;

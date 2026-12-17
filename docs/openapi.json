@@ -4443,7 +4443,7 @@
         "tags": [
           "structures"
         ],
-        "summary": "`GET /api/maps/{id}/structure-intel/public`: every structure on EVE's public list, and\nwhich of them this map has written down. Member+.",
+        "summary": "`GET /api/maps/{id}/structure-intel/public`: the structures on EVE's public list, all\nor those in one system, and which of them this map has written down. Member+.",
         "operationId": "public_structures",
         "parameters": [
           {
@@ -4451,6 +4451,16 @@
             "in": "path",
             "description": "The map",
             "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "solar_system_id",
+            "in": "query",
+            "description": "Only those in this system.",
+            "required": false,
             "schema": {
               "type": "integer",
               "format": "int64"

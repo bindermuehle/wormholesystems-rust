@@ -35,7 +35,7 @@ export type StructureFilter = {
 export type StructurePick =
 	| { kind: 'known' | 'corporation' | 'mine' | 'public'; id: number }
 	/** `instead`: the link was pasted on another structure that could have used one. */
-	| { kind: 'new'; link?: StructureLink; instead?: boolean };
+	| { kind: 'new'; link?: StructureLink; instead?: boolean; systemId?: number };
 
 export type NotedFilter = { term: string; kind: IntelKind | 'all' };
 
@@ -71,6 +71,8 @@ export class IntelBrowser {
 	structure = $state.raw<StructurePick | null>(null);
 	/** A link pasted for a structure the map has, for its panel to open the form with. */
 	relink = $state.raw<StructureLink | null>(null);
+	/** A link pasted on the map, for the structures section to take once it is open. */
+	pasted = $state.raw<StructureLink | null>(null);
 	/** The wormhole type picked, by code. */
 	code = $state<string | null>(null);
 	/** Notes, a callout or a structure are being written, so Escape and a click outside leave it open. */
@@ -137,6 +139,22 @@ export class IntelBrowser {
 		}
 		// From the map there is nowhere in the dialog to go back to.
 		if (!wasOpen) this.#trail = [];
+		this.open = true;
+	}
+
+	/** Open the dialog on a structure, from a list outside of it. */
+	openStructure(pick: StructurePick, filter: Partial<StructureFilter> = {}) {
+		this.#trail = [];
+		this.structures = { ...emptyStructures(), ...filter };
+		this.structure = pick;
+		this.section = 'structures';
+		this.open = true;
+	}
+
+	/** Open the dialog on the structure a link is to, new or known. */
+	openLink(link: StructureLink) {
+		this.start('structures');
+		this.pasted = link;
 		this.open = true;
 	}
 

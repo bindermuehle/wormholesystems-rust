@@ -1,15 +1,18 @@
 <script lang="ts">
-	// What members share of their corporations' structures: who is shooting what, and what
-	// runs dry next. Nothing is here unless somebody turned sharing on for this map, which
-	// is theirs to do and to undo, from the header.
+	// Structures, in two lists. One is everything known in the selected system. The other is
+	// what members share of their corporations': who is shooting what, and what runs dry next.
+	// Nothing is in that one unless somebody turned sharing on for this map, which is theirs
+	// to do and to undo, from the header.
 	import CheckCircleIcon from '@lucide/svelte/icons/check-circle-2';
 	import CheckIcon from '@lucide/svelte/icons/circle-check';
 	import FuelIcon from '@lucide/svelte/icons/fuel';
+	import PlusIcon from '@lucide/svelte/icons/plus';
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import ShareIcon from '@lucide/svelte/icons/share-2';
 	import SwordsIcon from '@lucide/svelte/icons/swords';
 
 	import { createQuery } from '@tanstack/svelte-query';
+	import * as v from 'valibot';
 
 	import { q } from '$lib/api/queries';
 	import type { MapStructure } from '$lib/api/types/MapStructure';
@@ -24,8 +27,10 @@
 	import * as Popover from '$lib/components/ui/popover';
 	import * as Tooltip from '$lib/components/ui/tooltip';
 	import { Switch } from '$lib/components/ui/switch';
+	import * as Tabs from '$lib/components/ui/tabs';
 	import { CORPORATION_STRUCTURES_SCOPE, NOTIFICATIONS_SCOPE, scopeMeta } from '$lib/esi/scopes';
 	import { timeAgo, timeAgoShort, utcShort } from '$lib/format';
+	import { parseStructureLink } from '$lib/map/structure-intel';
 	import {
 		EVENT_TONE_CLASS,
 		FUEL_TONE_CLASS,
@@ -40,10 +45,11 @@
 		structureLabel,
 		timerLeftMs,
 	} from '$lib/map/structures';
-	import { solarSystemId, toSearchResult } from '$lib/map/system';
+	import { solarSystemId, systemName as nodeName, toSearchResult } from '$lib/map/system';
 	import { ticking } from '$lib/now.svelte';
 	import { jumpTone } from '$lib/routing/algorithm';
 	import { formatDuration } from '$lib/skyhooks/timer';
+	import { readStored, writeStored } from '$lib/storage';
 	import { cn } from '$lib/utils';
 	import { clearHover, hoverSystem } from '../../state/map-hover';
 	import type { MapState } from '../../state/map-state.svelte';
@@ -53,6 +59,7 @@
 	import SystemMenuButton from '../system-menu/SystemMenuButton.svelte';
 	import RouteOriginBadge from './RouteOriginBadge.svelte';
 	import RoutePopover from './RoutePopover.svelte';
+	import SystemStructures from './SystemStructures.svelte';
 
 	let { map }: { map: MapState } = $props();
 
@@ -64,6 +71,35 @@
 	const data = $derived(
 		read && { ...read, structures: read.structures.filter((s) => !isGone(s, now)) },
 	);
+
+	const VIEWS = ['system', 'ours'] as const;
+	type View = (typeof VIEWS)[number];
+	const VIEW_KEY = 'structures-card-view';
+	let chosen = $state<View | null>(readStored(VIEW_KEY, v.nullable(v.picklist(VIEWS)), null));
+	// Until somebody chooses: the shared ones where there are any, as it always was.
+	const view = $derived(chosen ?? ((read?.sharers ?? 0) > 0 ? 'ours' : 'system'));
+	function choose(next: View) {
+		chosen = next;
+		writeStored(VIEW_KEY, next);
+	}
+	const systemId = $derived(map.shownSolarSystemId);
+	const systemName = $derived(map.panelSystem && nodeName(map.panelSystem));
+
+	/**
+	 * A structure's link from EVE's chat, pasted on the map. Caught on its way down: the
+	 * signatures panel takes every other paste. The intel dialog takes its own.
+	 */
+	function onpaste(ev: ClipboardEvent) {
+		if (!map.canWrite || map.intel.open) return;
+		const el = ev.target instanceof HTMLElement ? ev.target : null;
+		if (el?.closest('input, textarea, [contenteditable]')) return;
+		const link = parseStructureLink(ev.clipboardData?.getData('text/plain') ?? '');
+		if (!link) return;
+		ev.preventDefault();
+		ev.stopPropagation();
+		map.intel.openLink(link);
+	}
+
 	// What the header's filters and the search leave of the two lists.
 	let shown = $state<EventTone[]>(['attack', 'fuel', 'routine']);
 	let query = $state('');
@@ -162,6 +198,8 @@
 		});
 	}
 </script>
+
+<svelte:window onpastecapture={onpaste} />
 
 <!-- The column titles over one of the two lists. -->
 {#snippet heading(title: string, last: string, read: string | null)}
@@ -268,12 +306,48 @@
 	<MapPanelHeader>
 		<span class="inline-flex items-center gap-2">
 			Structures
+			{#if map.canWrite && view === 'system' && systemName}
+				<span class="text-muted-foreground/60" data-testid="structures-card-system">
+					{systemName}
+				</span>
+			{/if}
 			{#if recentAttacks > 0}
 				<span class="font-mono text-red-400" data-testid="structures-attacks">{recentAttacks}</span>
 			{/if}
 		</span>
 		{#snippet actions()}
-			{#if map.canWrite && anything}
+			{#if map.canWrite}
+				<!-- The same tabs as the other cards'. -->
+				<Tabs.Root
+					value={view}
+					onValueChange={(next) => next && choose(next as View)}
+					class="w-fit"
+					data-testid="structures-card-view"
+				>
+					<Tabs.List variant="line" class="h-6">
+						<Tabs.Trigger value="system" class="px-1 text-[10px]">This system</Tabs.Trigger>
+						<Tabs.Trigger value="ours" class="px-1 text-[10px]">Ours</Tabs.Trigger>
+					</Tabs.List>
+				</Tabs.Root>
+			{/if}
+			{#if map.canWrite && view === 'system'}
+				<Hint text="Add a structure" label>
+					{#snippet child({ props })}
+						<Button
+							{...props}
+							variant="ghost"
+							size="icon"
+							class="size-6"
+							data-testid="structures-card-add"
+							onclick={() =>
+								map.intel.openStructure({ kind: 'new', systemId: systemId ?? undefined })}
+						>
+							<PlusIcon />
+						</Button>
+					{/snippet}
+				</Hint>
+			{/if}
+			{#if map.canWrite && view === 'ours' && anything}
 				<label class="relative flex items-center">
 					<SearchIcon class="pointer-events-none absolute left-1.5 size-3 text-muted-foreground" />
 					<input
@@ -317,8 +391,8 @@
 					{/each}
 				</div>
 			{/if}
-			<RouteOriginBadge {map} />
-			{#if map.canWrite}
+			{#if view === 'ours'}<RouteOriginBadge {map} />{/if}
+			{#if map.canWrite && view === 'ours'}
 				<Popover.Root>
 					<Popover.Trigger>
 						{#snippet child({ props })}
@@ -386,8 +460,16 @@
 	<MapPanelContent>
 		{#if !map.canWrite}
 			<p class="px-3 py-4 text-xs text-muted-foreground" data-testid="structures-members-only">
-				Shared structures are for members of this map.
+				Structures are for members of this map.
 			</p>
+		{:else if view === 'system'}
+			{#if systemId === null}
+				<p class="px-3 py-4 text-xs text-muted-foreground" data-testid="structures-no-system">
+					Select a system to see the structures in it.
+				</p>
+			{:else}
+				<SystemStructures {map} {systemId} />
+			{/if}
 		{:else if data !== null && data.sharers === 0}
 			<p class="px-3 py-4 text-xs text-muted-foreground" data-testid="structures-nobody">
 				Nobody shares their structures with this map yet. Turn it on from the button above to see

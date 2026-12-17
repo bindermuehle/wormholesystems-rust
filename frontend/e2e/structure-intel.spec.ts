@@ -1,7 +1,7 @@
 import type { Locator } from '@playwright/test';
 
 import { expect, gotoApp, test } from './fixtures';
-import { createMap } from './arrange';
+import { createMap, listPublicly } from './arrange';
 import { E2E_CHARACTER_ID, withDb } from './db';
 
 // Structures in the intel dialog: written down by hand, and found through the items left in
@@ -346,15 +346,10 @@ test('an owner who is on the map is marked as friendly', async ({ page, api }) =
 test('a public structure is found, sorted and added', async ({ page, api }) => {
 	const mapId = await createMap(api, 'E2E StructurePublic');
 	const first = 1_090_000_000_000 + mapId * 10;
-	// What an earlier run listed is off the list by now.
-	await withDb((db) =>
-		db.query(
-			`insert into public_structures (id, name, solar_system_id, type_id, described_at)
-			 values ($1, 'Jita - Beta ${mapId}', 30000142, 35832, now()),
-			        ($1 + 1, 'J122515 - Alpha ${mapId}', 31001882, 35833, now())`,
-			[first],
-		),
-	);
+	await listPublicly([
+		{ id: first, name: `Jita - Beta ${mapId}`, system: 30000142 },
+		{ id: first + 1, name: `J122515 - Alpha ${mapId}`, system: 31001882, type: 35833 },
+	]);
 	await gotoApp(page, `/maps/${mapId}`);
 	await page.keyboard.press('Control+i');
 	const dialog = page.getByTestId('intel-dialog');
@@ -387,11 +382,9 @@ test('a public structure is found, sorted and added', async ({ page, api }) => {
 
 	// Off EVE's list, and the map says so.
 	await withDb((db) =>
-		db.query(
-			`insert into public_structures (id) values ($1)
-			 on conflict (id) do update set listed_at = now()`,
-			[first + 2],
-		),
+		db.query("update public_structures set listed_at = now() - interval '1 day' where id = $1", [
+			first,
+		]),
 	);
 	await gotoApp(page, `/maps/${mapId}`);
 	await page.keyboard.press('Control+i');

@@ -2,7 +2,7 @@
 //! still stands. What is shared and why is [`crate::maps::structure_intel`].
 
 use axum::Json;
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use serde::{Deserialize, Serialize};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
@@ -13,8 +13,8 @@ use crate::app::AppState;
 use crate::esi::entities::Structure;
 use crate::maps::access::require_role;
 use crate::maps::structure_intel::{
-    self as intel, KnownStructure, MyAssetStructures, PublicStructures, RemoveMapStructure,
-    StructureFields, UpdateMapStructure,
+    self as intel, KnownStructure, MyAssetStructures, PublicQuery, PublicStructures,
+    RemoveMapStructure, StructureFields, UpdateMapStructure,
 };
 use crate::maps::{Actor, Role};
 
@@ -217,22 +217,23 @@ pub async fn unshare_asset_structure(
     Ok(Json(()))
 }
 
-/// `GET /api/maps/{id}/structure-intel/public`: every structure on EVE's public list, and
-/// which of them this map has written down. Member+.
+/// `GET /api/maps/{id}/structure-intel/public`: the structures on EVE's public list, all
+/// or those in one system, and which of them this map has written down. Member+.
 #[utoipa::path(
     get,
     path = "/api/maps/{id}/structure-intel/public",
     tag = "structures",
-    params(("id" = i64, Path, description = "The map")),
+    params(("id" = i64, Path, description = "The map"), PublicQuery),
     responses((status = 200, body = PublicStructures, description = "OK"), super::MapReadErrors),
 )]
 pub async fn public_structures(
     State(state): State<AppState>,
     creds: Credentials,
     Path(map_id): Path<i64>,
+    Query(query): Query<PublicQuery>,
 ) -> ApiResult<PublicStructures> {
     require_role_on_map(&state, &creds, map_id, Role::Member).await?;
-    Ok(Json(intel::public(&state.db, map_id).await?))
+    Ok(Json(intel::public(&state.db, map_id, &query).await?))
 }
 
 /// `PUT /api/maps/{id}/structure-intel/public/{structure_id}`: write a public structure down,

@@ -19,8 +19,8 @@ use wormholesystems::esi::sso::{Sso, SsoConfig};
 use wormholesystems::esi::{EsiClient, Token, TokenCache, TokenStore};
 use wormholesystems::maps::history::{MapIdBody, undo};
 use wormholesystems::maps::structure_intel::{
-    RemoveMapStructure, SightingState, StructureFields, UpdateMapStructure, add, add_linked,
-    add_public, list, mine, public, seed, unseed,
+    PublicQuery, RemoveMapStructure, SightingState, StructureFields, UpdateMapStructure, add,
+    add_linked, add_public, list, mine, public, seed, unseed,
 };
 use wormholesystems::maps::{Actor, MapError, Role, run};
 use wormholesystems::organizations::{OrganizationKind, OrganizationRef};
@@ -619,12 +619,20 @@ async fn a_public_structure_is_everybodys_to_know() {
     // A pilot docked in a private one. The other listed one was never described.
     store(&pool, LOCKED, &told("Jita - Secret")).await.unwrap();
 
-    let found = public(&pool, w.map_id).await.unwrap();
+    let found = public(&pool, w.map_id, &PublicQuery::default())
+        .await
+        .unwrap();
     assert!(found.listed_at.is_some());
     let names: Vec<_> = found.structures.iter().map(|s| s.name.as_str()).collect();
     assert_eq!(names, ["Jita - Open House"]);
     assert_eq!(found.structures[0].owner.as_ref().map(|o| o.id), Some(2001));
     assert_eq!(found.structures[0].map_structure_id, None);
+
+    let elsewhere = PublicQuery {
+        solar_system_id: Some(common::SYS_B),
+    };
+    let found = public(&pool, w.map_id, &elsewhere).await.unwrap();
+    assert!(found.structures.is_empty());
 
     let private = add_public(&pool, w.owner, w.map_id, LOCKED).await;
     assert!(matches!(private, Err(MapError::NotFound)));
@@ -633,7 +641,9 @@ async fn a_public_structure_is_everybodys_to_know() {
         .unwrap();
     let again = add_public(&pool, w.owner, w.map_id, STRUCTURE).await;
     assert_eq!(again.unwrap(), id);
-    let found = public(&pool, w.map_id).await.unwrap();
+    let found = public(&pool, w.map_id, &PublicQuery::default())
+        .await
+        .unwrap();
     assert_eq!(found.structures[0].map_structure_id, Some(id));
 
     let seen = list(&pool, w.map_id, w.owner.user_id).await.unwrap();
@@ -644,7 +654,13 @@ async fn a_public_structure_is_everybodys_to_know() {
 
     // Off the list, the map still knows what it was.
     note_listed(&pool, &[OTHER]).await.unwrap();
-    assert!(public(&pool, w.map_id).await.unwrap().structures.is_empty());
+    assert!(
+        public(&pool, w.map_id, &PublicQuery::default())
+            .await
+            .unwrap()
+            .structures
+            .is_empty()
+    );
     let seen = list(&pool, w.map_id, w.owner.user_id).await.unwrap();
     assert_eq!(seen[0].facts.name.as_deref(), Some("Jita - Open House"));
     assert!(!seen[0].listing.as_ref().unwrap().listed);

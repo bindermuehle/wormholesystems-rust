@@ -4,9 +4,28 @@ title: Structures
 
 # Structures
 
-The **Structures** card shows what members share about their corporations' structures:
-who is shooting what, and what runs out of fuel next. It is the same information EVE sends
-to a director in game, put where the whole group can see it.
+The **Structures** card has two lists, switched in its header. It remembers which one you picked.
+
+## This system
+
+Every structure known in the system you have selected: what the map has written down, what
+members' corporations own there, where you left items yourself, and the ones EVE lists as
+public. Each shows its owner, whether it still stands and where that is known from.
+
+- **Click** one to read about it and edit it in the Intel dialog.
+- **The plus on a row** adds one to the map that it does not have yet. A structure marked **Only you** is one you have items in, and nobody else sees it until you add it.
+- **Right-click** one to mark it as gone, remove it from the map, or let your items vouch for it.
+- **The plus in the header** writes one down by hand, in the selected system.
+- **Paste a structure's link** from EVE's chat anywhere on the map, and the form opens with it filled in.
+
+[Looking things up](/documentation/intel/looking-things-up) has more on how the map knows
+that a structure still stands.
+
+## Ours
+
+What members share about their corporations' structures: who is shooting what, and what runs
+out of fuel next. It is the same information EVE sends to a director in game, put where the
+whole group can see it.
 
 Each row names the structure, its system with the map's alias if it has one, the region
 and the jumps from your route origin, and answers a right-click with the system's menu like
@@ -16,7 +35,7 @@ corporation or attacker) and three switches to hide attacks, fuel or routine cha
 ## Sharing is yours to turn on
 
 Nothing is shared by default. Each member decides, per map, with **Share my structures with
-this map** (the button in the card's header, or Settings, Mapping). Turn it off and the map
+this map** (the button in the card's header under **Ours**, or Settings, Mapping). Turn it off and the map
 forgets what it knew through you.
 
 This matters because access to a map is given, not asked for: anyone can add your

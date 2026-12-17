@@ -117,7 +117,7 @@ export const PANELS: PanelMeta[] = [
 		id: 'structures',
 		label: 'Structures',
 		description:
-			'Attacks on the structures members share with this map, and how long their fuel lasts.',
+			'The structures in the selected system, and attacks on and fuel of the ones members share.',
 		minW: 1,
 		minH: 2,
 		removable: true,

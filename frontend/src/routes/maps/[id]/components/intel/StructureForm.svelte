@@ -30,6 +30,7 @@
 		structure = null,
 		link = null,
 		instead = false,
+		systemId = null,
 		isKnown,
 		openKnown,
 		onsave,
@@ -42,6 +43,8 @@
 		link?: StructureLink | null;
 		/** The link turned out to be to another structure than the one it was pasted on. */
 		instead?: boolean;
+		/** For a new one: the system it is in, until said otherwise. */
+		systemId?: number | null;
 		/** For a new one: whether the map has the link's structure already, and going there. */
 		isKnown?: (link: StructureLink) => boolean;
 		openKnown?: (link: StructureLink) => void;
@@ -62,7 +65,7 @@
 		notes: null,
 		gone: false,
 	};
-	const stored = () => ({ ...(structure?.fields ?? EMPTY) });
+	const stored = () => ({ ...(structure?.fields ?? { ...EMPTY, solar_system_id: systemId }) });
 	let fields = $state<StructureFields>(untrack(stored));
 	/** `fields.owner` with its name. */
 	const storedOwner = () => (structure?.fields.owner ? structure.owner : null);

@@ -2,6 +2,8 @@
 	// Structures: what this map knows about them, whoever owns them, and the ones the viewer
 	// has items in, which is how a structure is known to still stand, and the public ones EVE
 	// tells everybody about.
+	import { untrack } from 'svelte';
+
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import { createQuery } from '@tanstack/svelte-query';
 
@@ -13,18 +15,16 @@
 	import * as ToggleGroup from '$lib/components/ui/toggle-group';
 	import {
 		canTakeLink,
-		CORPORATION_SOURCE,
 		matchesStructure,
 		missingFacts,
 		parseStructureLink,
 		sourceLabels,
 		structureName,
-		structureSources,
-		structureStatus,
 		type StructureLink,
 		type StructureRow,
 	} from '$lib/map/structure-intel';
-	import { solarSystemId, toSearchResult } from '$lib/map/system';
+	import { corporationRows, knownRow, myRow, publicRow } from '$lib/map/structure-rows';
+	import { solarSystemId } from '$lib/map/system';
 	import { tickingMs } from '$lib/now.svelte';
 	import type { StructurePick } from '../../state/intel.svelte';
 	import type { MapState } from '../../state/map-state.svelte';
@@ -53,96 +53,20 @@
 		enabled: view === 'public',
 	}));
 
-	const knownRows = $derived<StructureRow[]>(
-		(known.data ?? []).map((s) => ({
-			pick: { kind: 'known', id: s.id },
-			typeId: s.type_id,
-			typeName: s.type_name,
-			name: structureName(s),
-			system: s.system,
-			owner: s.owner?.name ?? null,
-			friendly: s.friendly,
-			status: structureStatus(s, now),
-			sources: structureSources(s),
-			characters: '',
-			onMap: true,
-			more: [s.owner?.ticker, s.owner?.alliance, s.fields.notes].filter(Boolean).join(' '),
-		})),
-	);
-	// What members' corporations own is on the list too, without writing it down again.
-	const corporationRows = $derived.by<StructureRow[]>(() => {
-		const written = new Set((known.data ?? []).map((s) => s.structure_id));
-		return (shared.data?.structures ?? [])
-			.filter((s) => !written.has(s.structure_id))
-			.map((s) => ({
-				pick: { kind: 'corporation', id: s.structure_id },
-				typeId: s.type_id ?? null,
-				typeName: s.type_name ?? null,
-				name: s.name ?? null,
-				system:
-					s.solar_system_id === undefined
-						? null
-						: toSearchResult({
-								id: s.solar_system_id,
-								name: s.system_name ?? '',
-								security: s.security ?? 0,
-								region: s.region ?? '',
-								region_id: s.region_id ?? 0,
-								constellation_id: s.constellation_id ?? 0,
-								wormhole_class_id: s.wormhole_class_id ?? null,
-							}),
-				owner: s.corporation_name ?? null,
-				friendly: true,
-				status: {
-					label: 'Ours',
-					tone: 'good',
-					at: s.updated_at,
-					why: "It is a member's own corporation's.",
-				},
-				sources: [CORPORATION_SOURCE],
-				characters: '',
-				onMap: true,
-				more: '',
-			}));
-	});
-	const myRows = $derived<StructureRow[]>(
-		(mine.data?.structures ?? []).map((s) => ({
-			pick: { kind: 'mine', id: s.structure_id },
-			typeId: s.type_id,
-			typeName: s.type_name,
-			name: s.name,
-			system: s.system,
-			owner: s.owner,
-			friendly: false,
-			status: structureStatus({ ...s, gone_at: null, shared_by_me: true }, now),
-			sources: [],
-			characters: s.characters.join(', '),
-			onMap: s.shared,
-			more: String(s.structure_id),
-		})),
-	);
 	const onTab = $derived(new Set(map.systems.all.map(solarSystemId)));
-	const publicRows = $derived<StructureRow[]>(
-		(open.data?.structures ?? [])
-			.filter((s) => !intel.structures.nearby || (s.system !== null && onTab.has(s.system.id)))
-			.map((s) => ({
-				pick: { kind: 'public', id: s.structure_id },
-				typeId: s.type_id,
-				typeName: s.type_name,
-				name: s.name,
-				system: s.system,
-				owner: s.owner?.name ?? null,
-				friendly: s.friendly,
-				status: { label: 'Standing', tone: 'good', at: open.data?.listed_at ?? null, why: '' },
-				sources: [],
-				characters: '',
-				onMap: s.map_structure_id !== null,
-				more: [s.owner?.ticker, s.owner?.alliance].filter(Boolean).join(' '),
-			})),
-	);
-	const all = $derived(
-		{ map: [...knownRows, ...corporationRows], mine: myRows, public: publicRows }[view],
-	);
+	const all = $derived.by<StructureRow[]>(() => {
+		if (view === 'mine') return (mine.data?.structures ?? []).map((s) => myRow(s, now));
+		if (view === 'public') {
+			return (open.data?.structures ?? [])
+				.filter((s) => !intel.structures.nearby || (s.system !== null && onTab.has(s.system.id)))
+				.map((s) => publicRow(s, open.data?.listed_at ?? null));
+		}
+		const written = known.data ?? [];
+		return [
+			...written.map((s) => knownRow(s, now)),
+			...corporationRows(shared.data?.structures ?? [], written),
+		];
+	});
 	const rows = $derived(
 		all.filter((r) =>
 			matchesStructure(term, [
@@ -206,6 +130,18 @@
 		if (!link) return;
 		ev.preventDefault();
 		ev.stopPropagation();
+		take(link);
+	}
+
+	// One pasted on the map, before this was open. The lists say whether it is known.
+	$effect(() => {
+		const link = intel.pasted;
+		if (!link || known.isPending) return;
+		intel.pasted = null;
+		untrack(() => take(link));
+	});
+
+	function take(link: StructureLink) {
 		intel.structures = { term: '', view: 'map' };
 		// Read before the pick changes.
 		const nameless = pickedKnown ? structureName(pickedKnown) === null : pickedMine?.name === null;
@@ -358,6 +294,7 @@
 		<StructureForm
 			{map}
 			link={picked.link}
+			systemId={picked.systemId}
 			instead={picked.instead}
 			{isKnown}
 			{openKnown}

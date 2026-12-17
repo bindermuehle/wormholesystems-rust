@@ -1,5 +1,5 @@
 import { expect, gotoApp, test } from './fixtures';
-import { createMap } from './arrange';
+import { createMap, listPublicly } from './arrange';
 import { E2E_CHARACTER_ID, E2E_CORPORATION_ID, withDb } from './db';
 
 // Structures a member shares with a map: the card that shows them, the switch that
@@ -64,6 +64,7 @@ test('a map sees a member`s structures only while they share them', async ({ pag
 
 	await gotoApp(page, `/maps/${mapId}`);
 	const card = page.getByTestId('structures-card');
+	await card.getByTestId('structures-card-view').getByText('Ours').click();
 	// Stored, received and readable, and still none of this map's business.
 	await expect(card.getByTestId('structures-nobody')).toBeVisible();
 	await expect(card.getByTestId('structure-event')).toHaveCount(0);
@@ -112,6 +113,77 @@ test('a map sees a member`s structures only while they share them', async ({ pag
 	await card.getByTestId('structures-sharing').click();
 	await page.getByTestId('setting-structures_shared').click();
 	await expect(card.getByTestId('structures-nobody')).toBeVisible();
+});
+
+test('the card has what is known in the selected system, and takes more', async ({ page, api }) => {
+	const mapId = await createMap(api, 'E2E SystemStructures');
+	const structureId = 1_096_000_000_000 + mapId * 10;
+	const name = `Open House ${mapId}`;
+	await listPublicly([{ id: structureId, name: `J122515 - ${name}`, system: 31001882 }]);
+	for (const [solar_system_id, alias] of [
+		[31001882, 'Home'],
+		[JITA, 'Market'],
+	]) {
+		await api.post(`/api/maps/${mapId}/systems/add`, {
+			data: { map_id: mapId, solar_system_id, x: alias === 'Home' ? 200 : 600, y: 200, alias },
+		});
+	}
+	await api.post(`/api/maps/${mapId}/structure-intel/add`, {
+		data: {
+			map_id: mapId,
+			fields: { solar_system_id: 31001882, name: 'Evil Lair', gone: false },
+		},
+	});
+	await gotoApp(page, `/maps/${mapId}`);
+	const card = page.getByTestId('structures-card');
+	const rows = card.getByTestId('system-structure');
+	await page.getByTestId('system-node').filter({ hasText: 'Home' }).click();
+	const lair = rows.filter({ hasText: 'Evil Lair' });
+	const open = rows.filter({ hasText: name });
+	await expect(lair).toHaveAttribute('data-kind', 'known');
+	await expect(open).toHaveAttribute('data-kind', 'public');
+
+	// One click puts it on the map.
+	await open.getByTestId('system-structure-add').click();
+	await expect(open).toHaveAttribute('data-kind', 'known');
+
+	// What a pilot sees in space goes straight in.
+	await lair.click({ button: 'right' });
+	await page.getByTestId('structure-menu-gone').click();
+	await expect(lair.getByTestId('system-structure-status')).toContainText('Gone');
+
+	// The rest is in the dialog, which opens on it.
+	const dialog = page.getByTestId('intel-dialog');
+	await lair.click();
+	await expect(dialog.getByTestId('structure-detail')).toContainText('Evil Lair');
+	await page.keyboard.press('Escape');
+	await expect(dialog).toBeHidden();
+
+	// A new one starts out in the selected system.
+	await card.getByTestId('structures-card-add').click();
+	const form = dialog.getByTestId('structure-form');
+	await expect(form.getByTestId('system-picker-system')).toContainText('J122515');
+	await form.getByRole('button', { name: 'Cancel' }).click();
+	await page.keyboard.press('Escape');
+	await expect(dialog).toBeHidden();
+
+	// So does a link, which is not for the signatures.
+	await page.evaluate((id) => {
+		const clipboardData = new DataTransfer();
+		clipboardData.setData('text/plain', `<url=showinfo:35833//${id}>J122515 - Pasted</url>`);
+		document.body.dispatchEvent(
+			new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }),
+		);
+	}, structureId + 1);
+	await expect(form.getByTestId('structure-name')).toHaveValue('J122515 - Pasted');
+	await form.getByTestId('structure-save').click();
+	await expect(dialog.getByTestId('structure-detail')).toContainText('Pasted');
+	await page.keyboard.press('Escape');
+	await expect(rows.filter({ hasText: 'Pasted' })).toBeVisible();
+
+	// Another system, another list.
+	await page.getByTestId('system-node').filter({ hasText: 'Market' }).click();
+	await expect(lair).toHaveCount(0);
 });
 
 test('a fuel alert asks for days, not jumps or a system', async ({ page, api }) => {

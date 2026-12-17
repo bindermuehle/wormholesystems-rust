@@ -369,8 +369,12 @@ export function createApi(
 			post<null>(`/api/maps/${cmd.map_id}/structure-intel/remove`, cmd),
 		myAssetStructures: (mapId: number, signal?: AbortSignal) =>
 			get<MyAssetStructures>(`/api/maps/${mapId}/structure-intel/mine`, signal),
-		publicStructures: (mapId: number, signal?: AbortSignal) =>
-			get<PublicStructures>(`/api/maps/${mapId}/structure-intel/public`, signal),
+		publicStructures: (mapId: number, systemId: number | null, signal?: AbortSignal) =>
+			get<PublicStructures>(
+				`/api/maps/${mapId}/structure-intel/public` +
+					(systemId === null ? '' : `?solar_system_id=${systemId}`),
+				signal,
+			),
 		addPublicStructure: (mapId: number, structureId: number) =>
 			put<number>(`/api/maps/${mapId}/structure-intel/public/${structureId}`, null),
 		shareAssetStructure: (mapId: number, structureId: number) =>

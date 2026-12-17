@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select p.id, p.name as \"name!\", p.solar_system_id, p.described_at, p.listed_at,\n                  t.id as \"type_id?\", t.name as \"type_name?\", m.id as \"map_structure_id?\",\n                  co.id as \"owner_id?\", co.name as \"owner?\", co.ticker as \"ticker?\",\n                  al.id as \"alliance_id?\", al.name as \"alliance?\"\n           from public_structures p\n           left join types t on t.id = p.type_id\n           left join corporations co on co.id = p.owner_corporation_id\n           left join alliances al on al.id = co.alliance_id\n           left join map_structures m on m.map_id = map_root($1) and m.structure_id = p.id\n           where p.name is not null\n             and p.listed_at = (select max(listed_at) from public_structures)\n           order by p.name, p.id",
+  "query": "select p.id, p.name as \"name!\", p.solar_system_id, p.described_at, p.listed_at,\n                  t.id as \"type_id?\", t.name as \"type_name?\", m.id as \"map_structure_id?\",\n                  co.id as \"owner_id?\", co.name as \"owner?\", co.ticker as \"ticker?\",\n                  al.id as \"alliance_id?\", al.name as \"alliance?\"\n           from public_structures p\n           left join types t on t.id = p.type_id\n           left join corporations co on co.id = p.owner_corporation_id\n           left join alliances al on al.id = co.alliance_id\n           left join map_structures m on m.map_id = map_root($1) and m.structure_id = p.id\n           where p.name is not null\n             and p.listed_at = (select max(listed_at) from public_structures)\n             and ($2::bigint is null or p.solar_system_id = $2)\n           order by p.name, p.id",
   "describe": {
     "columns": [
       {
@@ -149,6 +149,7 @@
     ],
     "parameters": {
       "Left": [
+        "Int8",
         "Int8"
       ]
     },
@@ -168,5 +169,5 @@
       false
     ]
   },
-  "hash": "fb44f6a1e644c3eac3dc54b5a10211b2b979aef3124d722ab7c4907b86f11a7d"
+  "hash": "b141167160e29f9a764705420cfe7c6a85039fb6e558ef0a24fb6aa8a7b53a75"
 }
