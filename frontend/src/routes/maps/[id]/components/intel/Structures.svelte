@@ -228,9 +228,9 @@
 			aria-label="Which structures"
 			data-testid="structures-view"
 		>
-			<ToggleGroup.Item value="map" class="px-3 text-xs">On this map</ToggleGroup.Item>
-			<ToggleGroup.Item value="mine" class="px-3 text-xs">With my items</ToggleGroup.Item>
-			<ToggleGroup.Item value="public" class="px-3 text-xs">Public</ToggleGroup.Item>
+			<ToggleGroup.Item value="map" class="px-3 text-xs">Map intel</ToggleGroup.Item>
+			<ToggleGroup.Item value="mine" class="px-3 text-xs">Tracked by me</ToggleGroup.Item>
+			<ToggleGroup.Item value="public" class="px-3 text-xs">Public docking</ToggleGroup.Item>
 		</ToggleGroup.Root>
 		{#if view === 'public'}
 			<Toggle
@@ -280,7 +280,7 @@
 		No structure matches
 	{:else if view === 'map'}
 		Nothing written down yet. Add a structure by hand, paste its link from EVE's chat, pick one
-		under "With my items" or "Public", or share every structure you have items in.
+		under "Tracked by me" or "Public docking", or share every structure you have items in.
 	{:else if view === 'public'}
 		{#if intel.structures.nearby}
 			None in a system on this tab.

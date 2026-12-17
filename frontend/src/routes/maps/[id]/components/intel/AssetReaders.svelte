@@ -10,6 +10,7 @@
 	import { timeAgo } from '$lib/format';
 	import type { MapState } from '../../state/map-state.svelte';
 	import AssetSharing from './AssetSharing.svelte';
+	import TrackingTip from './TrackingTip.svelte';
 
 	let { characters, map, now }: { characters: AssetReader[]; map: MapState; now: Date } = $props();
 
@@ -26,11 +27,7 @@
 	class="flex flex-col gap-2 border-b border-border/50 px-4 py-3 text-muted-foreground"
 	data-testid="asset-readers"
 >
-	<p data-testid="asset-tip">
-		To keep an eye on a structure, dock there and leave any item in your hangar. EVE keeps it on
-		your asset list for as long as the structure exists, even if you can no longer dock, so it shows
-		up here within about an hour and says when the structure is gone.
-	</p>
+	<TrackingTip {map} />
 	{#if reading.length > 0}
 		<p>
 			Reading the items of

@@ -6,6 +6,7 @@
 	import { q } from '$lib/api/queries';
 	import type { IntelKind } from '$lib/api/types/IntelKind';
 	import ClassBadge from '$lib/components/ClassBadge.svelte';
+	import Hint from '$lib/components/Hint.svelte';
 	import LoadMore from '$lib/components/LoadMore.svelte';
 	import { Input } from '$lib/components/ui/input';
 	import * as ToggleGroup from '$lib/components/ui/toggle-group';
@@ -124,18 +125,22 @@
 					/>
 					<ClassBadge classId={row.system.wormhole_class_id} security={row.system.security} />
 					{#if isWormholeClass(row.system.wormhole_class_id)}
-						<button
-							type="button"
-							class="max-w-full justify-self-start truncate text-foreground hover:underline"
-							title="Open in wormhole systems"
-							data-testid="intel-noted-name"
-							onclick={(ev) => {
-								ev.stopPropagation();
-								intel.showSystem(row.system);
-							}}
-						>
-							{row.system.name}
-						</button>
+						<Hint text="Open in wormhole systems">
+							{#snippet child({ props })}
+								<button
+									type="button"
+									class="max-w-full justify-self-start truncate text-foreground hover:underline"
+									{...props}
+									data-testid="intel-noted-name"
+									onclick={(ev) => {
+										ev.stopPropagation();
+										intel.showSystem(row.system);
+									}}
+								>
+									{row.system.name}
+								</button>
+							{/snippet}
+						</Hint>
 					{:else}
 						<span class="truncate text-foreground">{row.system.name}</span>
 					{/if}

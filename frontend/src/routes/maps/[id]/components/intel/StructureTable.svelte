@@ -150,21 +150,32 @@
 {#snippet cell(row: StructureRow, column: StructureColumn)}
 	{#if column === 'name'}
 		{#if row.name}
-			<span class="truncate text-foreground" title={row.name}>
-				{shortName(row.name, row.system?.name)}
-			</span>
+			{@const short = shortName(row.name, row.system?.name)}
+			<Hint text={row.name} clippedOnly focusable={false}>
+				{#snippet child({ props })}
+					<span class="truncate text-foreground" {...props}>
+						{short}
+					</span>
+				{/snippet}
+			</Hint>
 		{:else}
-			<span class="truncate text-muted-foreground/70" title="Paste its link from EVE to name it">
-				Unnamed
-			</span>
+			<Hint text="Paste its link from EVE to name it" focusable={false}>
+				{#snippet child({ props })}
+					<span class="truncate text-muted-foreground/70" {...props}> Unnamed </span>
+				{/snippet}
+			</Hint>
 		{/if}
 	{:else if column === 'type'}
-		<span class="flex min-w-0 items-center gap-1.5 text-muted-foreground" title={row.typeName}>
+		<span class="flex min-w-0 items-center gap-1.5 text-muted-foreground">
 			<!-- A box of its own: an image that fails to load collapses. -->
 			<span class="flex size-5 shrink-0">
 				{#if row.typeId}<EveImage kind="type" id={row.typeId} class="size-5 rounded" />{/if}
 			</span>
-			<span class="truncate">{row.typeName ?? ''}</span>
+			<Hint text={row.typeName} clippedOnly focusable={false}>
+				{#snippet child({ props })}
+					<span class="truncate" {...props}>{row.typeName ?? ''}</span>
+				{/snippet}
+			</Hint>
 		</span>
 	{:else if column === 'class'}
 		<span>
@@ -183,16 +194,24 @@
 	{:else if column === 'owner'}
 		<span class="flex min-w-0 items-center gap-1.5 text-muted-foreground">
 			{#if row.friendly}<FriendlyMark />{/if}
-			<span class="truncate" title={row.owner}>{row.owner ?? ''}</span>
+			<Hint text={row.owner} clippedOnly focusable={false}>
+				{#snippet child({ props })}
+					<span class="truncate" {...props}>{row.owner ?? ''}</span>
+				{/snippet}
+			</Hint>
 		</span>
 	{:else if column === 'status'}
-		<span
-			class={cn('truncate', TONE_CLASS[row.status.tone])}
-			title={row.status.why}
-			data-testid="structures-status"
-		>
-			{row.status.label}
-		</span>
+		<Hint text={row.status.why} focusable={false}>
+			{#snippet child({ props })}
+				<span
+					class={cn('truncate', TONE_CLASS[row.status.tone])}
+					{...props}
+					data-testid="structures-status"
+				>
+					{row.status.label}
+				</span>
+			{/snippet}
+		</Hint>
 	{:else if column === 'seen'}
 		<span class="text-right font-mono text-[10px] text-muted-foreground tabular-nums">
 			{row.status.at ? timeAgoShort(row.status.at, now) : ''}
@@ -206,7 +225,11 @@
 			{/snippet}
 		</Hint>
 	{:else if column === 'characters'}
-		<span class="truncate text-muted-foreground" title={row.characters}>{row.characters}</span>
+		<Hint text={row.characters} clippedOnly focusable={false}>
+			{#snippet child({ props })}
+				<span class="truncate text-muted-foreground" {...props}>{row.characters}</span>
+			{/snippet}
+		</Hint>
 	{:else}
 		<span class="flex text-muted-foreground">
 			{#if row.onMap}<CheckIcon class="size-3.5" aria-label="On this map" />{/if}

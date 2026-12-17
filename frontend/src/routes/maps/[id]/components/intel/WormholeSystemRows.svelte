@@ -3,6 +3,7 @@
 	// A component per page so that each reads its own intel: `createQueries` over the pages
 	// throws when a search leaves fewer of them, and the list never updates again.
 	import SkullIcon from '@lucide/svelte/icons/skull';
+	import Hint from '$lib/components/Hint.svelte';
 	import { createQuery } from '@tanstack/svelte-query';
 
 	import { q } from '$lib/api/queries';
@@ -69,13 +70,17 @@
 						/>
 					{/if}
 					{#if alias}
-						<span
-							class="max-w-[40%] shrink-0 truncate rounded-sm border border-border px-1 text-[10px]"
-							title="Alias on this tab"
-							data-testid="intel-system-alias"
-						>
-							{alias}
-						</span>
+						<Hint text="Alias on this tab" focusable={false}>
+							{#snippet child({ props })}
+								<span
+									class="max-w-[40%] shrink-0 truncate rounded-sm border border-border px-1 text-[10px]"
+									{...props}
+									data-testid="intel-system-alias"
+								>
+									{alias}
+								</span>
+							{/snippet}
+						</Hint>
 					{/if}
 					{#if written}
 						{#if written.occupying_group}

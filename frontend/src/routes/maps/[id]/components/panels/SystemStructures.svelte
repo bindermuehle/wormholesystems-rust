@@ -140,24 +140,36 @@
 							{#if row.typeId}<EveImage kind="type" id={row.typeId} class="size-6 rounded" />{/if}
 						</span>
 						<span class="flex min-w-0 flex-col">
-							<span class="truncate" title={row.name}>
-								{row.name ? shortName(row.name, row.system?.name) : 'Unnamed'}
-							</span>
+							<Hint text={row.name} clippedOnly focusable={false}>
+								{#snippet child({ props })}
+									<span class="truncate" {...props}>
+										{row.name ? shortName(row.name, row.system?.name) : 'Unnamed'}
+									</span>
+								{/snippet}
+							</Hint>
 							<span class="truncate text-[10px] text-muted-foreground">{row.typeName ?? ''}</span>
 						</span>
 						<span class="flex min-w-0 items-center gap-1.5 text-muted-foreground">
 							{#if row.friendly}<FriendlyMark />{/if}
-							<span class="truncate" title={row.owner}>{row.owner ?? ''}</span>
+							<Hint text={row.owner} clippedOnly focusable={false}>
+								{#snippet child({ props })}
+									<span class="truncate" {...props}>{row.owner ?? ''}</span>
+								{/snippet}
+							</Hint>
 						</span>
 						<span class="flex min-w-0 flex-col text-right">
-							<span class="truncate" title={row.status.why} data-testid="system-structure-status">
-								<span class={TONE_CLASS[row.status.tone]}>{row.status.label}</span>
-								{#if row.status.at}
-									<span class="font-mono text-[10px] text-muted-foreground">
-										{timeAgoShort(row.status.at, now)}
+							<Hint text={row.status.why} focusable={false}>
+								{#snippet child({ props })}
+									<span class="truncate" {...props} data-testid="system-structure-status">
+										<span class={TONE_CLASS[row.status.tone]}>{row.status.label}</span>
+										{#if row.status.at}
+											<span class="font-mono text-[10px] text-muted-foreground">
+												{timeAgoShort(row.status.at, now)}
+											</span>
+										{/if}
 									</span>
-								{/if}
-							</span>
+								{/snippet}
+							</Hint>
 							<Hint text={source.hint} focusable={false}>
 								{#snippet child({ props })}
 									<span class="truncate text-[10px] text-muted-foreground" {...props}>

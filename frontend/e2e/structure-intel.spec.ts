@@ -63,9 +63,15 @@ test('writes a structure down, edits it, and takes it off again', async ({ page,
 	await expect(rows).toHaveCount(1);
 	await expect(rows).toContainText('J122515');
 	await expect(rows.getByTestId('structures-status')).toHaveText('Unconfirmed');
+	await rows.getByTestId('structures-status').hover();
+	await expect(page.locator('[data-slot="tooltip-content"]')).toContainText('Nothing tells');
 	// What to do about that.
-	await expect(detail.getByTestId('structure-watch-hint')).toContainText('leave an item');
-	await expect(detail.getByTestId('structure-watch-share')).toBeVisible();
+	await detail.getByTestId('structure-tracking-tip').click();
+	await expect(page.getByTestId('structure-tracking-steps')).toContainText('cargo deposit');
+	await expect(page.getByTestId('structure-tracking-share')).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(page.getByTestId('structure-tracking-steps')).toBeHidden();
+	await expect(detail).toBeVisible();
 
 	await detail.getByTestId('structure-edit').click();
 	await form.getByTestId('structure-gone').click();
@@ -100,7 +106,7 @@ test('a structure with your items in it is yours to share', async ({ page, api }
 	const rows = dialog.getByTestId('structures-row');
 	await expect(dialog.getByTestId('structures-list')).toContainText('Nothing written down yet');
 
-	await dialog.getByTestId('structures-view').getByText('With my items').click();
+	await dialog.getByTestId('structures-view').getByText('Tracked by me').click();
 	await expect(dialog.getByTestId('asset-readers')).toBeVisible();
 	// The database outlives a run, so this is one among others.
 	await dialog.getByTestId('structures-term').fill(String(structureId));
@@ -150,14 +156,14 @@ test('every structure with your items in it can be shared at once', async ({ pag
 	const dialog = page.getByTestId('intel-dialog');
 	await dialog.getByTestId('intel-section-structures').click();
 	const view = dialog.getByTestId('structures-view');
-	await view.getByText('With my items').click();
-	await expect(dialog.getByTestId('asset-tip')).toContainText('leave any item');
+	await view.getByText('Tracked by me').click();
+	await expect(dialog.getByTestId('structure-tracking-tip')).toBeVisible();
 	const sharing = dialog.getByTestId('setting-asset_structures_shared');
 	await sharing.click();
 	await expect(sharing).toBeChecked();
 
 	// It is on the map's list, with nothing written down for it.
-	await view.getByText('On this map').click();
+	await view.getByText('Map intel').click();
 	const rows = dialog.getByTestId('structures-row').filter({ hasText: name });
 	await expect(rows).toHaveCount(1);
 	await expect(rows.getByTestId('structures-status')).toHaveText('Alive');
@@ -174,10 +180,10 @@ test('every structure with your items in it can be shared at once', async ({ pag
 	await expect(detail).toContainText('Two Nags inside');
 	await expect(detail.getByTestId('structure-remove')).toBeVisible();
 
-	await view.getByText('With my items').click();
+	await view.getByText('Tracked by me').click();
 	await sharing.click();
 	await expect(sharing).not.toBeChecked();
-	await view.getByText('On this map').click();
+	await view.getByText('Map intel').click();
 	await expect(dialog.getByTestId('structures-row')).toHaveCount(1);
 	await expect(rows.getByTestId('structures-status')).toHaveText('Unconfirmed');
 });
@@ -272,7 +278,7 @@ test('a link names the unnamed structure it belongs to', async ({ page, api }) =
 	const rows = dialog.getByTestId('structures-row');
 	const detail = dialog.getByTestId('structure-detail');
 	const form = dialog.getByTestId('structure-form');
-	await dialog.getByTestId('structures-view').getByText('With my items').click();
+	await dialog.getByTestId('structures-view').getByText('Tracked by me').click();
 	await dialog.getByTestId('structures-term').fill(String(structureId));
 	await rows.click();
 	await dialog.getByTestId('structure-share').click();
@@ -294,7 +300,7 @@ test('a link names the unnamed structure it belongs to', async ({ page, api }) =
 	await expect(rows).toHaveCount(1);
 
 	// The viewer's own list calls it that as well.
-	await dialog.getByTestId('structures-view').getByText('With my items').click();
+	await dialog.getByTestId('structures-view').getByText('Tracked by me').click();
 	await dialog.getByTestId('structures-term').fill(String(structureId));
 	await expect(rows).toContainText('Named now');
 });
@@ -407,7 +413,7 @@ test('a public structure is found, sorted and added', async ({ page, api }) => {
 	const dialog = page.getByTestId('intel-dialog');
 	await dialog.getByTestId('intel-section-structures').click();
 	const rows = dialog.getByTestId('structures-row');
-	await dialog.getByTestId('structures-view').getByText('Public').click();
+	await dialog.getByTestId('structures-view').getByText('Public docking').click();
 	await dialog.getByTestId('structures-term').fill(String(mapId));
 	await expect(rows).toHaveCount(2);
 	await expect(rows.first()).toContainText('Alpha');

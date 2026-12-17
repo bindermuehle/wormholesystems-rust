@@ -50,9 +50,9 @@ An owner who is on this map is marked as friendly. That is every corporation and
 
 There are three lists, each a table you can sort by clicking a column header:
 
-- **On this map** is what the map knows, for every member.
-- **With my items** is where you left something, which only you see.
-- **Public** is every structure EVE lists as open to anyone. **In systems on the map** leaves only those in a system on the tab you are on, and **Add to this map** puts one on the map's list, to write notes on and to keep an eye on.
+- **Map intel** is what the map knows, for every member.
+- **Tracked by me** is where you left something, which only you see.
+- **Public docking** is every structure EVE lists as open to anyone. **In systems on the map** leaves only those in a system on the tab you are on, and **Add to this map** puts one on the map's list, to write notes on and to keep an eye on.
 
 ### Where it comes from
 
@@ -70,11 +70,11 @@ The **Source** column says what the map goes by. Point at it to read how that wo
 
 A public structure is alive for as long as it is on EVE's list. For any other it takes an item.
 
-Leave an item in a structure and it stays on your asset list for as long as the structure does, also when its owners no longer let you dock. With the optional **Assets** permission the app reads that list once an hour, and **With my items** shows every structure you have something in. Only you see that list. What is kept is which structures they are, never what you own.
+Leave an item in a structure and it stays on your asset list for as long as the structure does, also when its owners never let you dock. With the optional **Assets** permission the app reads that list once an hour, and **Tracked by me** shows every structure you have something in. Only you see that list. What is kept is which structures they are, never what you own.
 
 The quickest way to set this up:
 
-1. Put any item into the structure.
+1. Put any item into the structure. You don't need docking rights: within 10 km, right-click it, open its cargo deposit, drag the item in and press **Transfer**. That does not work while you are cloaked or have a weapons timer. Take something worthless, since you can't just pick it up again where you can't dock.
 2. Drag the structure into chat, send it, and copy the line.
 3. Paste it anywhere in this section. The link fills in name, type and system.
 
@@ -103,7 +103,7 @@ What EVE tells your characters goes to you and the maps you share the structure 
 
 ### Naming an unnamed one
 
-Its link says what it is, whether or not you may dock: drag the structure into chat, send it, copy the line and paste it in this section. You don't have to know which entry it belongs to, since the link finds its own, and it only fills in what is blank. Save, and it has its name on the map and under **With my items**.
+Its link says what it is, whether or not you may dock: drag the structure into chat, send it, copy the line and paste it in this section. You don't have to know which entry it belongs to, since the link finds its own, and it only fills in what is blank. Save, and it has its name on the map and under **Tracked by me**.
 
 One written down by hand can be given its link the same way: open it and paste. If the link is for another system or type, it becomes a new entry instead. You can also edit a structure and type everything in.
 

@@ -2,6 +2,7 @@
 	// What every section of the intel dialog looks like: filters across the top, the list
 	// under them, and what is picked in it on the right.
 	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
+	import Hint from '$lib/components/Hint.svelte';
 	import type { Snippet } from 'svelte';
 
 	import { SECTION_LABELS, type IntelBrowser } from '../../state/intel.svelte';
@@ -52,17 +53,22 @@
 	<!-- Clear of the dialog's close button. -->
 	<div class="flex flex-col gap-2 border-b border-border py-3 pr-12 pl-4">
 		{#if intel.cameFrom}
-			<button
-				type="button"
-				class="flex items-center gap-1.5 self-start rounded-sm text-muted-foreground hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
-				title="Alt+Left"
-				disabled={intel.editing}
-				data-testid="intel-back"
-				onclick={() => intel.back()}
-			>
-				<ArrowLeftIcon class="size-3.5" />
-				{SECTION_LABELS[intel.cameFrom]}
-			</button>
+			{@const from = SECTION_LABELS[intel.cameFrom]}
+			<Hint text="Alt+Left">
+				{#snippet child({ props })}
+					<button
+						type="button"
+						class="flex items-center gap-1.5 self-start rounded-sm text-muted-foreground hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
+						{...props}
+						disabled={intel.editing}
+						data-testid="intel-back"
+						onclick={() => intel.back()}
+					>
+						<ArrowLeftIcon class="size-3.5" />
+						{from}
+					</button>
+				{/snippet}
+			</Hint>
 		{/if}
 		{@render filters()}
 	</div>

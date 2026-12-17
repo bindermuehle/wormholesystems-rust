@@ -197,7 +197,8 @@
 				Check what it filled in, then save.
 			{:else}
 				Once you save, this map sees whether items you have in it are still there, which is how it
-				knows the structure is still alive. If you have none in it, dock there and leave one.
+				knows the structure is still alive. If you have none in it, put one in through its cargo
+				deposit, which works without docking rights.
 			{/if}
 		</p>
 	{:else if wantsLink}

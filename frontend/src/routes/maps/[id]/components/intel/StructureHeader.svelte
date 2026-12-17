@@ -6,6 +6,7 @@
 	import type { SystemSearchResult } from '$lib/api/types/SystemSearchResult';
 	import ClassBadge from '$lib/components/ClassBadge.svelte';
 	import EveImage from '$lib/components/EveImage.svelte';
+	import Hint from '$lib/components/Hint.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { isWormholeClass } from '$lib/map/classes';
 	import type { MapState } from '../../state/map-state.svelte';
@@ -50,15 +51,19 @@
 		<p class="flex items-center gap-2">
 			<ClassBadge classId={system.wormhole_class_id} security={system.security} />
 			{#if isWormholeClass(system.wormhole_class_id)}
-				<button
-					type="button"
-					class="hover:underline"
-					title="Open in wormhole systems"
-					data-testid="structure-system"
-					onclick={() => map.intel.showSystem(system)}
-				>
-					{system.name}
-				</button>
+				<Hint text="Open in wormhole systems">
+					{#snippet child({ props })}
+						<button
+							type="button"
+							class="hover:underline"
+							{...props}
+							data-testid="structure-system"
+							onclick={() => map.intel.showSystem(system)}
+						>
+							{system.name}
+						</button>
+					{/snippet}
+				</Hint>
 			{:else}
 				<span data-testid="structure-system">{system.name}</span>
 			{/if}

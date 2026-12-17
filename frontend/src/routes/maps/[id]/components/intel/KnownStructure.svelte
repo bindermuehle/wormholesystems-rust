@@ -22,7 +22,7 @@
 	import StructureOwner from './StructureOwner.svelte';
 	import StructureSources from './StructureSources.svelte';
 	import StructureStanding from './StructureStanding.svelte';
-	import StructureWatchHint from './StructureWatchHint.svelte';
+	import TrackingTip from './TrackingTip.svelte';
 
 	let { map, structure, now }: { map: MapState; structure: KnownStructure; now: Date } = $props();
 
@@ -108,7 +108,7 @@
 		{/if}
 
 		<StructureStanding {status} sighting={structure.sighting} {now} />
-		{#if unwatched}<StructureWatchHint {map} {structure} />{/if}
+		{#if unwatched}<TrackingTip {map} {structure} />{/if}
 
 		<section class="flex flex-col gap-1">
 			<h3 class="text-muted-foreground">Owner</h3>
@@ -138,7 +138,7 @@
 			<div class="flex items-center justify-between gap-2">
 				<p class="text-muted-foreground" data-testid="structure-shared-by-me">
 					{sharingAll
-						? 'You share every structure you have items in with this map. The switch for that is under "With my items".'
+						? 'You share every structure you have items in with this map. The switch for that is under "Tracked by me".'
 						: 'Your items tell this map whether it is still alive.'}
 				</p>
 				{#if !sharingAll}
