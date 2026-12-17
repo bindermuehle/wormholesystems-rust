@@ -11,7 +11,7 @@ export type MapStructures = {
  */
 sharers: number, 
 /**
- * The last week, newest first.
+ * The last week, and older ones whose timer is still running, newest first.
  */
 events: Array<StructureEvent>, 
 /**

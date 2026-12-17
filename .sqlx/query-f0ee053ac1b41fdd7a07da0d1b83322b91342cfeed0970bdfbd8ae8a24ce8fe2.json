@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select id from public_structures\n         where listed_at = (select max(listed_at) from public_structures)\n           and (asked_at is null\n                or asked_at < now() - case when name is null\n                                           then interval '1 day'\n                                           else interval '7 days' end)\n         order by asked_at nulls first, id\n         limit $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "public_structures",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "f0ee053ac1b41fdd7a07da0d1b83322b91342cfeed0970bdfbd8ae8a24ce8fe2"
+}

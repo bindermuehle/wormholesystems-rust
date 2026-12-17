@@ -57,7 +57,7 @@ test('signed out, a private map asks you to sign in and come back', async ({ bro
 	const guest = await browser.newContext();
 	const page = await guest.newPage();
 
-	const response = await page.goto(`http://localhost:5173/maps/${mapId}`);
+	const response = await page.goto(`/maps/${mapId}`);
 	expect(response?.status()).toBe(401);
 	await expect(page.getByTestId('error-title')).toHaveText('Sign in to open this map.');
 	await expect(page.getByRole('link', { name: 'Log in with EVE Online' })).toHaveAttribute(

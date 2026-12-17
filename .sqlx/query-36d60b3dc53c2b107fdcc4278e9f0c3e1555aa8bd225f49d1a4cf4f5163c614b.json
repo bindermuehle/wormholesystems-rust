@@ -1,0 +1,173 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select id, structure_id, solar_system_id, type_id, name, owner_corporation_id,\n                owner_alliance_id, notes, gone_at, created_at, created_by, updated_at, updated_by\n         from map_structures where map_id = map_root($1) and id = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "map_structures",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "structure_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "map_structures",
+            "name": "structure_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "solar_system_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "map_structures",
+            "name": "solar_system_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "type_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "map_structures",
+            "name": "type_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "map_structures",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "owner_corporation_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "map_structures",
+            "name": "owner_corporation_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "owner_alliance_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "map_structures",
+            "name": "owner_alliance_id"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "notes",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "map_structures",
+            "name": "notes"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "gone_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "map_structures",
+            "name": "gone_at"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "map_structures",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "created_by",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "map_structures",
+            "name": "created_by"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "updated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "map_structures",
+            "name": "updated_at"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "updated_by",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "map_structures",
+            "name": "updated_by"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      true,
+      false,
+      true
+    ]
+  },
+  "hash": "36d60b3dc53c2b107fdcc4278e9f0c3e1555aa8bd225f49d1a4cf4f5163c614b"
+}

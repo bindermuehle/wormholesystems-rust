@@ -3,6 +3,7 @@
 	// nothing of each other's signatures or names, so this is all one says about another:
 	// the same system is on both, and a click goes to it there.
 	import CornerDownRightIcon from '@lucide/svelte/icons/corner-down-right';
+	import Hint from '$lib/components/Hint.svelte';
 
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import { NODE_W, type Vec2 } from '$lib/map/geometry';
@@ -33,15 +34,19 @@
 	oncontextmenu={(ev) => ev.stopPropagation()}
 >
 	{#if tabs.length === 1}
-		<button
-			class={CHIP}
-			title={`Also on the tab ${tabs[0].name}`}
-			data-testid="tab-link"
-			onclick={() => map.tabs.open(tabs[0], solarSystemId)}
-		>
-			<CornerDownRightIcon class="size-3 shrink-0" />
-			<span class="truncate">{tabs[0].name}</span>
-		</button>
+		<Hint text={`Also on the tab ${tabs[0].name}`}>
+			{#snippet child({ props })}
+				<button
+					class={CHIP}
+					{...props}
+					data-testid="tab-link"
+					onclick={() => map.tabs.open(tabs[0], solarSystemId)}
+				>
+					<CornerDownRightIcon class="size-3 shrink-0" />
+					<span class="truncate">{tabs[0].name}</span>
+				</button>
+			{/snippet}
+		</Hint>
 	{:else}
 		<DropdownMenu.Root>
 			<DropdownMenu.Trigger>

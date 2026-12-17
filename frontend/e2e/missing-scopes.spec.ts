@@ -32,7 +32,7 @@ test('a character missing permissions is flagged on the portrait and in the menu
 	]);
 	const { ctx, page } = await signedInAs(browser, identity.session);
 
-	await page.goto('http://localhost:5173/maps');
+	await page.goto('/maps');
 	await page.waitForSelector('html[data-hydrated="true"]');
 	const warning = page.getByTestId('missing-scopes-warning');
 	await expect(warning).toBeVisible();
@@ -48,7 +48,7 @@ test('a character missing permissions is flagged on the portrait and in the menu
 
 	// Everything granted: nothing to warn about.
 	await setScopes(identity.characterId, ALL_SCOPES);
-	await page.goto('http://localhost:5173/maps');
+	await page.goto('/maps');
 	await page.waitForSelector('html[data-hydrated="true"]');
 	await expect(page.getByRole('button', { name: 'Account' })).toBeVisible();
 	await expect(warning).toHaveCount(0);

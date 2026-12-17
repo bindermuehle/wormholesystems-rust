@@ -246,6 +246,27 @@ structure requires docking access.
 - Sparse: a row exists only for structures we've had reason to resolve; absence is
   normal (access-gated, may be unresolvable).
 
+### `public_structures`
+
+*Source: ESI `GET /universe/structures`, then `GET /universe/structures/{id}`.* Every
+structure that is or was on EVE's list of public ones, for any map to see. Kept apart from
+`structures`, which also has what single pilots were told about private ones.
+
+| Column | Type | Notes |
+|--------|------|-------|
+| `id` | pk (bigint) | structure id |
+| `listed_at` | timestamptz | the last pass whose list it was on |
+| `name` | text, null | null until ESI described it |
+| `solar_system_id`, `type_id`, `owner_corporation_id` | fk, null | likewise |
+| `described_at` | timestamptz, null | when ESI last described it |
+| `asked_at` | timestamptz, null | when it was last asked to, refused or not |
+
+**Invariants & expected behaviour**
+
+- On the list now means `listed_at` equals the newest one in the table: a pass stamps its
+  whole list with one time.
+- A row stays when it drops off the list, so a map that wrote it down keeps its name.
+
 ### `system_sovereignty`
 
 *Source: ESI [`GET /sovereignty/systems`](../esi/sovereignty-systems.md).* Who currently

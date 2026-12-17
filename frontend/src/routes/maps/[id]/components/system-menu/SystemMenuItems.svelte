@@ -10,6 +10,7 @@
 	import EyeIcon from '@lucide/svelte/icons/eye';
 	import FlagIcon from '@lucide/svelte/icons/flag';
 	import NavigationIcon from '@lucide/svelte/icons/navigation';
+	import NotebookTextIcon from '@lucide/svelte/icons/notebook-text';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import RouteIcon from '@lucide/svelte/icons/route';
 
@@ -31,6 +32,20 @@
 	const ignored = $derived(map.ignored.has(system.id));
 	// ESI refuses a destination in wormhole space, so the waypoint menus only offer k-space.
 	const wormhole = $derived(isWormholeClass(system.wormhole_class_id));
+
+	// Our intel is the members'. Not while something is being written there, or from a row of
+	// the very list it would open.
+	const intelSection = $derived(map.intel.sectionFor(system));
+	const offersIntel = $derived(
+		map.signedIn &&
+			(intelSection === 'systems' || canWrite) &&
+			!(map.intel.open && (map.intel.editing || map.intel.section === intelSection)),
+	);
+
+	function openIntel() {
+		map.paletteOpen = false;
+		map.intel.openOn(system);
+	}
 
 	// The constellation's name only comes with a placed system; a search hit has just its id.
 	const names = $derived([
@@ -70,6 +85,13 @@
 		</ContextMenu.Item>
 	{/if}
 	<ContextMenu.Separator />
+{/if}
+
+{#if offersIntel}
+	<ContextMenu.Item onSelect={openIntel} data-testid="menu-open-intel">
+		<NotebookTextIcon class="size-4" />
+		Open in Intel
+	</ContextMenu.Item>
 {/if}
 
 <ContextMenu.Sub>

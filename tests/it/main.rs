@@ -64,6 +64,7 @@ mod maps_watchlist;
 mod maps_wire;
 mod oauth_flow;
 mod openapi;
+mod organizations;
 mod presence_docking;
 mod presence_offline;
 mod retention;
@@ -71,6 +72,7 @@ mod sentry_tunnel;
 mod skyhooks;
 mod sovereignty;
 mod stations_search;
+mod structure_intel;
 mod structure_watch;
 mod threat;
 

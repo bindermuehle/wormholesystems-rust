@@ -19,12 +19,12 @@ test('every page ships one set of preview tags', async ({ page }) => {
 	}
 });
 
-test('the card points at this host, not at a fixed one', async ({ page }) => {
+test('the card points at this host, not at a fixed one', async ({ page, baseURL }) => {
 	const html = await head(page, '/');
 	// A self-hosted copy has to advertise itself, or the preview links somewhere the reader
 	// cannot reach and loads an image that host never serves.
-	expect(html).toContain('property="og:url" content="http://localhost:5173/"');
-	expect(html).toContain('property="og:image" content="http://localhost:5173/og.png"');
+	expect(html).toContain(`property="og:url" content="${baseURL}/"`);
+	expect(html).toContain(`property="og:image" content="${baseURL}/og.png"`);
 });
 
 test('a page can set its own title through its load', async ({ page }) => {

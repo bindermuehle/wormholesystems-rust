@@ -231,7 +231,7 @@ test('viewers cannot see notes', async ({ page, api, browser }) => {
 		{ name: 'ws_session', value: viewer.session, domain: 'localhost', path: '/' },
 	]);
 	const viewerPage = await viewerCtx.newPage();
-	await viewerPage.goto(`http://localhost:5173/maps/${mapId}?system=${J122515}`);
+	await viewerPage.goto(`/maps/${mapId}?system=${J122515}`);
 	await viewerPage.waitForSelector('html[data-hydrated="true"]');
 	await expect(viewerPage.getByTestId('system-info')).toBeVisible();
 	await expect(viewerPage.getByTestId('notes-card')).toHaveCount(0);

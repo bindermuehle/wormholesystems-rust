@@ -307,6 +307,17 @@ async fn start_background(
         server.clone(),
     );
 
+    // Read which structures pilots have items in, to know which still stand.
+    crate::asset_watch::start(
+        crate::asset_watch::Watch::new(
+            db.clone(),
+            Arc::clone(sso),
+            Arc::clone(tokens),
+            esi.clone(),
+        ),
+        server.clone(),
+    );
+
     // Killmail ingest + daily threat analysis (gated by ZKB_LISTEN=1).
     crate::killmails::start(db.clone(), esi.clone(), alerts, &config.killmails);
 

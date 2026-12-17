@@ -27,7 +27,7 @@ pub mod structures;
 pub mod ui;
 
 pub use {
-    character::{CharacterLocation, CharacterOnline, CharacterPublic, CharacterShip},
+    character::{Asset, CharacterLocation, CharacterOnline, CharacterPublic, CharacterShip},
     entities::{Affiliation, Alliance, Corporation},
     error::{EsiError, Result},
     jwt::Claims,
@@ -53,9 +53,9 @@ const DEFAULT_BACKOFF: Duration = Duration::from_secs(60);
 /// The most cached replies kept for conditional requests. A few per tracked character;
 /// past this the whole cache is dropped, which costs one full reply each.
 const CONDITIONAL_CAP: usize = 10_000;
-/// The most pages read of one paged route. Nothing we page comes close; a bogus `X-Pages`
-/// should not turn one call into thousands.
-const MAX_PAGES: u32 = 50;
+/// The most pages read of one paged route, which is a hundred thousand assets. A bogus
+/// `X-Pages` should not turn one call into thousands.
+const MAX_PAGES: u32 = 100;
 
 #[derive(Clone)]
 pub struct EsiClient {
@@ -260,8 +260,15 @@ impl EsiClient {
                     .get("x-pages")
                     .and_then(|v| v.to_str().ok())
                     .and_then(|v| v.trim().parse::<u32>().ok())
-                    .unwrap_or(1)
-                    .min(MAX_PAGES);
+                    .unwrap_or(1);
+                // An error rather than the first pages: callers take what is not on a list
+                // for gone.
+                if pages > MAX_PAGES {
+                    return Err(EsiError::Api {
+                        status: 200,
+                        body: format!("{pages} pages is more than we read"),
+                    });
+                }
             }
             all.extend(resp.json::<Vec<T>>().await?);
             page += 1;

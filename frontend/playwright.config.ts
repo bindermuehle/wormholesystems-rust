@@ -9,6 +9,11 @@ const devDatabase =
 process.env.DATABASE_URL =
 	process.env.E2E_DATABASE_URL ?? devDatabase.replace(/\/[^/?]+(\?.*)?$/, '/wormholesystems_e2e$1');
 
+// Where the dev server runs. Set E2E_PORT when something else has vite's usual port. Strict
+// below, so a taken port is an error rather than a suite waiting on the wrong server.
+const port = process.env.E2E_PORT ?? '5173';
+export const BASE_URL = `http://localhost:${port}`;
+
 // E2E tests run against the real stack: Postgres (docker compose up db), the Rust API,
 // and the vite dev server, on a database of their own (below). Both servers are reused
 // when already running, so an API you started yourself must point at that database too.
@@ -29,7 +34,7 @@ export default defineConfig({
 	// about. If this suite goes red, something is actually wrong.
 	retries: 0,
 	use: {
-		baseURL: 'http://localhost:5173',
+		baseURL: BASE_URL,
 	},
 	globalSetup: './e2e/global-setup',
 	globalTeardown: './e2e/global-teardown',
@@ -78,8 +83,8 @@ export default defineConfig({
 			timeout: 300_000,
 		},
 		{
-			command: 'npm run dev',
-			url: 'http://localhost:5173',
+			command: `npm run dev -- --port ${port} --strictPort`,
+			url: BASE_URL,
 			reuseExistingServer: true,
 			timeout: 60_000,
 		},

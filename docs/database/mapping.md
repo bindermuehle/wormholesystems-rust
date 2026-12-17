@@ -376,6 +376,54 @@ their jumps land), reads Viewer+; every change publishes
 
 ---
 
+## `map_structures`
+
+*Structures the map has written down*, whoever owns them. On the map rather than on a tab.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | pk | |
+| `map_id` | fk maps | the root |
+| `structure_id` | bigint, null | EVE's id, for one that came from a pilot's items, a pasted link or the public list |
+| `solar_system_id`, `type_id`, `name`, `notes` | null | as members wrote them; notes are markdown |
+| `owner_corporation_id`, `owner_alliance_id` | fk, null | who members say owns it, at most one of the two |
+| `gone_at` | timestamptz, null | a member marked it as gone |
+| `created_at`, `created_by`, `updated_at`, `updated_by` | | who wrote it and who changed it last |
+
+**Invariants & expected behaviour**
+
+- Unique `(map_id, structure_id)`.
+- A blank column falls back to `map_structure_facts` or
+  [`public_structures`](./universe.md#public_structures), whichever ESI said last, so one without a `structure_id` needs
+  a `solar_system_id`.
+- Every change is a map command with an undo, which puts authors and times back as well.
+
+## `map_structure_facts`
+
+What ESI said about a structure, keyed `(map_id, structure_id)`: `name`, `solar_system_id`,
+`type_id`, `owner_corporation_id`, `described_at`. ESI describes a structure only to pilots
+who may dock there, so this holds only what it told the characters of members who let this
+map know of their items in it. Never filled from [`structures`](./universe.md#structures),
+which everyone on the instance feeds. It stays when a member leaves or takes their items
+back, and is not part of the history.
+
+## `map_structure_seeds` and `asset_structures`
+
+`asset_structures` is where a character has items in player structures, kept by the
+[asset watch](../processes.md#asset-watch) and private to its user, with what ESI told that
+character about each. A
+`map_structure_seeds` row `(map_id, structure_id, character_id)` lets one map know of one of
+them, and can be there before the item is, which is what pasting a link does. It is not part of the history, so nobody's undo shares what its pilot took back, and
+it outlives the `map_structures` row for the same structure.
+
+`map_user_settings.asset_structures_shared` says the same for all of a user's structures at
+once. Nothing is written for those: the view `map_asset_sharers` has the characters it goes
+for, and the map's list reads their `asset_structures` as they are, until a member writes
+something about one and it gets a `map_structures` row and its facts. The view
+`map_structure_watchers` has both kinds of sharing.
+
+---
+
 ## `map_connection_jumps`
 
 Every observed or manually logged transit through a wormhole connection, with the

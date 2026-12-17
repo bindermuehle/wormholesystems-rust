@@ -35,6 +35,7 @@ export const key = {
 	access: (id: number) => ['maps', id, 'access'] as const,
 	killmails: (id: number) => ['maps', id, 'killmails'] as const,
 	structures: (id: number) => ['maps', id, 'structures'] as const,
+	structureIntel: (id: number) => ['maps', id, 'structure-intel'] as const,
 	history: (id: number) => ['maps', id, 'history'] as const,
 	watchlist: (id: number) => ['maps', id, 'watchlist'] as const,
 	personalWatchlist: (id: number) => ['maps', id, 'personal-watchlist'] as const,
@@ -138,6 +139,22 @@ export const q = {
 		queryOptions({
 			queryKey: key.structures(id),
 			queryFn: ({ signal }) => api.mapStructures(id, signal),
+		}),
+	structureIntel: (id: number) =>
+		queryOptions({
+			queryKey: [...key.structureIntel(id), 'list'],
+			queryFn: ({ signal }) => api.structureIntel(id, signal),
+		}),
+	myAssetStructures: (id: number) =>
+		queryOptions({
+			queryKey: [...key.structureIntel(id), 'mine'],
+			queryFn: ({ signal }) => api.myAssetStructures(id, signal),
+		}),
+	/** All of them, or those in one system. */
+	publicStructures: (id: number, systemId: number | null = null) =>
+		queryOptions({
+			queryKey: [...key.structureIntel(id), 'public', systemId],
+			queryFn: ({ signal }) => api.publicStructures(id, systemId, signal),
 		}),
 	mapHistory: (id: number) =>
 		queryOptions({
@@ -295,10 +312,27 @@ export const q = {
 			queryKey: ['search', 'ships', term],
 			queryFn: ({ signal }) => api.searchShips(term, signal),
 		}),
+	searchOrganizations: (term: string) =>
+		queryOptions({
+			queryKey: ['search', 'organizations', term],
+			queryFn: ({ signal }) => api.searchOrganizations(term, signal),
+		}),
+	/** The same after asking EVE, so slower. */
+	lookupOrganizations: (term: string) =>
+		queryOptions({
+			queryKey: ['search', 'organizations-in-eve', term],
+			queryFn: ({ signal }) => api.lookupOrganizations(term, signal),
+		}),
 	searchAccessSubjects: (term: string) =>
 		queryOptions({
 			queryKey: ['search', 'access-subjects', term],
 			queryFn: ({ signal }) => api.searchAccessSubjects(term, signal),
+		}),
+	/** The same after asking EVE, so slower. */
+	lookupAccessSubjects: (term: string) =>
+		queryOptions({
+			queryKey: ['search', 'access-subjects-in-eve', term],
+			queryFn: ({ signal }) => api.lookupAccessSubjects(term, signal),
 		}),
 
 	effectModifiers: (name: string, wormholeClassId: number) =>

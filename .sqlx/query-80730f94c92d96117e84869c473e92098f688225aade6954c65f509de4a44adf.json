@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select distinct f.id as \"id!\"\n           from map_access_live a\n           left join characters ch on a.subject_type = 'character' and ch.id = a.subject_id\n           left join corporations co on co.id = coalesce(ch.corporation_id, a.subject_id)\n           cross join lateral (\n               values (co.id), (co.alliance_id),\n                      (case when a.subject_type = 'alliance' then a.subject_id end)\n           ) f (id)\n           -- Being in the same NPC corporation makes nobody a friend.\n           where a.map_id = map_root($1) and f.id >= 2000000",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "80730f94c92d96117e84869c473e92098f688225aade6954c65f509de4a44adf"
+}

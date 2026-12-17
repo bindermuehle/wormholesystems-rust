@@ -61,6 +61,7 @@ Per-user, per-map preferences.
 | `map_id`            | pk part, fk maps     | cascade on map delete                     |
 | `user_id`           | pk part, fk users    | cascade on user delete                    |
 | `tracking_allowed`  | bool, default false  | explicit opt-in to share the user's characters' live location on this map |
+| `asset_structures_shared` | bool, default false | let this map know of every structure the user's characters have items in, see [`map_structure_seeds`](./mapping.md#map_structure_seeds-and-asset_structures) |
 | `show_threat_level` | bool, default true   | whether threat rings render for this user |
 | `follow_character`  | bool, default false  | select the system a tracked pilot is in as they fly, so the side cards keep up |
 | `prompt_for_signature` | bool, default true | ask which signature was jumped on arriving somewhere new, rather than mapping the hole unlinked |

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into public_structures (id) select distinct unnest($1::bigint[])\n         on conflict (id) do update set listed_at = excluded.listed_at",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ae4ff6aeb750a581ce5b1236cdf465939495381ea57e73d075b09cf83acd0d94"
+}

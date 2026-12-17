@@ -19,7 +19,7 @@ export function keysFor(mapId: number, event: MapEvent | null): QueryKey[] {
 		case 'killmail_received':
 			return [key.killmails(mapId)];
 		case 'structures_changed':
-			return [key.structures(mapId)];
+			return [key.structures(mapId), key.structureIntel(mapId)];
 		case 'watchlist_changed':
 			return [key.watchlist(mapId)];
 		case 'ignored_systems_changed':
@@ -40,6 +40,7 @@ export function keysFor(mapId: number, event: MapEvent | null): QueryKey[] {
 				key.unplaced(mapId),
 				key.removed(mapId),
 				key.intel(mapId),
+				key.structureIntel(mapId),
 			];
 		case 'signature_changed':
 			return [
@@ -52,8 +53,10 @@ export function keysFor(mapId: number, event: MapEvent | null): QueryKey[] {
 		case 'connection_changed':
 			return [key.mapView(mapId), key.stale(mapId), key.history(mapId)];
 		case 'map_updated':
-		case 'access_changed':
 			return [key.mapView(mapId)];
+		// Whose structures are friendly goes by who is on the map.
+		case 'access_changed':
+			return [key.mapView(mapId), key.structureIntel(mapId)];
 		// The notes are a query of their own, and an editor open on them has to see them
 		// change, or its next save goes out against a note that is no longer there.
 		case 'system_details_changed':

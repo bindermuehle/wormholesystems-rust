@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "delete from asset_structures a\n         where a.missing_at < now() - interval '30 days'\n           and not exists (\n               select 1 from map_structure_seeds s\n               where s.character_id = a.character_id and s.structure_id = a.structure_id)\n           and not exists (\n               select 1 from map_asset_sharers sh\n               join map_structures m on m.map_id = sh.map_id\n               where sh.character_id = a.character_id and m.structure_id = a.structure_id)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "10300bcba9a48a2541a15a8e54290d34c2e28ffbc7da69182c9309e30d2a3182"
+}

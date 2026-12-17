@@ -3,4 +3,4 @@
 /**
  * What an in-game notification said happened to a structure.
  */
-export type StructureEventKind = "under_attack" | "lost_shields" | "lost_armor" | "reinforced" | "destroyed" | "fuel_low" | "low_power" | "reagents_low" | "unanchoring" | "anchoring" | "online" | "high_power" | "services_offline";
+export type StructureEventKind = "under_attack" | "lost_shields" | "lost_armor" | "reinforced" | "destroyed" | "fuel_low" | "low_power" | "reagents_low" | "unanchoring" | "unanchored" | "anchoring" | "online" | "high_power" | "services_offline";

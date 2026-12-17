@@ -87,6 +87,22 @@ pub async fn sweep(pool: &PgPool) -> sqlx::Result<Swept> {
         .execute(pool)
         .await?;
 
+    // Items lost with a structure nobody told a map about. The ones a map knows stay, as
+    // what its entry goes by.
+    sqlx::query!(
+        "delete from asset_structures a
+         where a.missing_at < now() - interval '30 days'
+           and not exists (
+               select 1 from map_structure_seeds s
+               where s.character_id = a.character_id and s.structure_id = a.structure_id)
+           and not exists (
+               select 1 from map_asset_sharers sh
+               join map_structures m on m.map_id = sh.map_id
+               where sh.character_id = a.character_id and m.structure_id = a.structure_id)"
+    )
+    .execute(pool)
+    .await?;
+
     Ok(Swept {
         deliveries,
         alert_events,

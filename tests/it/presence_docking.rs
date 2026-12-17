@@ -145,33 +145,41 @@ async fn the_sync_asks_about_new_structures_first_and_leaves_refused_ones_a_day(
         solar_system_id: SYS_A,
         type_id: None,
     };
-    structures::store(&pool, named, &structure).await.unwrap();
-    structures::store(&pool, fresh, &structure).await.unwrap();
+    let ids = [named, refused, fresh, new];
+    let gone = 5;
+    structures::note_listed(&pool, &[gone]).await.unwrap();
+    structures::note_listed(&pool, &ids).await.unwrap();
+    structures::store_public(&pool, named, &structure)
+        .await
+        .unwrap();
+    structures::store_public(&pool, fresh, &structure)
+        .await
+        .unwrap();
     structures::note_refused(&pool, refused).await.unwrap();
     // Named over a week ago, so due again.
-    sqlx::query("update structures set updated_at = now() - interval '8 days' where id = $1")
+    sqlx::query("update public_structures set asked_at = now() - interval '8 days' where id = $1")
         .bind(named)
         .execute(&pool)
         .await
         .unwrap();
 
-    let ids = [named, refused, fresh, new];
+    // One that is off the list is not asked about.
     assert_eq!(
-        structures::needing_names(&pool, &ids, 10).await.unwrap(),
+        structures::needing_names(&pool, 10).await.unwrap(),
         vec![new, named]
     );
     assert_eq!(
-        structures::needing_names(&pool, &ids, 1).await.unwrap(),
+        structures::needing_names(&pool, 1).await.unwrap(),
         vec![new]
     );
 
     // Refused yesterday: due again, and refusing again keeps a name it already had.
-    sqlx::query("update structures set updated_at = now() - interval '25 hours'")
+    sqlx::query("update public_structures set asked_at = now() - interval '25 hours'")
         .execute(&pool)
         .await
         .unwrap();
     assert!(
-        structures::needing_names(&pool, &ids, 10)
+        structures::needing_names(&pool, 10)
             .await
             .unwrap()
             .contains(&refused)

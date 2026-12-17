@@ -27,7 +27,7 @@ async function openAsMember(
 	]);
 	const page = await ctx.newPage();
 	await prepare(page);
-	await page.goto(`http://localhost:5173/maps/${mapId}${query}`);
+	await page.goto(`/maps/${mapId}${query}`);
 	await page.waitForSelector('html[data-hydrated="true"]');
 	return { page, ctx };
 }
@@ -480,7 +480,7 @@ test('viewer sees a read-only panel', async ({ page, api, browser }) => {
 		{ name: 'ws_session', value: viewer.session, domain: 'localhost', path: '/' },
 	]);
 	const viewerPage = await viewerCtx.newPage();
-	await viewerPage.goto(`http://localhost:5173/maps/${mapId}?system=${J122515}`);
+	await viewerPage.goto(`/maps/${mapId}?system=${J122515}`);
 	await viewerPage.waitForSelector('html[data-hydrated="true"]');
 
 	const row = viewerPage.getByTestId('sig-row');
@@ -508,7 +508,7 @@ test('pasting into a system the character is not in warns first', async ({ api, 
 		{ name: 'ws_session', value: member.session, domain: 'localhost', path: '/' },
 	]);
 	const memberPage = await ctx.newPage();
-	await memberPage.goto(`http://localhost:5173/maps/${mapId}?system=${J122515}`);
+	await memberPage.goto(`/maps/${mapId}?system=${J122515}`);
 	await memberPage.waitForSelector('html[data-hydrated="true"]');
 	await expect(memberPage.getByTestId('signatures-card')).toBeVisible();
 

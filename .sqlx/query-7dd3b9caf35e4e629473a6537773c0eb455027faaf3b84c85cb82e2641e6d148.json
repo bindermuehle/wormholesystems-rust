@@ -1,0 +1,68 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select c.id as character_id, c.name,\n                  coalesce(bool_or(s.name = $2), false) as \"reads_assets!\",\n                  coalesce(bool_or(s.name = $3), false) as \"reads_names!\",\n                  r.read_at as \"read_at?\"\n           from characters c\n           left join esi_tokens t on t.character_id = c.id and t.rejected_at is null\n           left join esi_token_scopes ts on ts.token_id = t.id\n           left join esi_scopes s on s.id = ts.scope_id\n           left join asset_reads r on r.character_id = c.id\n           where c.user_id = $1\n           group by c.id, c.name, r.read_at\n           order by c.name",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "character_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "characters",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "characters",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "reads_assets!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "reads_names!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "read_at?",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "asset_reads",
+            "name": "read_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      null,
+      false
+    ]
+  },
+  "hash": "7dd3b9caf35e4e629473a6537773c0eb455027faaf3b84c85cb82e2641e6d148"
+}

@@ -130,7 +130,7 @@ test('shift-drag still rubber-bands while the layout places the systems', async 
 test("the map's setup asks for the placement, and the map takes it", async ({ page, api }) => {
 	const mapId = await createMap(api, 'E2E TreeSetup');
 	// Straight in without the usual introduction skip: setting it up is the point.
-	await page.goto(`http://localhost:5173/maps/${mapId}`);
+	await page.goto(`/maps/${mapId}`);
 	await page.waitForSelector('html[data-hydrated="true"]');
 
 	// Welcome and permissions share the first page; the next decides what the map does.

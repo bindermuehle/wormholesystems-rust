@@ -48,7 +48,25 @@ pub struct CharacterPublic {
     pub description: Option<String>,
 }
 
+/// One stack or assembled item. ESI also says what it is and how many, which is nobody's
+/// business here and is not read.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Asset {
+    pub item_id: i64,
+    /// A station or structure, a solar system, or the item this one is in.
+    pub location_id: i64,
+    /// `station`, `solar_system`, `item` or `other`. A player structure is an `item`.
+    pub location_type: String,
+    pub location_flag: String,
+}
+
 impl EsiClient {
+    /// Everything the character owns. Needs `esi-assets.read_assets.v1`.
+    pub async fn character_assets(&self, token: &str, character_id: i64) -> Result<Vec<Asset>> {
+        self.get_json_paged(&format!("/characters/{character_id}/assets"), token)
+            .await
+    }
+
     pub async fn character_location(
         &self,
         token: &str,

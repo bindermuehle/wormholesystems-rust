@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into asset_structures (character_id, structure_id, item_ids)\n             values ($1, $2, $3)\n             on conflict (character_id, structure_id) do update set\n                 item_ids = excluded.item_ids, last_seen_at = now(),\n                 missing_at = null, missing = null",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8efa0b1821598f5cec6734f0f87a15a81d3d90c99f389f8df5104c2e3b478de6"
+}

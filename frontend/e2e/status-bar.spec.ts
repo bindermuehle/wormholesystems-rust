@@ -200,7 +200,7 @@ test('a viewer cannot move the history but can read it', async ({ page, api }) =
 		{ name: 'ws_session', value: viewer.session, domain: 'localhost', path: '/' },
 	]);
 	const viewerPage = await viewerCtx.newPage();
-	await viewerPage.goto(`http://localhost:5173/maps/${mapId}`);
+	await viewerPage.goto(`/maps/${mapId}`);
 	await viewerPage.waitForSelector('html[data-hydrated="true"]');
 
 	// Undo/redo are write actions, so a viewer does not get them at all.

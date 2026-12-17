@@ -31,12 +31,22 @@ pub enum EntityKind {
 }
 
 impl EntityKind {
-    /// The `kind` column of `unresolvable_entities`.
-    fn as_str(self) -> &'static str {
+    /// The `kind` column of `unresolvable_entities`, and ESI's word for it.
+    pub fn as_str(self) -> &'static str {
         match self {
             EntityKind::Character => "character",
             EntityKind::Corporation => "corporation",
             EntityKind::Alliance => "alliance",
+        }
+    }
+
+    /// What ESI's bulk name endpoint calls it. `None` for anything that is not one of these.
+    pub fn from_category(category: &str) -> Option<EntityKind> {
+        match category {
+            "character" => Some(EntityKind::Character),
+            "corporation" => Some(EntityKind::Corporation),
+            "alliance" => Some(EntityKind::Alliance),
+            _ => None,
         }
     }
 }

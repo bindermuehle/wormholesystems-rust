@@ -7,7 +7,9 @@ import BellRingIcon from '@lucide/svelte/icons/bell-ring';
 import BuildingIcon from '@lucide/svelte/icons/building-2';
 import FuelIcon from '@lucide/svelte/icons/fuel';
 import MapPinIcon from '@lucide/svelte/icons/map-pin';
+import PackageIcon from '@lucide/svelte/icons/package';
 import RouteIcon from '@lucide/svelte/icons/route';
+import SearchIcon from '@lucide/svelte/icons/search';
 import ShieldIcon from '@lucide/svelte/icons/shield';
 import ZapIcon from '@lucide/svelte/icons/zap';
 import type { Component } from 'svelte';
@@ -16,6 +18,9 @@ export const LOCATION_SCOPE = 'esi-location.read_location.v1';
 export const STRUCTURES_SCOPE = 'esi-universe.read_structures.v1';
 export const NOTIFICATIONS_SCOPE = 'esi-characters.read_notifications.v1';
 export const CORPORATION_STRUCTURES_SCOPE = 'esi-corporations.read_structures.v1';
+
+export const ASSETS_SCOPE = 'esi-assets.read_assets.v1';
+export const SEARCH_SCOPE = 'esi-search.search_structures.v1';
 
 export interface EsiScope {
 	scope: string;
@@ -94,8 +99,35 @@ export const OPTIONAL_SCOPES: EsiScope[] = [
 			'before one runs dry. EVE only answers for a character with the Station Manager role.',
 		icon: FuelIcon,
 	},
+	{
+		scope: ASSETS_SCOPE,
+		name: 'Assets',
+		blurb: 'Finds the structures you have items in, and notices when one is gone.',
+		body:
+			'Where you have items. Leave one in a structure, an enemy one too, and it shows the ' +
+			'structure is still alive. Only which structures is kept, never what you own, and only ' +
+			'you see the list until you share it with a map.',
+		icon: PackageIcon,
+	},
+	{
+		scope: SEARCH_SCOPE,
+		name: 'Search',
+		blurb: 'Finds any pilot, corporation or alliance by part of the name.',
+		body:
+			"Searches EVE as you when you give someone access to a map or pick a structure's owner, " +
+			'so one nobody here has met yet turns up by part of the name. Without it you type the ' +
+			'full name. EVE calls this permission searching for structures, but it is never used ' +
+			'for those.',
+		icon: SearchIcon,
+	},
 ];
 
 export function scopeMeta(scope: string): EsiScope | undefined {
 	return [...ESI_SCOPES, ...OPTIONAL_SCOPES].find((s) => s.scope === scope);
+}
+
+/** Grant what reading one's items takes, and come back to the map. */
+export function assetGrantUrl(mapId: number): string {
+	const scopes = encodeURIComponent([ASSETS_SCOPE, STRUCTURES_SCOPE].join(','));
+	return `/auth/login?scopes=${scopes}&return_to=${encodeURIComponent(`/maps/${mapId}`)}`;
 }

@@ -17,6 +17,10 @@ state: string,
  */
 fuel_expires?: string, state_timer_end?: string, 
 /**
+ * When it will be gone, while it is being unanchored.
+ */
+unanchors_at?: string, 
+/**
  * When ESI last listed it. The list is read hourly, so the state can be that old.
  */
 updated_at: string, };

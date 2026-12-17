@@ -22,7 +22,7 @@ use crate::alerts::Runtime;
 use crate::db::PgTokenStore;
 use crate::entities::{self, EntityKind};
 use crate::esi::{CorporationStructure, EsiClient, EsiError, Notification, Scope, Sso, TokenCache};
-use crate::maps::structures::StructureEventKind;
+use crate::maps::structures::{READER_FRESH_HOURS, StructureEventKind};
 use crate::realtime::MapEvent;
 use crate::server_status::ServerWatch;
 
@@ -45,6 +45,9 @@ const STORE_DAYS: i64 = 7;
 /// A notification older than this is stored but no longer news. The list ESI returns
 /// reaches back weeks, and the first read of a character must not replay it into Discord.
 const NEWS_HOURS: i64 = 2;
+/// A structure that finished unanchoring is only noticed missing when its list is next
+/// read, so that stays news for longer.
+const GONE_NEWS_HOURS: i64 = 24;
 
 /// NPC corporations (ids below this) own no structures, and every character in one would
 /// otherwise be read.
@@ -290,10 +293,13 @@ impl Watch {
                 return RETRY;
             }
         };
-        if let Err(err) = store_structures(&self.pool, id, corporation_id, &structures).await {
-            tracing::error!("structure watch: storing structures of {corporation_id}: {err}");
-            return RETRY;
-        }
+        let unanchored = match store_structures(&self.pool, id, corporation_id, &structures).await {
+            Ok(unanchored) => unanchored,
+            Err(err) => {
+                tracing::error!("structure watch: storing structures of {corporation_id}: {err}");
+                return RETRY;
+            }
+        };
         entities::ensure(
             &self.pool,
             &self.esi,
@@ -308,7 +314,42 @@ impl Watch {
                 alerts.enqueue(&self.pool, out).await;
             }
         }
+        if let Err(err) = self.tell_unanchored(&unanchored).await {
+            tracing::error!("structure watch: unanchored of {corporation_id}: {err}");
+        }
         STRUCTURES_EVERY
+    }
+
+    /// Tell every map that may see them about structures that finished unanchoring. Not only
+    /// the reader's own: whoever reads the list next finds them gone already.
+    async fn tell_unanchored(&self, unanchored: &[Unanchored]) -> sqlx::Result<()> {
+        if unanchored.is_empty() {
+            return Ok(());
+        }
+        let ids: Vec<i64> = unanchored.iter().map(|e| e.event_id).collect();
+        let since = Utc::now() - chrono::Duration::hours(GONE_NEWS_HOURS);
+        let news: Vec<i64> = unanchored
+            .iter()
+            .filter(|e| e.occurred_at > since)
+            .map(|e| e.event_id)
+            .collect();
+        let map_ids = sqlx::query_scalar!(
+            r#"select distinct sh.map_id as "map_id!"
+               from structure_event_receipts rc
+               join map_structure_sharers sh on sh.character_id = rc.character_id
+               where rc.structure_event_id = any($1)"#,
+            &ids,
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        for map_id in map_ids {
+            crate::realtime::hub().publish(MapEvent::StructuresChanged { map_id });
+            if let Some(alerts) = &self.alerts {
+                let out = alerts.structure_events(&self.pool, map_id, &news).await;
+                alerts.enqueue(&self.pool, out).await;
+            }
+        }
+        Ok(())
     }
 }
 
@@ -497,9 +538,11 @@ pub async fn store_event(
              (corporation_id, kind, notification_type, structure_id, moon_id, planet_id,
               type_id, solar_system_id, aggressor_character_id, aggressor_corporation_id,
               aggressor_alliance_id, aggressor_corporation, shield, armor, hull,
-              timer_ends_at, occurred_at, dedup_key)
+              timer_ends_at, occurred_at, dedup_key, structure_name)
          values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17,
-                 $18)
+                 $18,
+                 coalesce((select name from corporation_structures where structure_id = $4),
+                          (select name from structures where id = $4)))
          on conflict (dedup_key) do update set dedup_key = excluded.dedup_key
          returning id",
         event.corporation_id,
@@ -536,35 +579,38 @@ pub async fn store_event(
     Ok((event_id, first_receipt))
 }
 
+/// A structure whose unanchoring is over, stored as an event.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Unanchored {
+    pub event_id: i64,
+    pub occurred_at: DateTime<Utc>,
+}
+
 /// Replace what we hold of a corporation's structures with what ESI just listed, and note
 /// that `character_id` could read it. One transaction, so nobody sees half a list.
+///
+/// Returns the structures that are no longer listed because they finished unanchoring.
+/// One that left before its time was destroyed or handed over, and is not among them.
 pub async fn store_structures(
     pool: &PgPool,
     character_id: i64,
     corporation_id: i64,
     structures: &[CorporationStructure],
-) -> sqlx::Result<()> {
+) -> sqlx::Result<Vec<Unanchored>> {
     let ids: Vec<i64> = structures.iter().map(|s| s.structure_id).collect();
     let mut tx = pool.begin().await?;
-    sqlx::query!(
-        "delete from corporation_structures
-         where corporation_id = $1 and structure_id <> all($2)",
-        corporation_id,
-        &ids,
-    )
-    .execute(&mut *tx)
-    .await?;
     for structure in structures {
         sqlx::query!(
             "insert into corporation_structures
                  (structure_id, corporation_id, name, type_id, solar_system_id, state,
-                  fuel_expires, state_timer_end)
-             values ($1, $2, $3, $4, $5, $6, $7, $8)
+                  fuel_expires, state_timer_end, unanchors_at)
+             values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
              on conflict (structure_id) do update set
                  corporation_id = excluded.corporation_id, name = excluded.name,
                  type_id = excluded.type_id, solar_system_id = excluded.solar_system_id,
                  state = excluded.state, fuel_expires = excluded.fuel_expires,
-                 state_timer_end = excluded.state_timer_end, updated_at = now()",
+                 state_timer_end = excluded.state_timer_end,
+                 unanchors_at = excluded.unanchors_at, gone_at = null, updated_at = now()",
             structure.structure_id,
             corporation_id,
             structure.name,
@@ -573,6 +619,7 @@ pub async fn store_structures(
             structure.state,
             structure.fuel_expires,
             structure.state_timer_end,
+            structure.unanchors_at,
         )
         .execute(&mut *tx)
         .await?;
@@ -587,7 +634,44 @@ pub async fn store_structures(
     )
     .execute(&mut *tx)
     .await?;
-    tx.commit().await
+    // After the reader is noted, since everyone who can read the list receives the event.
+    let unanchored = sqlx::query_as!(
+        Unanchored,
+        r#"with gone as (
+               update corporation_structures set gone_at = now()
+               where corporation_id = $1 and structure_id <> all($2) and gone_at is null
+               returning *
+           ), events as (
+               insert into structure_events
+                   (corporation_id, kind, notification_type, structure_id, structure_name,
+                    type_id, solar_system_id, occurred_at, dedup_key)
+               select corporation_id, $3, 'StructureUnanchored', structure_id, name, type_id,
+                      solar_system_id, unanchors_at,
+                      format('%s:StructureUnanchored:%s:%s', corporation_id, structure_id,
+                             extract(epoch from unanchors_at)::bigint)
+               from gone where unanchors_at <= now()
+               on conflict (dedup_key) do nothing
+               returning id, occurred_at
+           ), receipts as (
+               insert into structure_event_receipts (structure_event_id, character_id)
+               select e.id, rd.character_id
+               from events e
+               cross join corporation_structure_readers rd
+               join characters c on c.id = rd.character_id
+                                and c.corporation_id = rd.corporation_id
+               where rd.corporation_id = $1
+                 and rd.read_at > now() - make_interval(hours => $4)
+           )
+           select id as event_id, occurred_at from events"#,
+        corporation_id,
+        &ids,
+        StructureEventKind::Unanchored.as_str(),
+        READER_FRESH_HOURS,
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(unanchored)
 }
 
 /// ESI refused the character the list, so they no longer vouch for it.

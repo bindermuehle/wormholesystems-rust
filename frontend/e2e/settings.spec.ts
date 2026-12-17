@@ -1,6 +1,6 @@
 import { expect, gotoApp, reloadApp, test } from './fixtures';
 import { createMap } from './arrange';
-import { createIdentity, deleteMapRow, grantAccess } from './db';
+import { createIdentity, deleteMapRow, grantAccess, withDb } from './db';
 
 // Map settings: renaming on the General section, the names the map hands out under
 // Naming, and the Access section that decides who sees the chain.
@@ -35,7 +35,6 @@ test('the owner is listed, and granting adds a second entry', async ({ page, api
 	await expect(help).toContainText('Viewer');
 	await expect(help).toContainText('Everything a manager does, and can delete the map.');
 
-	// The grant search only knows entities WormholeSystems has cached, so a known character resolves.
 	// Driven by keyboard alone, which is what a combobox is for.
 	await page.getByTestId('grant-search').click();
 	await page.getByPlaceholder('Name, ticker, or an EVE id…').fill('E2E Extra 2');
@@ -45,6 +44,49 @@ test('the owner is listed, and granting adds a second entry', async ({ page, api
 	await expect(page.getByTestId('grant-search')).toContainText('E2E Extra 2');
 	await page.getByTestId('grant-button').click();
 	await expect(page.getByTestId('access-row')).toHaveCount(2);
+});
+
+test('someone nobody has met is looked up in EVE, and an id finds its owner', async ({
+	page,
+	api,
+}) => {
+	const mapId = await createMap(api, 'E2E GrantLookup');
+	const pilot = 2119177001;
+	// From an earlier run: they have to be unknown again.
+	await withDb((db) => db.query('delete from characters where id = $1', [pilot]));
+	await withDb((db) =>
+		db.query(
+			`insert into corporations (id, name, ticker) values (98177003, 'E2E Evictors', 'E2EEV')
+			 on conflict do nothing`,
+		),
+	);
+	await gotoApp(page, `/maps/${mapId}/settings/access`);
+
+	await page.getByTestId('grant-search').click();
+	const search = page.getByPlaceholder('Name, ticker, or an EVE id…');
+	const matches = page.getByTestId('grant-match');
+	await search.fill('e2e looked up pi');
+	// Part of a name takes a permission this character has not granted.
+	await expect(page.getByTestId('grant-search-eve')).toBeVisible();
+	await expect(matches).toHaveCount(0);
+	await search.fill('e2e looked up pilot');
+	await expect(matches).toHaveCount(1);
+	await matches.click();
+	await expect(page.getByTestId('grant-search')).toContainText('E2E Looked Up Pilot');
+	await page.getByTestId('grant-button').click();
+	await expect(page.getByTestId('access-row')).toHaveCount(2);
+
+	// A pasted corporation's id is granted as the corporation, without picking it.
+	await page.getByTestId('grant-search').click();
+	await search.fill('98177003');
+	await expect(page.getByTestId('grant-search')).toContainText('E2E Evictors');
+	await page.keyboard.press('Escape');
+	await page.getByTestId('grant-button').click();
+	await expect(page.getByTestId('access-row')).toHaveCount(3);
+	const stored = await (await api.get(`/api/maps/${mapId}/access`)).json();
+	expect(stored.find((e: { subject_id: number }) => e.subject_id === 98177003).subject_type).toBe(
+		'corporation',
+	);
 });
 
 test('a grant can be given an end date, and taken back to permanent', async ({ page, api }) => {
@@ -167,7 +209,7 @@ test('a viewer sees the roles but cannot change them', async ({ page, api }) => 
 		{ name: 'ws_session', value: viewer.session, domain: 'localhost', path: '/' },
 	]);
 	const viewerPage = await ctx.newPage();
-	await viewerPage.goto(`http://localhost:5173/maps/${mapId}/settings/access`);
+	await viewerPage.goto(`/maps/${mapId}/settings/access`);
 	await viewerPage.waitForSelector('html[data-hydrated="true"]');
 
 	await expect(viewerPage.getByTestId('access-list').getByText('E2E Pilot')).toBeVisible();
@@ -195,7 +237,7 @@ test('a manager runs the general settings, and only the owner gets the danger zo
 		{ name: 'ws_session', value: manager.session, domain: 'localhost', path: '/' },
 	]);
 	const managerPage = await ctx.newPage();
-	await managerPage.goto(`http://localhost:5173/maps/${mapId}/settings`);
+	await managerPage.goto(`/maps/${mapId}/settings`);
 	await managerPage.waitForSelector('html[data-hydrated="true"]');
 
 	await managerPage.getByTestId('map-name-input').fill('E2E Managed');

@@ -2,6 +2,10 @@
 import type { SubjectType } from "./SubjectType";
 
 /**
- * A grantable subject from the access-subject search.
+ * Someone access can be granted to.
  */
-export type AccessSubject = { subject_type: SubjectType, subject_id: number, name: string, ticker: string | null, };
+export type AccessSubject = { subject_type: SubjectType, subject_id: number, name: string, ticker: string | null, 
+/**
+ * What tells two alike apart: a pilot's corporation, a corporation's alliance.
+ */
+member_of: string | null, };

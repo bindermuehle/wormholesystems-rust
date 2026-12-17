@@ -9,6 +9,7 @@ import type { NamingPreview } from './types/NamingPreview';
 import type { EndBookmark } from './types/EndBookmark';
 import type { NameBookmark } from './types/NameBookmark';
 import type { NamingUpdate } from './types/NamingUpdate';
+import type { StructureFields } from './types/StructureFields';
 import type { SuggestAlias } from './types/SuggestAlias';
 import type { AddConnectionJump } from './types/AddConnectionJump';
 import type { AddSignature } from './types/AddSignature';
@@ -76,6 +77,12 @@ import type { SetHome } from './types/SetHome';
 import type { SetCallout } from './types/SetCallout';
 import type { SetNotes } from './types/SetNotes';
 import type { SystemLayout } from './types/SystemLayout';
+import type { AddStructureBody } from './types/AddStructureBody';
+import type { KnownStructure } from './types/KnownStructure';
+import type { MyAssetStructures } from './types/MyAssetStructures';
+import type { PublicStructures } from './types/PublicStructures';
+import type { RemoveMapStructure } from './types/RemoveMapStructure';
+import type { UpdateMapStructure } from './types/UpdateMapStructure';
 import type { SetSystemIntel } from './types/SetSystemIntel';
 import type { SetOccupier } from './types/SetOccupier';
 import type { SetPinned } from './types/SetPinned';
@@ -107,6 +114,9 @@ import type { StaleConnection } from './types/StaleConnection';
 import type { MapSearchHit } from './types/MapSearchHit';
 import type { CleanStaleConnections } from './types/CleanStaleConnections';
 import type { AccessSubject } from './types/AccessSubject';
+import type { AccessSubjectLookup } from './types/AccessSubjectLookup';
+import type { Organization } from './types/Organization';
+import type { OrganizationLookup } from './types/OrganizationLookup';
 import type { SetAccess } from './types/SetAccess';
 import type { RevokeAccess } from './types/RevokeAccess';
 import type { TransferOwnership } from './types/TransferOwnership';
@@ -350,6 +360,32 @@ export function createApi(
 		mapStructures: (mapId: number, signal?: AbortSignal) =>
 			get<MapStructures>(`/api/maps/${mapId}/structures`, signal),
 
+		// What the map has written down about structures, and the viewer's own items in them.
+		structureIntel: (mapId: number, signal?: AbortSignal) =>
+			get<KnownStructure[]>(`/api/maps/${mapId}/structure-intel`, signal),
+		addStructureIntel: (cmd: AddStructureBody) =>
+			post<number>(`/api/maps/${cmd.map_id}/structure-intel/add`, cmd),
+		updateStructureIntel: (cmd: UpdateMapStructure) =>
+			post<null>(`/api/maps/${cmd.map_id}/structure-intel/update`, cmd),
+		removeStructureIntel: (cmd: RemoveMapStructure) =>
+			post<null>(`/api/maps/${cmd.map_id}/structure-intel/remove`, cmd),
+		myAssetStructures: (mapId: number, signal?: AbortSignal) =>
+			get<MyAssetStructures>(`/api/maps/${mapId}/structure-intel/mine`, signal),
+		publicStructures: (mapId: number, systemId: number | null, signal?: AbortSignal) =>
+			get<PublicStructures>(
+				`/api/maps/${mapId}/structure-intel/public` +
+					(systemId === null ? '' : `?solar_system_id=${systemId}`),
+				signal,
+			),
+		addPublicStructure: (mapId: number, structureId: number) =>
+			put<number>(`/api/maps/${mapId}/structure-intel/public/${structureId}`, null),
+		writeSharedStructure: (mapId: number, structureId: number, fields: StructureFields) =>
+			put<number>(`/api/maps/${mapId}/structure-intel/shared/${structureId}`, fields),
+		shareAssetStructure: (mapId: number, structureId: number) =>
+			put<number>(`/api/maps/${mapId}/structure-intel/mine/${structureId}`, null),
+		unshareAssetStructure: (mapId: number, structureId: number) =>
+			del<null>(`/api/maps/${mapId}/structure-intel/mine/${structureId}`),
+
 		// Places the system, connects it, and links the signature in one undoable step. The
 		// response is empty, the socket drives the refetch.
 		trackJump: (cmd: TrackJump) => post<null>(`/api/maps/${cmd.map_id}/track-jump`, cmd),
@@ -464,8 +500,17 @@ export function createApi(
 			} satisfies SetAlertActive),
 		deleteAlert: (mapId: number, alertId: number) =>
 			del<null>(`/api/maps/${mapId}/alerts/${alertId}`),
+		searchOrganizations: (query: string, signal?: AbortSignal) =>
+			get<Organization[]>(`/api/organizations/search?q=${encodeURIComponent(query)}`, signal),
+		lookupOrganizations: (query: string, signal?: AbortSignal) =>
+			get<OrganizationLookup>(`/api/organizations/lookup?q=${encodeURIComponent(query)}`, signal),
 		searchAccessSubjects: (query: string, signal?: AbortSignal) =>
 			get<AccessSubject[]>(`/api/access-subjects/search?q=${encodeURIComponent(query)}`, signal),
+		lookupAccessSubjects: (query: string, signal?: AbortSignal) =>
+			get<AccessSubjectLookup>(
+				`/api/access-subjects/lookup?q=${encodeURIComponent(query)}`,
+				signal,
+			),
 		setAccess: (cmd: SetAccess) => post<null>(`/api/maps/${cmd.map_id}/access/set`, cmd),
 		shareMap: (mapId: number) => post<string>(`/api/maps/${mapId}/share`, {}),
 		unshareMap: (mapId: number) => del<null>(`/api/maps/${mapId}/share`),

@@ -9,6 +9,7 @@
 	import type { SystemSearchResult } from '$lib/api/types/SystemSearchResult';
 	import ClassBadge from '$lib/components/ClassBadge.svelte';
 	import EffectModifiers from '$lib/components/EffectModifiers.svelte';
+	import Hint from '$lib/components/Hint.svelte';
 	import SovereigntyBadge from '$lib/components/SovereigntyBadge.svelte';
 	import SystemLayout from '$lib/components/SystemLayout.svelte';
 	import ThreatEntities from '$lib/components/ThreatEntities.svelte';
@@ -53,15 +54,19 @@
 			<h2 class="truncate font-heading text-base font-semibold text-foreground">
 				<!-- Plain while something is being written, which leaving would drop. -->
 				{#if wormhole && map.intel.section === 'intel' && !map.intel.editing}
-					<button
-						type="button"
-						class="hover:underline"
-						title="Open in wormhole systems"
-						data-testid="intel-detail-name"
-						onclick={() => map.intel.showSystem(system)}
-					>
-						{system.name}
-					</button>
+					<Hint text="Open in wormhole systems">
+						{#snippet child({ props })}
+							<button
+								type="button"
+								class="hover:underline"
+								{...props}
+								data-testid="intel-detail-name"
+								onclick={() => map.intel.showSystem(system)}
+							>
+								{system.name}
+							</button>
+						{/snippet}
+					</Hint>
 				{:else}
 					{system.name}
 				{/if}

@@ -80,6 +80,10 @@ async function readJson(req) {
  */
 const PROXY_CACHE_MS = 60_000;
 const proxyCache = new Map();
+/** A corporation only EVE knows, until a test looks it up. */
+const E2E_EVE_CORPORATION = { id: 98177002, name: 'E2E Looked Up Corp' };
+/** A pilot, likewise. Not in that corporation, which its test deletes. */
+const E2E_EVE_PILOT = { id: 2119177001, name: 'E2E Looked Up Pilot' };
 /** In-flight upstream fetches, so a burst of misses is still one request. */
 const inFlight = new Map();
 
@@ -215,6 +219,37 @@ const server = createServer(async (req, res) => {
 	if (url.pathname === '/skyhooks/raidable' && req.method === 'GET') {
 		if (!skyhooks) return proxy(req, res, url);
 		return json(res, 200, { skyhooks });
+	}
+
+	// Looking an owner up by name. One corporation exists; partial names typed on the way to it
+	// are nobody's, rather than a question for the real thing.
+	if (url.pathname === '/universe/ids' && req.method === 'POST') {
+		const [name] = await readJson(req);
+		const is = (entity) => name?.toLowerCase() === entity.name.toLowerCase();
+		return json(res, 200, {
+			...(is(E2E_EVE_CORPORATION) && { corporations: [E2E_EVE_CORPORATION] }),
+			...(is(E2E_EVE_PILOT) && { characters: [E2E_EVE_PILOT] }),
+		});
+	}
+	if (url.pathname === `/characters/${E2E_EVE_PILOT.id}` && req.method === 'GET') {
+		return json(res, 200, {
+			name: E2E_EVE_PILOT.name,
+			corporation_id: 98177003,
+			bloodline_id: 1,
+			race_id: 1,
+			gender: 'female',
+			birthday: '2020-01-01T00:00:00Z',
+		});
+	}
+	if (url.pathname === `/corporations/${E2E_EVE_CORPORATION.id}` && req.method === 'GET') {
+		return json(res, 200, {
+			name: E2E_EVE_CORPORATION.name,
+			ticker: 'E2ELK',
+			member_count: 3,
+			ceo_id: 1,
+			creator_id: 1,
+			tax_rate: 0,
+		});
 	}
 
 	const character = url.pathname.match(/^\/characters\/(\d+)\/(online|location|ship)$/);

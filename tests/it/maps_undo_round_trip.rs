@@ -30,7 +30,7 @@ const SYS_E: i64 = 30000147;
 /// - The ignore list by system rather than by id: an undone removal comes back as a new
 ///   row, which nothing names by id.
 /// - A details row holding nothing but the defaults says the same as no row at all.
-const TABLES: [(&str, &str); 7] = [
+const TABLES: [(&str, &str); 8] = [
     (
         "map_solar_systems",
         "select coalesce(jsonb_agg(to_jsonb(t) - 'updated_at' order by t.id), '[]')
@@ -68,6 +68,11 @@ const TABLES: [(&str, &str); 7] = [
         "map_watchlist",
         "select coalesce(jsonb_agg(to_jsonb(t) order by t.id), '[]')
          from map_watchlist t where map_id = $1 and $2 in (true, false)",
+    ),
+    (
+        "map_structures",
+        "select coalesce(jsonb_agg(to_jsonb(t) order by t.id), '[]')
+         from map_structures t where map_id = $1 and $2 in (true, false)",
     ),
     (
         "map_ignored_solar_systems",
@@ -184,6 +189,7 @@ struct Scene {
     data: i64,
     jump: i64,
     watch: i64,
+    structure: i64,
     /// The node the loose scan in the first system raised, when the map draws them.
     ghost: Option<i64>,
 }
@@ -244,6 +250,19 @@ async fn scene(pool: &PgPool, actor: Actor, ghosts: Ghosts) -> Scene {
     )
     .await;
 
+    run(
+        json!({"command": "add_map_structure", "map_id": map_id, "structure_id": null,
+               "fields": {"solar_system_id": SYS_A, "name": "Evil Lair", "owner": {"kind": "corporation", "id": 2001},
+                          "notes": "Timer at downtime", "gone": false}}),
+    )
+    .await;
+    let structure = id_of(
+        pool,
+        "select id from map_structures where map_id = $1",
+        map_id,
+    )
+    .await;
+
     let ghost = match ghosts {
         Ghosts::Off => None,
         Ghosts::On => Some(draw_ghosts(pool, actor, map_id).await),
@@ -259,6 +278,7 @@ async fn scene(pool: &PgPool, actor: Actor, ghosts: Ghosts) -> Scene {
         data,
         jump,
         watch,
+        structure,
         ghost,
     }
 }
@@ -588,6 +608,19 @@ const CASES: &[Case] = &[
                     "signature": "OUT-003", "wormhole_type": "C247",
                     "mass_status": "stable", "time_status": "stable", "size": null}]})
     }),
+    ("add_map_structure", |s| {
+        json!({"command": "add_map_structure", "map_id": s.map_id,
+               "structure_id": 1_026_660_410_904_i64,
+               "fields": {"name": "Seeded", "gone": true}})
+    }),
+    ("update_map_structure", |s| {
+        json!({"command": "update_map_structure", "map_id": s.map_id, "id": s.structure,
+               "fields": {"solar_system_id": SYS_B, "name": "Moved", "gone": true}})
+    }),
+    (
+        "remove_map_structure",
+        |s| json!({"command": "remove_map_structure", "map_id": s.map_id, "id": s.structure}),
+    ),
     (
         "clear_ignored_systems",
         |s| json!({"command": "clear_ignored_systems", "map_id": s.map_id}),

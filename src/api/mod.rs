@@ -22,9 +22,11 @@ pub mod intel;
 pub mod killmails;
 pub mod maps;
 pub mod naming;
+pub mod organizations;
 pub mod reference;
 pub mod search;
 pub mod signatures;
+pub mod structure_intel;
 pub mod structures;
 pub mod systems;
 pub mod tabs;
@@ -63,7 +65,6 @@ pub use crate::maps::user_settings::panels::{
 };
 pub use crate::maps::user_settings::{MapUserSettings, UpdateMapUserSettings};
 pub use crate::maps::view::SystemSearchResult;
-pub use access::AccessSubject;
 pub use connections::ShipSearchResult;
 pub use reference::{ThreatAnalysis, ThreatEntity};
 pub use signatures::{SignatureCatalog, SignatureCategoryInfo, SignatureTypeInfo};
@@ -347,6 +348,8 @@ fn areas() -> OpenApiRouter<AppState> {
         .merge(access::routes())
         .merge(history::routes())
         .merge(killmails::routes())
+        .merge(organizations::routes())
+        .merge(structure_intel::routes())
         .merge(structures::routes())
         .merge(tracking::routes())
         .merge(user_settings::routes())

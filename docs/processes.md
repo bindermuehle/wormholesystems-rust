@@ -140,7 +140,9 @@ name: `character_status` holds the raw station/structure ids, and the name is a 
 - **Public structures, hourly.** List them with `GET /universe/structures` (no token), then
   name up to 1000 per pass with `GET /universe/structures/{id}`, using the token of a random
   character who granted `esi-universe.read_structures.v1`. Never-named ids go first, then
-  names older than a week.
+  names older than a week. The list and what ESI says is kept in `public_structures`, which
+  the intel dialog shows to every map, along with whether one is still on the list. An empty
+  list is taken for an error.
 - **Private structures, from the poller.** ESI shows one only to characters on its docking
   list, so the pilot docked inside is asked, with their own token. Retried per pilot and
   structure: a minute without the permission (so granting it names the structure promptly),
@@ -223,9 +225,10 @@ corporation to their map and read its structures.
 
 **What is read, once a minute for whoever is due:**
 
-- **Structure list, hourly per character.** `GET /corporations/{id}/structures` replaces
+- **Structure list, hourly per character.** `GET /corporations/{id}/structures` updates
   `corporation_structures` for that corporation and stamps the character in
-  `corporation_structure_readers`. A 403 (no Station Manager role) removes the stamp and
+  `corporation_structure_readers`. One no longer listed gets a `gone_at` and is not shown,
+  but keeps its row until retention, so a notification that comes later can name it. A 403 (no Station Manager role) removes the stamp and
   the character is asked again in six hours.
 - **Notifications, every ten minutes per character** (ESI's cache). The ones about
   structures become `structure_events`, one row per corporation however many of its
@@ -240,6 +243,10 @@ adds nothing, whatever a director of the same corporation shares elsewhere.
 
 **Invariants & expected behaviour**
 
+- EVE notifies when unanchoring starts and not when it is over. A structure missing from the
+  list after its `unanchors_at` becomes an `unanchored` event, received by every character
+  who read that list in the last day. Missing before that it was destroyed or handed over,
+  and nothing is made of it. It is news for a day, the list being read only hourly.
 - Nothing is read for a user who shares with no map, and turning the switch off hides
   everything that came through them at once. The rows stay until retention removes them.
 - Each change publishes `structures_changed` to the maps the character shares with.
@@ -253,6 +260,41 @@ adds nothing, whatever a director of the same corporation shares elsewhere.
   is keyed by structure and by when its fuel runs out, so an alert fires once per refuel.
 - An event's key is corporation, type, subject and time, not ESI's notification id.
 - Skips a tick while Tranquility is down, like the other pollers.
+
+## Asset watch
+
+Reads which player structures pilots have items in, so a map can tell whether one is still
+alive (`src/asset_watch.rs`). An item left in a structure stays on its owner's asset list
+for as long as the structure does, whether or not they may still dock.
+
+**Who is read.** Every character with a user whose working token has
+`esi-assets.read_assets.v1`, hourly, which is how long ESI caches the list. Like the
+structure watch it does not care whether anyone has the app open.
+
+**What is kept.** `asset_structures`: per character the structure ids, with up to ten item
+ids each. Never what an item is. An item counts when it lies in a hangar or a delivery bay
+(`Hangar`, `Deliveries`, `CapsuleerDeliveries`) of something that is not one of the
+character's own items and whose id is in the range of player structures.
+
+**When a structure is no longer on the list**, its item ids say why: in asset safety
+(`asset_safety`), elsewhere (`moved`), or nowhere (`vanished`). The last is the weakest,
+since a ship that undocked and was lost looks the same.
+
+**Invariants & expected behaviour**
+
+- It is the whole list or nothing. A page that fails, or a list longer than
+  `MAX_PAGES`, changes nothing: half a list would read as structures lost.
+- The rows are their pilot's alone until they tell a map, about one (`map_structure_seeds`) or
+  all of them (`map_user_settings.asset_structures_shared`). A map then
+  sees the sighting, never whose items it comes from, and only while that user has access.
+- What a structure is gets asked with the same character's token, if it has
+  `esi-universe.read_structures.v1`, and again after a week. Being refused is normal, and
+  tried again later. The answer is kept for that character and the maps they told
+  (`map_structure_facts`), and is never taken from what another pilot was told.
+- Items moved out of a structure are forgotten at once, or every station call in a ship
+  would be remembered. Unless a map was told about that one, or has written something about
+  one its pilot shares with all of theirs.
+- Each read publishes `structures_changed` to the maps the character has told.
 
 ## Discord alerts
 
@@ -296,8 +338,9 @@ Once a day (`retention::sweep`), rows that only ever accumulate are dropped:
 | Table | Removed | Why that long |
 |---|---|---|
 | `map_alert_deliveries` | `killmail:`, `structure_event:` and `fuel:` keys older than 30 days; `placement:` keys older than 30 days whose placement no longer exists | a delivery is the dedup record, so it stays while its occasion can recur; a killmail is only offered once |
-| `structure_events` | older than 30 days | the card shows a week |
+| `structure_events` | older than 30 days | the card shows a week, and older ones while their timer runs |
 | `corporation_structures` | not listed for 7 days | nobody reads for that corporation any more |
+| `asset_structures` | lost for 30 days, and no map was told | what a map was told about stays, as what its entry goes by |
 | `map_alert_events` | older than 90 days | the alert settings page shows the newest 50 to 200 |
 | `sessions` | past `expires_at` | already refused at the door |
 

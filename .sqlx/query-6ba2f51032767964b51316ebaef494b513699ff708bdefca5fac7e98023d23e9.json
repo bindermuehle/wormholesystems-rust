@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update asset_structures set missing_at = now(), missing = $3\n             where character_id = $1 and structure_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6ba2f51032767964b51316ebaef494b513699ff708bdefca5fac7e98023d23e9"
+}

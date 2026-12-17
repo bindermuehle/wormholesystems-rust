@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select m.id as \"id!\" from maps m\n           where exists (select 1 from map_structure_seeds s\n                         where s.character_id = $1 and s.map_id = coalesce(m.parent_id, m.id))\n              or exists (select 1 from map_asset_sharers sh\n                         where sh.character_id = $1 and sh.map_id = coalesce(m.parent_id, m.id))",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "maps",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "82a8acab00d8c59ac51eef533e1121eadccfa275724ecf2e9d86384d685568a2"
+}

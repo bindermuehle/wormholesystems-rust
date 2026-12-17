@@ -1,6 +1,7 @@
 use serde::Deserialize;
 
 use super::{EsiClient, Result};
+use crate::entities::EntityKind;
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct Corporation {
@@ -56,7 +57,66 @@ pub struct UniverseName {
     pub category: String,
 }
 
+/// What has exactly a name, of the kinds we ask about.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct Named {
+    characters: Vec<NamedId>,
+    corporations: Vec<NamedId>,
+    alliances: Vec<NamedId>,
+}
+
+#[derive(Debug, Deserialize)]
+struct NamedId {
+    id: i64,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct Found {
+    character: Vec<i64>,
+    corporation: Vec<i64>,
+    alliance: Vec<i64>,
+}
+
 impl EsiClient {
+    /// The pilots, corporations and alliances with exactly this name, upper and lower case
+    /// alike.
+    pub async fn ids_named(&self, name: &str) -> Result<Vec<(EntityKind, i64)>> {
+        let named: Named = self.post_json("/universe/ids", &[name], None).await?;
+        let of = |kind, ids: Vec<NamedId>| ids.into_iter().map(move |n| (kind, n.id));
+        Ok(of(EntityKind::Character, named.characters)
+            .chain(of(EntityKind::Corporation, named.corporations))
+            .chain(of(EntityKind::Alliance, named.alliances))
+            .collect())
+    }
+
+    /// Those whose name contains `term`, at least three letters. Needs
+    /// `esi-search.search_structures.v1`. One kind at a time: the spec does not say how it
+    /// wants several.
+    pub async fn search(
+        &self,
+        token: &str,
+        character_id: i64,
+        kind: EntityKind,
+        term: &str,
+    ) -> Result<Vec<i64>> {
+        let path = format!("/characters/{character_id}/search");
+        let request = self
+            .request(reqwest::Method::GET, &path, Some(token))
+            .query(&[("categories", kind.as_str()), ("search", term)]);
+        let found: Found = self
+            .send_checked(request, Some(token))
+            .await?
+            .json()
+            .await?;
+        Ok(match kind {
+            EntityKind::Character => found.character,
+            EntityKind::Corporation => found.corporation,
+            EntityKind::Alliance => found.alliance,
+        })
+    }
+
     /// Names for up to 1000 ids of any kind, in one call.
     ///
     /// The per-entity endpoints return far more (a corporation's ticker, a character's

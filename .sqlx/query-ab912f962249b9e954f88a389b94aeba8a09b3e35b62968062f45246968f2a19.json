@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select distinct sh.map_id as \"map_id!\"\n               from structure_event_receipts rc\n               join map_structure_sharers sh on sh.character_id = rc.character_id\n               where rc.structure_event_id = any($1)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "map_id!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "map_structure_sharers",
+            "name": "map_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8Array"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "ab912f962249b9e954f88a389b94aeba8a09b3e35b62968062f45246968f2a19"
+}

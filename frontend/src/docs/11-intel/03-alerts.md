@@ -23,7 +23,7 @@ map. A fuel alert fires once per refuel: topping the structure up arms it again.
 
 Each structure alert lists the events it can speak about, and you tick the ones you want.
 The bad news is ticked to begin with (attacks, lost shields and armor, reinforced,
-destroyed, unanchoring; EVE's low fuel warning, out of fuel, low reagents). The routine
+destroyed, unanchoring started and finished; EVE's low fuel warning, out of fuel, low reagents). The routine
 ones are there if you want them: anchoring started, came online, services offline,
 refuelled after running dry. An alert made from Discord takes the usual set, and can be
 edited on the alerts page afterwards.

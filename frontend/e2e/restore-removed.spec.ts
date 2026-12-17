@@ -103,7 +103,7 @@ test('following a pilot into a system that is not on the map shows its signature
 	});
 	expect(settings.ok()).toBe(true);
 	const page = await ctx.newPage();
-	await page.goto(`http://localhost:5173/maps/${mapId}`);
+	await page.goto(`/maps/${mapId}`);
 	await page.waitForSelector('html[data-hydrated="true"]');
 
 	const unplaced = page.getByTestId('unplaced-system');

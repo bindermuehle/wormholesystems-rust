@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select (select id from map_structures\n                   where map_id = map_root($1) and structure_id = $2) as entry,\n                  exists(select 1 from public_structures\n                         where id = $2 and name is not null) as \"public!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "entry",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "public!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "8d0d6e5d58c053cd8991c2826437dc7338843b459cb20474a96eb9e62f95f2ec"
+}

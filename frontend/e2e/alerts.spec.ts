@@ -166,7 +166,7 @@ test('members cannot see or change a map alerts', async ({ page, api, browser })
 		{ name: 'ws_session', value: member.session, domain: 'localhost', path: '/' },
 	]);
 	const memberPage = await ctx.newPage();
-	await memberPage.goto(`http://localhost:5173/maps/${mapId}/settings/alerts`);
+	await memberPage.goto(`/maps/${mapId}/settings/alerts`);
 	await memberPage.waitForSelector('html[data-hydrated="true"]');
 	await expect(memberPage.getByTestId('alerts-error')).toBeVisible();
 	await expect(memberPage.getByTestId('alert-new')).toHaveCount(0);

@@ -1,8 +1,9 @@
 <script lang="ts">
 	// Everything there is to look up, in one place: wormhole systems by what they are, what
-	// this map has written down, and the wormhole types. Sections on the left, each a search
+	// this map has written down about systems and structures, and the wormhole types. Sections on the left, each a search
 	// with its result beside it.
 	import type { Component } from 'svelte';
+	import BuildingIcon from '@lucide/svelte/icons/building-2';
 	import NotebookTextIcon from '@lucide/svelte/icons/notebook-text';
 	import OrbitIcon from '@lucide/svelte/icons/orbit';
 	import TornadoIcon from '@lucide/svelte/icons/tornado';
@@ -13,6 +14,7 @@
 	import { SECTION_LABELS, type IntelSection } from '../../state/intel.svelte';
 	import type { MapState } from '../../state/map-state.svelte';
 	import NotedSystems from './NotedSystems.svelte';
+	import Structures from './Structures.svelte';
 	import WormholeSystems from './WormholeSystems.svelte';
 	import WormholeTypes from './WormholeTypes.svelte';
 
@@ -40,7 +42,12 @@
 	// The notes are the members', and so is the list they are in.
 	const sections = $derived<{ id: IntelSection; icon: Component }[]>([
 		{ id: 'systems', icon: OrbitIcon },
-		...(map.canWrite ? [{ id: 'intel' as const, icon: NotebookTextIcon }] : []),
+		...(map.canWrite
+			? [
+					{ id: 'intel' as const, icon: NotebookTextIcon },
+					{ id: 'structures' as const, icon: BuildingIcon },
+				]
+			: []),
 		{ id: 'wormholes', icon: TornadoIcon },
 	]);
 </script>
@@ -49,7 +56,7 @@
 
 <Dialog.Root bind:open={intel.open}>
 	<Dialog.Content
-		class="h-[85vh] grid-cols-[11rem_minmax(0,1fr)] grid-rows-[minmax(0,1fr)] gap-0 overflow-hidden rounded-md p-0 sm:max-w-[min(80rem,calc(100%-3rem))]"
+		class="h-[85vh] grid-cols-[11rem_minmax(0,1fr)] grid-rows-[minmax(0,1fr)] gap-0 overflow-hidden rounded-md p-0 sm:max-w-[min(90rem,calc(100%-3rem))]"
 		data-testid="intel-dialog"
 		onEscapeKeydown={keepOpen}
 		onInteractOutside={keepOpen}
@@ -57,7 +64,7 @@
 		<nav class="flex flex-col gap-0.5 border-r border-border bg-muted/30 p-2" aria-label="Intel">
 			<Dialog.Title class="px-2 pt-1.5 pb-3 font-heading text-base">Intel</Dialog.Title>
 			<Dialog.Description class="sr-only">
-				Look up wormhole systems, this map's notes and wormhole types.
+				Look up wormhole systems, this map's notes, structures and wormhole types.
 			</Dialog.Description>
 			{#each sections as { id, icon: Icon } (id)}
 				<button
@@ -82,6 +89,8 @@
 			<WormholeSystems {map} />
 		{:else if intel.section === 'intel'}
 			<NotedSystems {map} />
+		{:else if intel.section === 'structures'}
+			<Structures {map} />
 		{:else}
 			<WormholeTypes {map} />
 		{/if}

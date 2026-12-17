@@ -143,7 +143,7 @@ test('viewers do not get a pilot list at all', async ({ api, browser }) => {
 		{ name: 'ws_session', value: viewer.session, domain: 'localhost', path: '/' },
 	]);
 	const page = await ctx.newPage();
-	await page.goto(`http://localhost:5173/maps/${mapId}?system=${J122515}`);
+	await page.goto(`/maps/${mapId}?system=${J122515}`);
 	await page.waitForSelector('[data-testid="panel-grid"]');
 
 	// Presence is member-gated on the server, so the card is there but empty rather than
