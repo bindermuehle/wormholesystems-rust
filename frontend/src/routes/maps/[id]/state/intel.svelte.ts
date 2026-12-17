@@ -29,11 +29,12 @@ export type StructureFilter = {
 };
 
 /**
- * The structure picked: one written down, one a corporation shares with the map, one the
+ * The structure picked: one written down, one on the map's list because a member shares all
+ * of theirs (by EVE's id), one a corporation shares with the map, one the
  * viewer has items in, a public one, or the one about to be written down.
  */
 export type StructurePick =
-	| { kind: 'known' | 'corporation' | 'mine' | 'public'; id: number }
+	| { kind: 'known' | 'shared' | 'corporation' | 'mine' | 'public'; id: number }
 	/** `instead`: the link was pasted on another structure that could have used one. */
 	| { kind: 'new'; link?: StructureLink; instead?: boolean; systemId?: number };
 

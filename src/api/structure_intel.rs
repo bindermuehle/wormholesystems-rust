@@ -28,6 +28,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(share_asset_structure, unshare_asset_structure))
         .routes(routes!(public_structures))
         .routes(routes!(add_public_structure))
+        .routes(routes!(write_shared_structure))
 }
 
 /// A structure to write down by hand.
@@ -55,8 +56,8 @@ async fn ask_esi(state: &AppState, actor: Actor, structure_id: i64) -> Option<St
     .await
 }
 
-/// `GET /api/maps/{id}/structure-intel`: every structure the map has written down, latest
-/// change first. Member+, like the rest of its intel.
+/// `GET /api/maps/{id}/structure-intel`: every structure the map has written down or
+/// is told of by members who share all of theirs, latest change first. Member+, like the rest of its intel.
 #[utoipa::path(
     get,
     path = "/api/maps/{id}/structure-intel",
@@ -254,5 +255,29 @@ pub async fn add_public_structure(
     let actor = require_actor(&state.db, &creds).await?;
     Ok(Json(
         intel::add_public(&state.db, actor, map_id, structure_id).await?,
+    ))
+}
+
+/// `PUT /api/maps/{id}/structure-intel/shared/{structure_id}`: write something about a
+/// structure the map only has because members share all of theirs, and get its entry's id back.
+/// A 409 when somebody else just did. Member+, and undoable.
+#[utoipa::path(
+    put,
+    path = "/api/maps/{id}/structure-intel/shared/{structure_id}",
+    tag = "structures",
+    params(("id" = i64, Path, description = "The map"),
+           ("structure_id" = i64, Path, description = "EVE's id of the structure")),
+    request_body = StructureFields,
+    responses((status = 200, body = i64, description = "OK"), super::MapWriteErrors),
+)]
+pub async fn write_shared_structure(
+    State(state): State<AppState>,
+    creds: Credentials,
+    Path((map_id, structure_id)): Path<(i64, i64)>,
+    Json(fields): Json<StructureFields>,
+) -> ApiResult<i64> {
+    let actor = require_actor(&state.db, &creds).await?;
+    Ok(Json(
+        intel::write_shared(&state.db, actor, map_id, structure_id, fields).await?,
     ))
 }

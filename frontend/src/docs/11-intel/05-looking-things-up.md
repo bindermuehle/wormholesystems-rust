@@ -60,15 +60,15 @@ The **Source** column says what the map goes by. Point at it to read how that wo
 
 | Source          | Means                                                                                                      |
 | --------------- | ---------------------------------------------------------------------------------------------------------- |
-| **Items**       | Members left items in it, and EVE keeps those on their asset list for as long as it stands.                |
+| **Items**       | Members left items in it, and EVE keeps those on their asset list for as long as it exists.                |
 | **Public list** | It is, or was, on EVE's list of public structures, which is read once an hour.                             |
 | **Docking**     | EVE told a member's character its name, system, type and owner, which it only does for those who may dock. |
 | **Corporation** | A member shares their corporation's structures with the map.                                               |
 | **Members**     | Someone wrote it down, and nothing in EVE confirms it.                                                     |
 
-### Knowing that one still stands
+### Knowing that one is still alive
 
-A public structure stands for as long as it is on EVE's list. For any other it takes an item.
+A public structure is alive for as long as it is on EVE's list. For any other it takes an item.
 
 Leave an item in a structure and it stays on your asset list for as long as the structure does, also when its owners no longer let you dock. With the optional **Assets** permission the app reads that list once an hour, and **With my items** shows every structure you have something in. Only you see that list. What is kept is which structures they are, never what you own.
 
@@ -82,11 +82,13 @@ Once you save, the map sees whether your items are still in there. The link does
 
 The order does not matter: without an item it says **Waiting** until one shows up.
 
-**Add to this map** puts one from your own list on the map's. Its members then see one of these, though not whose items say so:
+**Add to this map** puts one from your own list on the map's. To not do that one by one, turn on **Share the structures I have items in** above that list: the map then has all of them, new ones included, for as long as the switch is on. Once somebody writes something about one, it stays.
+
+Members then see one of these, though not whose items say so:
 
 | Shows               | Means                                                                                                                                                                                                  |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Standing**        | The items are there, or it is on EVE's public list.                                                                                                                                                    |
+| **Alive**           | The items are there, or it is on EVE's public list.                                                                                                                                                    |
 | **Last seen**       | It was there, but nobody has been able to read the items since.                                                                                                                                        |
 | **Gone**            | The items went to asset safety, or a member marked it as gone.                                                                                                                                         |
 | **Items lost**      | The items no longer exist. In wormhole space, where there is no asset safety, that is how a destroyed structure looks. So does a ship that undocked and was lost, so leave something you will not use. |
@@ -97,7 +99,7 @@ The order does not matter: without an item it says **Waiting** until one shows u
 
 EVE gives a structure's name, system and owner only to pilots who may dock there. If you grant **Structure names** as well, the app asks for them while you still can, and they stay known after you are locked out. Otherwise they show as **Unnamed**.
 
-What EVE tells your characters goes to you and the maps you add the structure to, nobody else. So an unnamed structure stays unnamed even if somebody on another map knows it.
+What EVE tells your characters goes to you and the maps you share the structure with, nobody else. So an unnamed structure stays unnamed even if somebody on another map knows it.
 
 ### Naming an unnamed one
 

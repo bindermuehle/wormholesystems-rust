@@ -8,6 +8,7 @@ import type { NamingPreview } from './types/NamingPreview';
 import type { EndBookmark } from './types/EndBookmark';
 import type { NameBookmark } from './types/NameBookmark';
 import type { NamingUpdate } from './types/NamingUpdate';
+import type { StructureFields } from './types/StructureFields';
 import type { SuggestAlias } from './types/SuggestAlias';
 import type { AddConnectionJump } from './types/AddConnectionJump';
 import type { AddSignature } from './types/AddSignature';
@@ -377,6 +378,8 @@ export function createApi(
 			),
 		addPublicStructure: (mapId: number, structureId: number) =>
 			put<number>(`/api/maps/${mapId}/structure-intel/public/${structureId}`, null),
+		writeSharedStructure: (mapId: number, structureId: number, fields: StructureFields) =>
+			put<number>(`/api/maps/${mapId}/structure-intel/shared/${structureId}`, fields),
 		shareAssetStructure: (mapId: number, structureId: number) =>
 			put<number>(`/api/maps/${mapId}/structure-intel/mine/${structureId}`, null),
 		unshareAssetStructure: (mapId: number, structureId: number) =>

@@ -15,9 +15,13 @@ import {
 } from './structure-intel';
 import { toSearchResult } from './system';
 
+/** How one on the map's list is picked: by its entry, or by EVE's id while it has none. */
+export const knownPick = (s: KnownStructure): StructureRow['pick'] =>
+	s.id === null ? { kind: 'shared', id: s.structure_id ?? 0 } : { kind: 'known', id: s.id };
+
 export function knownRow(s: KnownStructure, now: Date): StructureRow {
 	return {
-		pick: { kind: 'known', id: s.id },
+		pick: knownPick(s),
 		typeId: s.type_id,
 		typeName: s.type_name,
 		name: structureName(s),
@@ -92,7 +96,7 @@ export function publicRow(s: PublicStructure, listedAt: string | null): Structur
 		owner: s.owner?.name ?? null,
 		friendly: s.friendly,
 		status: {
-			label: 'Standing',
+			label: 'Alive',
 			tone: 'good',
 			at: listedAt,
 			why: "It is on EVE's list of public structures.",

@@ -336,13 +336,18 @@ async fn store(
         .await?;
     }
     // Docking somewhere puts the ship on the list, and undocking takes it off again. Unless
-    // a map was told about the structure, that is not worth remembering.
+    // a map was told about the structure, or has written something about one its pilot shares
+    // with all of theirs, that is not worth remembering.
     sqlx::query!(
         "delete from asset_structures a
          where a.character_id = $1 and a.missing = 'moved'
            and not exists (
                select 1 from map_structure_seeds s
-               where s.character_id = a.character_id and s.structure_id = a.structure_id)",
+               where s.character_id = a.character_id and s.structure_id = a.structure_id)
+           and not exists (
+               select 1 from map_asset_sharers sh
+               join map_structures m on m.map_id = sh.map_id
+               where sh.character_id = a.character_id and m.structure_id = a.structure_id)",
         character_id,
     )
     .execute(&mut *tx)
@@ -425,9 +430,11 @@ async fn describe(
 /// The maps, tabs included, that know of a structure through this character's items.
 async fn maps_told_by(pool: &PgPool, character_id: i64) -> sqlx::Result<Vec<i64>> {
     sqlx::query_scalar!(
-        r#"select distinct m.id as "id!" from map_structure_seeds s
-           join maps m on coalesce(m.parent_id, m.id) = s.map_id
-           where s.character_id = $1"#,
+        r#"select m.id as "id!" from maps m
+           where exists (select 1 from map_structure_seeds s
+                         where s.character_id = $1 and s.map_id = coalesce(m.parent_id, m.id))
+              or exists (select 1 from map_asset_sharers sh
+                         where sh.character_id = $1 and sh.map_id = coalesce(m.parent_id, m.id))"#,
         character_id,
     )
     .fetch_all(pool)

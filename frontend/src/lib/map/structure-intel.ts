@@ -1,5 +1,5 @@
 // What the intel dialog says about a structure the map has written down: what to call it and
-// how sure we are it still stands. Pure, and `now` is an argument, so the tests agree.
+// how sure we are it is still alive. Pure, and `now` is an argument, so the tests agree.
 
 import type { KnownStructure } from '$lib/api/types/KnownStructure';
 import type { PublicListing } from '$lib/api/types/PublicListing';
@@ -87,10 +87,10 @@ export function sightingStatus(sighting: Sighting, now: Date): StructureStatus {
 			const fresh = now.getTime() - new Date(sighting.last_seen_at).getTime() < FRESH_MS;
 			return fresh
 				? {
-						label: 'Standing',
+						label: 'Alive',
 						tone: 'good',
 						at: sighting.last_seen_at,
-						why: 'Items left in it are still there.',
+						why: "An item left in it is still on its owner's asset list, which is read once an hour.",
 					}
 				: {
 						label: 'Last seen',
@@ -120,7 +120,7 @@ export function sightingStatus(sighting: Sighting, now: Date): StructureStatus {
 				label: 'Items taken out',
 				tone: 'muted',
 				at: sighting.missing_at,
-				why: 'The items in it were moved elsewhere, so nothing vouches for it any more.',
+				why: 'The items in it were moved elsewhere, so nothing says whether it is alive any more.',
 			};
 	}
 }
@@ -159,7 +159,7 @@ function listingStatus(
 	const missing = sighting?.missing_at;
 	if (missing && new Date(missing).getTime() > new Date(at).getTime() - LIST_AGE_MS) return null;
 	return {
-		label: 'Standing',
+		label: 'Alive',
 		tone: 'good',
 		at,
 		why: "It is on EVE's list of public structures.",
@@ -190,15 +190,17 @@ export function structureStatus(
 			tone: 'muted',
 			at: null,
 			why:
-				'None of your items have been seen in it yet. Leave one there and it shows up ' +
-				'within about an hour, if your character has granted Assets.',
+				'None of your items have been seen in it yet. Once you leave one there, it takes up ' +
+				'to about an hour to notice.',
 		};
 	}
 	return {
 		label: 'Unconfirmed',
 		tone: 'muted',
 		at: null,
-		why: 'Nothing checks whether it is still there: nobody shares items they have in it.',
+		why:
+			'Nothing tells us whether it is still there. An item left in it would, and nobody who ' +
+			'shares with this map has one there.',
 	};
 }
 
@@ -221,7 +223,7 @@ export const CORPORATION_SOURCE: StructureSource = {
 
 const list = (words: string[]) => new Intl.ListFormat('en', { type: 'conjunction' }).format(words);
 
-/** Everything the map goes by, what vouches for the structure first. */
+/** Everything the map goes by, what says it is alive first. */
 export function structureSources(structure: KnownStructure): StructureSource[] {
 	const { sighting, listing, facts, fields } = structure;
 	const sources: StructureSource[] = [];
@@ -232,7 +234,7 @@ export function structureSources(structure: KnownStructure): StructureSource[] {
 			label: 'Items',
 			says:
 				`${pilots} of members left items in it. EVE is asked for their asset lists once an ` +
-				'hour, and items stay on them for as long as the structure stands.',
+				'hour, and items stay on them for as long as the structure exists.',
 			at: sighting.last_seen_at,
 		});
 	}
@@ -281,7 +283,7 @@ export function shortName(name: string, system: string | null | undefined): stri
 
 /** One line of the structures table, whichever list it is from. */
 export interface StructureRow {
-	pick: { kind: 'known' | 'corporation' | 'mine' | 'public'; id: number };
+	pick: { kind: 'known' | 'shared' | 'corporation' | 'mine' | 'public'; id: number };
 	typeId: number | null;
 	typeName: string | null;
 	name: string | null;

@@ -10,16 +10,16 @@ The **Structures** card has two lists, switched in its header. It remembers whic
 
 Every structure known in the system you have selected: what the map has written down, what
 members' corporations own there, where you left items yourself, and the ones EVE lists as
-public. Each shows its owner, whether it still stands and where that is known from.
+public. Each shows its owner, whether it is still alive and where that is known from.
 
 - **Click** one to read about it and edit it in the Intel dialog.
-- **The plus on a row** adds one to the map that it does not have yet. A structure marked **Only you** is one you have items in, and nobody else sees it until you add it.
-- **Right-click** one to mark it as gone, remove it from the map, or let your items vouch for it.
+- **The plus on a row** adds one to the map that it does not have yet. A structure marked **Only you** is one you have items in, and nobody else sees it until you add it or [share all of yours](#sharing-is-yours-to-turn-on).
+- **Right-click** one to mark it as gone, remove it from the map, or watch it with your own items.
 - **The plus in the header** writes one down by hand, in the selected system.
 - **Paste a structure's link** from EVE's chat anywhere on the map, and the form opens with it filled in.
 
 [Looking things up](/documentation/intel/looking-things-up) has more on how the map knows
-that a structure still stands.
+that a structure is still alive, and how to watch one by leaving an item in it.
 
 ## Ours
 
@@ -34,9 +34,11 @@ corporation or attacker) and three switches to hide attacks, fuel or routine cha
 
 ## Sharing is yours to turn on
 
-Nothing is shared by default. Each member decides, per map, with **Share my structures with
-this map** (the button in the card's header under **Ours**, or Settings, Mapping). Turn it off and the map
-forgets what it knew through you.
+Nothing is shared by default. Each member decides, per map, with two switches behind the
+share button in the card's header, or in Settings, Mapping:
+
+- **Share my corporations' structures**: attacks and fuel, the list under **Ours**. Turn it off and the map forgets what it knew through you.
+- **Share the structures I have items in**: every structure you left something in, whoever owns it, and whether it is still alive. New ones show up by themselves, and so does one you only just docked a ship in, until you undock. Nobody sees whose items they are, or what. Turn it off and they leave the map again, except the ones somebody has written about or you added yourself.
 
 This matters because access to a map is given, not asked for: anyone can add your
 corporation to their map. Until you turn sharing on for that map, it sees nothing of yours.
@@ -45,7 +47,7 @@ Only members and above see the card's contents. Viewers and share links do not.
 
 ## What is read
 
-Sharing reads with each of your characters that granted one of two optional permissions,
+Your items are read with the **Assets** permission. Sharing your corporations' structures reads with each of your characters that granted one of two optional permissions,
 from [the characters settings page](/documentation/getting-started/connecting-your-character):
 
 | Permission                 | What the map gets                                                              |
@@ -83,7 +85,7 @@ hour, and needs the **Corporation structures** permission.
 
 ## Other people's structures
 
-Enemy structures, and how to tell that one still stands, are in the Intel dialog under
+Enemy structures, and how to tell that one is still alive, are in the Intel dialog under
 [Structures](/documentation/intel/looking-things-up).
 
 ## Alerts

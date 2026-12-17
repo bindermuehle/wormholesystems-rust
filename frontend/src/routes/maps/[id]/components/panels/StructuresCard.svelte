@@ -28,7 +28,12 @@
 	import * as Tooltip from '$lib/components/ui/tooltip';
 	import { Switch } from '$lib/components/ui/switch';
 	import * as Tabs from '$lib/components/ui/tabs';
-	import { CORPORATION_STRUCTURES_SCOPE, NOTIFICATIONS_SCOPE, scopeMeta } from '$lib/esi/scopes';
+	import {
+		ASSETS_SCOPE,
+		CORPORATION_STRUCTURES_SCOPE,
+		NOTIFICATIONS_SCOPE,
+		scopeMeta,
+	} from '$lib/esi/scopes';
 	import { timeAgo, timeAgoShort, utcShort } from '$lib/format';
 	import { parseStructureLink } from '$lib/map/structure-intel';
 	import {
@@ -54,6 +59,7 @@
 	import { clearHover, hoverSystem } from '../../state/map-hover';
 	import type { MapState } from '../../state/map-state.svelte';
 	import { routeBatch } from '../../state/route-batch.svelte';
+	import AssetSharing from '../intel/AssetSharing.svelte';
 	import SystemMenu from '../system-menu/SystemMenu.svelte';
 	import SystemName from '../system-menu/SystemName.svelte';
 	import SystemMenuButton from '../system-menu/SystemMenuButton.svelte';
@@ -136,6 +142,7 @@
 		return map.systems.all.find((s) => solarSystemId(s) === id)?.alias ?? null;
 	}
 	const sharing = $derived(map.userSettings?.structures_shared ?? false);
+	const sharingAny = $derived(sharing || (map.userSettings?.asset_structures_shared ?? false));
 
 	const DAY_MS = 24 * 60 * 60 * 1000;
 	/** Attacks in the last day: the number worth a glance at the header. */
@@ -147,12 +154,11 @@
 		).length,
 	);
 
-	// The two permissions sharing reads with, for whoever is deciding whether to turn it on.
+	// The permissions sharing reads with, for whoever is deciding whether to turn it on.
 	const scopesQuery = createQuery(() => ({ ...q.myScopes(), enabled: map.signedIn }));
-	const PERMISSIONS = [NOTIFICATIONS_SCOPE, CORPORATION_STRUCTURES_SCOPE].map((scope) => ({
-		scope,
-		name: scopeMeta(scope)?.name ?? scope,
-	}));
+	const permission = (scope: string) => ({ scope, name: scopeMeta(scope)?.name ?? scope });
+	const PERMISSIONS = [NOTIFICATIONS_SCOPE, CORPORATION_STRUCTURES_SCOPE].map(permission);
+	const ASSETS = permission(ASSETS_SCOPE);
 	const granted = $derived(
 		new Set((scopesQuery.data ?? []).filter((s) => s.granted).map((s) => s.scope)),
 	);
@@ -200,6 +206,27 @@
 </script>
 
 <svelte:window onpastecapture={onpaste} />
+
+<!-- A permission sharing reads with, and whether there is one. -->
+{#snippet permit(permission: { scope: string; name: string })}
+	<span class="flex items-center justify-between gap-3 text-xs">
+		{permission.name}
+		{#if granted.has(permission.scope)}
+			<span class="flex items-center gap-1 text-[11px] text-emerald-500">
+				<CheckCircleIcon class="size-3" />
+				Granted
+			</span>
+		{:else}
+			<a
+				href="/settings/characters"
+				class="text-[11px] text-amber-500 underline"
+				data-testid="structures-grant"
+			>
+				Grant
+			</a>
+		{/if}
+	</span>
+{/snippet}
 
 <!-- The column titles over one of the two lists. -->
 {#snippet heading(title: string, last: string, read: string | null)}
@@ -392,7 +419,7 @@
 				</div>
 			{/if}
 			{#if view === 'ours'}<RouteOriginBadge {map} />{/if}
-			{#if map.canWrite && view === 'ours'}
+			{#if map.canWrite}
 				<Popover.Root>
 					<Popover.Trigger>
 						{#snippet child({ props })}
@@ -400,7 +427,7 @@
 								{...props}
 								variant="ghost"
 								size="icon"
-								class={cn('size-6', sharing ? 'text-emerald-400' : 'text-muted-foreground/50')}
+								class={cn('size-6', sharingAny ? 'text-emerald-400' : 'text-muted-foreground/50')}
 								aria-label="Structure sharing"
 								data-testid="structures-sharing"
 							>
@@ -412,7 +439,7 @@
 						<div class="flex flex-col gap-3">
 							<label class="flex items-start justify-between gap-3" for="structures-shared">
 								<span class="flex flex-col gap-0.5">
-									<span class="text-xs font-medium">Share my structures with this map</span>
+									<span class="text-xs font-medium">Share my corporations' structures</span>
 									<span class="text-[11px] text-muted-foreground">
 										Members of this map see attacks on your corporations' structures and how long
 										their fuel lasts, and the map's Discord alerts can announce them. Off by
@@ -431,24 +458,12 @@
 									Read with each of your characters that granted these:
 								</span>
 								{#each PERMISSIONS as permission (permission.scope)}
-									<span class="flex items-center justify-between gap-3 text-xs">
-										{permission.name}
-										{#if granted.has(permission.scope)}
-											<span class="flex items-center gap-1 text-[11px] text-emerald-500">
-												<CheckCircleIcon class="size-3" />
-												Granted
-											</span>
-										{:else}
-											<a
-												href="/settings/characters"
-												class="text-[11px] text-amber-500 underline"
-												data-testid="structures-grant"
-											>
-												Grant
-											</a>
-										{/if}
-									</span>
+									{@render permit(permission)}
 								{/each}
+							</div>
+							<div class="flex flex-col gap-1.5 border-t pt-3">
+								<AssetSharing {map} />
+								{@render permit(ASSETS)}
 							</div>
 						</div>
 					</Popover.Content>

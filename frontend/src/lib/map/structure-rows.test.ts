@@ -12,7 +12,7 @@ const system = { id: HERE, name: 'J122515' };
 
 describe('rowsInSystem', () => {
 	it('has every structure once, as whoever knows most has it', () => {
-		const known = (id: number, structure_id: number | null, where = system) => ({
+		const known = (id: number | null, structure_id: number | null, where = system) => ({
 			id,
 			structure_id,
 			system: where,
@@ -24,12 +24,17 @@ describe('rowsInSystem', () => {
 			facts: { name: null },
 		});
 		const lists = {
-			known: [known(1, 100), known(2, null), known(3, 101, { id: 30000142, name: 'Jita' })],
+			known: [
+				known(1, 100),
+				known(2, null),
+				known(3, 101, { id: 30000142, name: 'Jita' }),
+				known(null, 500),
+			],
 			shared: [
 				{ structure_id: 100, solar_system_id: HERE },
 				{ structure_id: 200, solar_system_id: HERE },
 			],
-			mine: [100, 200, 300].map((structure_id) => ({
+			mine: [100, 200, 300, 500].map((structure_id) => ({
 				structure_id,
 				system,
 				sighting: { state: 'standing', last_seen_at: now.toISOString(), missing_at: null },
@@ -53,6 +58,7 @@ describe('rowsInSystem', () => {
 		expect(rows.map((r) => [r.pick.kind, r.pick.id])).toEqual([
 			['known', 1],
 			['known', 2],
+			['shared', 500],
 			['corporation', 200],
 			['mine', 300],
 			['public', 400],

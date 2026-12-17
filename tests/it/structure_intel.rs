@@ -20,8 +20,9 @@ use wormholesystems::esi::{EsiClient, Token, TokenCache, TokenStore};
 use wormholesystems::maps::history::{MapIdBody, undo};
 use wormholesystems::maps::structure_intel::{
     PublicQuery, RemoveMapStructure, SightingState, StructureFields, UpdateMapStructure, add,
-    add_linked, add_public, list, mine, public, seed, unseed,
+    add_linked, add_public, list, mine, public, seed, unseed, write_shared,
 };
+use wormholesystems::maps::user_settings::{self, UpdateMapUserSettings};
 use wormholesystems::maps::{Actor, MapError, Role, run};
 use wormholesystems::organizations::{OrganizationKind, OrganizationRef};
 
@@ -381,7 +382,10 @@ async fn one_written_down_by_hand_is_edited_removed_and_put_back() {
         .await
         .unwrap();
     let back = list(&pool, w.map_id, w.owner.user_id).await.unwrap();
-    assert_eq!((back[0].id, back[0].updated_at), (id, after[0].updated_at));
+    assert_eq!(
+        (back[0].id, back[0].updated_at),
+        (Some(id), after[0].updated_at)
+    );
 }
 
 #[tokio::test]
@@ -664,4 +668,111 @@ async fn a_public_structure_is_everybodys_to_know() {
     let seen = list(&pool, w.map_id, w.owner.user_id).await.unwrap();
     assert_eq!(seen[0].facts.name.as_deref(), Some("Jita - Open House"));
     assert!(!seen[0].listing.as_ref().unwrap().listed);
+}
+
+async fn share_all(pool: &PgPool, map_id: i64, actor: Actor, shared: Option<bool>) {
+    let body = UpdateMapUserSettings {
+        asset_structures_shared: shared,
+        ..Default::default()
+    };
+    user_settings::update(pool, map_id, actor.user_id, &body)
+        .await
+        .expect("update settings");
+}
+
+#[tokio::test]
+async fn a_pilot_can_share_every_structure_with_their_items() {
+    let (pool, _db) = common::db::fresh().await;
+    let w = world(&pool).await;
+    let member = member_with_role(&pool, w.owner, w.map_id, 1002, 2001, Role::Member).await;
+    grant(&pool, member.character_id, &[ASSETS, NAMES]).await;
+    let pages: Pages = Arc::default();
+    set(&pages, vec![json!([item(ITEM, STRUCTURE, "Hangar")])]);
+    pass(&pool, &pages).await;
+    let seen = async || list(&pool, w.map_id, w.owner.user_id).await.unwrap();
+
+    share_all(&pool, w.map_id, member, Some(true)).await;
+    let all = seen().await;
+    assert_eq!(all.len(), 1);
+    assert_eq!((all[0].id, all[0].structure_id), (None, Some(STRUCTURE)));
+    assert_eq!(all[0].facts.name.as_deref(), Some("Jita - Evil Lair"));
+    assert_eq!(all[0].system.as_ref().unwrap().name, "Jita");
+    assert!(!all[0].shared_by_me);
+    let own = mine(&pool, w.map_id, member.user_id).await.unwrap();
+    assert!(own.structures[0].shared);
+
+    // One found later is there by itself, and one only docked in leaves again.
+    set(
+        &pages,
+        vec![json!([
+            item(ITEM, STRUCTURE, "Hangar"),
+            item(OTHER, LOCKED, "Hangar")
+        ])],
+    );
+    pass(&pool, &pages).await;
+    assert_eq!(seen().await.len(), 2);
+    set(
+        &pages,
+        vec![json!([
+            item(ITEM, STRUCTURE, "Hangar"),
+            item(OTHER, 60_003_760, "Hangar")
+        ])],
+    );
+    pass(&pool, &pages).await;
+    assert_eq!(seen().await.len(), 1);
+
+    // Without access, or with the switch off, the map knows nothing of it.
+    sqlx::query("update map_access set expires_at = now() where subject_id = $1")
+        .bind(member.character_id)
+        .execute(&pool)
+        .await
+        .expect("expire access");
+    assert!(seen().await.is_empty());
+    sqlx::query("update map_access set expires_at = null where subject_id = $1")
+        .bind(member.character_id)
+        .execute(&pool)
+        .await
+        .expect("restore access");
+    assert_eq!(seen().await.len(), 1);
+    share_all(&pool, w.map_id, member, Some(false)).await;
+    assert!(seen().await.is_empty());
+}
+
+#[tokio::test]
+async fn what_is_written_about_a_shared_structure_stays() {
+    let (pool, _db) = common::db::fresh().await;
+    let w = world(&pool).await;
+    let member = member_with_role(&pool, w.owner, w.map_id, 1002, 2001, Role::Member).await;
+    let viewer = member_with_role(&pool, w.owner, w.map_id, 1003, 2001, Role::Viewer).await;
+    grant(&pool, member.character_id, &[ASSETS, NAMES]).await;
+    grant(&pool, w.owner.character_id, &[ASSETS]).await;
+    let pages: Pages = Arc::default();
+    set(&pages, vec![json!([item(ITEM, STRUCTURE, "Hangar")])]);
+    pass(&pool, &pages).await;
+    let notes = || StructureFields {
+        name: Some("Jita - Evil Lair".into()),
+        notes: Some("Timer at downtime".into()),
+        ..Default::default()
+    };
+    let write = async |actor| write_shared(&pool, actor, w.map_id, STRUCTURE, notes()).await;
+
+    // Not before somebody shares it, and not by a viewer.
+    assert!(matches!(write(w.owner).await, Err(MapError::NotFound)));
+    share_all(&pool, w.map_id, member, Some(true)).await;
+    assert!(matches!(write(viewer).await, Err(MapError::Forbidden)));
+    let id = write(w.owner).await.unwrap();
+    assert!(matches!(write(w.owner).await, Err(MapError::Conflict(_))));
+
+    let seen = list(&pool, w.map_id, w.owner.user_id).await.unwrap();
+    assert_eq!((seen.len(), seen[0].id), (1, Some(id)));
+    // EVE's name is left to EVE, and the writer's own items are still theirs alone.
+    assert_eq!(seen[0].fields.name, None);
+    assert!(!seen[0].shared_by_me);
+    assert_eq!(seen[0].sighting.as_ref().map(|s| s.characters), Some(1));
+
+    share_all(&pool, w.map_id, member, Some(false)).await;
+    let seen = list(&pool, w.map_id, w.owner.user_id).await.unwrap();
+    assert_eq!(seen[0].facts.name.as_deref(), Some("Jita - Evil Lair"));
+    assert_eq!(seen[0].fields.notes.as_deref(), Some("Timer at downtime"));
+    assert!(seen[0].sighting.is_none());
 }

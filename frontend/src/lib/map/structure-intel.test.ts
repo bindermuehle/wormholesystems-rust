@@ -31,8 +31,8 @@ const label = (
 ) => structureStatus({ sighting, gone_at, shared_by_me, listing }, now).label;
 
 describe('structureStatus', () => {
-	it('only vouches for a structure while the items in it are being read', () => {
-		expect(label(seen('standing', '2026-12-16T19:10:00Z'))).toBe('Standing');
+	it('only calls a structure alive while the items in it are being read', () => {
+		expect(label(seen('standing', '2026-12-16T19:10:00Z'))).toBe('Alive');
 		expect(label(seen('standing', '2026-12-14T19:10:00Z'))).toBe('Last seen');
 		expect(label(null)).toBe('Unconfirmed');
 		expect(label(null, null, true)).toBe('Waiting');
@@ -48,10 +48,10 @@ describe('structureStatus', () => {
 	it('goes by the public list where the items say nothing newer', () => {
 		const listed = { listed: true, listed_at: '2026-12-16T19:45:00Z' };
 		const last = '2026-12-16T18:30:00Z';
-		expect(label(null, null, false, listed)).toBe('Standing');
+		expect(label(null, null, false, listed)).toBe('Alive');
 		expect(label(seen('moved', last), null, false, listed)).toBe('Items taken out');
 		const later = { ...seen('vanished', last), missing_at: '2026-12-16T18:40:00Z' };
-		expect(label(later, null, false, listed)).toBe('Standing');
+		expect(label(later, null, false, listed)).toBe('Alive');
 		expect(label(null, null, false, { ...listed, listed: false })).toBe('Unlisted');
 		expect(label(null, null, false, { ...listed, listed_at: '2026-12-15T00:00:00Z' })).toBe(
 			'Last seen',

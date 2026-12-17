@@ -13,13 +13,15 @@
 
 	let { map, structure, now }: { map: MapState; structure: AssetStructure; now: Date } = $props();
 
-	const onMap = $derived(structure.shared && structure.map_structure_id !== null);
+	const onMap = $derived(structure.shared);
 	const missing = $derived(missingFacts(structure));
 	let adding = $state(false);
 
-	function open(id: number) {
+	/** Without an entry it is there because all of the viewer's are shared. */
+	function open(id: number | null) {
 		map.intel.structures = { term: '', view: 'map' };
-		map.intel.structure = { kind: 'known', id };
+		map.intel.structure =
+			id === null ? { kind: 'shared', id: structure.structure_id } : { kind: 'known', id };
 	}
 
 	async function add() {
@@ -42,7 +44,7 @@
 			<Button
 				variant="outline"
 				size="sm"
-				onclick={() => structure.map_structure_id !== null && open(structure.map_structure_id)}
+				onclick={() => open(structure.map_structure_id)}
 				data-testid="structure-open"
 			>
 				Open on this map
@@ -50,7 +52,7 @@
 		{:else}
 			<Button size="sm" disabled={adding} onclick={add} data-testid="structure-share">
 				<PlusIcon />
-				{structure.map_structure_id === null ? 'Add to this map' : 'Vouch for it on this map'}
+				{structure.map_structure_id === null ? 'Add to this map' : 'Watch it for this map'}
 			</Button>
 		{/if}
 	</StructureHeader>
@@ -83,7 +85,7 @@
 
 	<p class="text-muted-foreground">
 		{onMap
-			? 'Members of this map see whether it still stands, not whose items say so.'
-			: 'Only you see this. Adding it tells the members of this map that it exists and whether it still stands, not whose items say so.'}
+			? 'Members of this map see whether it is still alive, not whose items say so.'
+			: 'Only you see this. Adding it tells the members of this map that it exists and whether it is still alive, not whose items say so.'}
 	</p>
 </div>

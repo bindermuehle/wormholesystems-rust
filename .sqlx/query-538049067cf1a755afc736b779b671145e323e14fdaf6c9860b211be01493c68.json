@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select tracking_allowed, structures_shared, show_threat_level,\n                  compact_signature_list,\n                  show_statics_first,\n                  route_preference,\n                  security_penalty,\n                  route_allow_time_status,\n                  route_allow_mass_status,\n                  route_use_evescout,\n                  route_use_wormholes,\n                  route_min_size,\n                  prompt_for_signature, preselect_signature, suggest_alias, copy_bookmark,\n                  track_capsules,\n                  follow_character, tracked_character_ids,\n                  killmail_filter,\n                  is_archived,\n                  (introduction_confirmed_at is not null) as \"introduction_confirmed!\",\n                  hidden_panels, layout_breakpoints,\n                  layout_override, is_pinned,\n                  background_image_path,\n                  background_image_mode\n           from map_user_settings where map_id = $1 and user_id = $2",
+  "query": "select tracking_allowed, structures_shared, asset_structures_shared, show_threat_level,\n                  compact_signature_list,\n                  show_statics_first,\n                  route_preference,\n                  security_penalty,\n                  route_allow_time_status,\n                  route_allow_mass_status,\n                  route_use_evescout,\n                  route_use_wormholes,\n                  route_min_size,\n                  prompt_for_signature, preselect_signature, suggest_alias, copy_bookmark,\n                  track_capsules,\n                  follow_character, tracked_character_ids,\n                  killmail_filter,\n                  is_archived,\n                  (introduction_confirmed_at is not null) as \"introduction_confirmed!\",\n                  hidden_panels, layout_breakpoints,\n                  layout_override, is_pinned,\n                  background_image_path,\n                  background_image_mode\n           from map_user_settings where map_id = $1 and user_id = $2",
   "describe": {
     "columns": [
       {
@@ -27,6 +27,17 @@
       },
       {
         "ordinal": 2,
+        "name": "asset_structures_shared",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "map_user_settings",
+            "name": "asset_structures_shared"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
         "name": "show_threat_level",
         "type_info": "Bool",
         "origin": {
@@ -37,7 +48,7 @@
         }
       },
       {
-        "ordinal": 3,
+        "ordinal": 4,
         "name": "compact_signature_list",
         "type_info": "Bool",
         "origin": {
@@ -48,7 +59,7 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 5,
         "name": "show_statics_first",
         "type_info": "Bool",
         "origin": {
@@ -59,7 +70,7 @@
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "route_preference",
         "type_info": {
           "Custom": {
@@ -81,7 +92,7 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "security_penalty",
         "type_info": "Int4",
         "origin": {
@@ -92,7 +103,7 @@
         }
       },
       {
-        "ordinal": 7,
+        "ordinal": 8,
         "name": "route_allow_time_status",
         "type_info": {
           "Custom": {
@@ -115,7 +126,7 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "route_allow_mass_status",
         "type_info": {
           "Custom": {
@@ -137,7 +148,7 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 10,
         "name": "route_use_evescout",
         "type_info": "Bool",
         "origin": {
@@ -148,7 +159,7 @@
         }
       },
       {
-        "ordinal": 10,
+        "ordinal": 11,
         "name": "route_use_wormholes",
         "type_info": "Bool",
         "origin": {
@@ -159,7 +170,7 @@
         }
       },
       {
-        "ordinal": 11,
+        "ordinal": 12,
         "name": "route_min_size",
         "type_info": {
           "Custom": {
@@ -182,7 +193,7 @@
         }
       },
       {
-        "ordinal": 12,
+        "ordinal": 13,
         "name": "prompt_for_signature",
         "type_info": "Bool",
         "origin": {
@@ -193,7 +204,7 @@
         }
       },
       {
-        "ordinal": 13,
+        "ordinal": 14,
         "name": "preselect_signature",
         "type_info": "Bool",
         "origin": {
@@ -204,7 +215,7 @@
         }
       },
       {
-        "ordinal": 14,
+        "ordinal": 15,
         "name": "suggest_alias",
         "type_info": "Bool",
         "origin": {
@@ -215,7 +226,7 @@
         }
       },
       {
-        "ordinal": 15,
+        "ordinal": 16,
         "name": "copy_bookmark",
         "type_info": "Bool",
         "origin": {
@@ -226,7 +237,7 @@
         }
       },
       {
-        "ordinal": 16,
+        "ordinal": 17,
         "name": "track_capsules",
         "type_info": "Bool",
         "origin": {
@@ -237,7 +248,7 @@
         }
       },
       {
-        "ordinal": 17,
+        "ordinal": 18,
         "name": "follow_character",
         "type_info": "Bool",
         "origin": {
@@ -248,7 +259,7 @@
         }
       },
       {
-        "ordinal": 18,
+        "ordinal": 19,
         "name": "tracked_character_ids",
         "type_info": "Int8Array",
         "origin": {
@@ -259,7 +270,7 @@
         }
       },
       {
-        "ordinal": 19,
+        "ordinal": 20,
         "name": "killmail_filter",
         "type_info": {
           "Custom": {
@@ -282,7 +293,7 @@
         }
       },
       {
-        "ordinal": 20,
+        "ordinal": 21,
         "name": "is_archived",
         "type_info": "Bool",
         "origin": {
@@ -293,13 +304,13 @@
         }
       },
       {
-        "ordinal": 21,
+        "ordinal": 22,
         "name": "introduction_confirmed!",
         "type_info": "Bool",
         "origin": "Expression"
       },
       {
-        "ordinal": 22,
+        "ordinal": 23,
         "name": "hidden_panels",
         "type_info": "TextArray",
         "origin": {
@@ -310,7 +321,7 @@
         }
       },
       {
-        "ordinal": 23,
+        "ordinal": 24,
         "name": "layout_breakpoints",
         "type_info": "Jsonb",
         "origin": {
@@ -321,7 +332,7 @@
         }
       },
       {
-        "ordinal": 24,
+        "ordinal": 25,
         "name": "layout_override",
         "type_info": {
           "Custom": {
@@ -342,7 +353,7 @@
         }
       },
       {
-        "ordinal": 25,
+        "ordinal": 26,
         "name": "is_pinned",
         "type_info": "Bool",
         "origin": {
@@ -353,7 +364,7 @@
         }
       },
       {
-        "ordinal": 26,
+        "ordinal": 27,
         "name": "background_image_path",
         "type_info": "Text",
         "origin": {
@@ -364,7 +375,7 @@
         }
       },
       {
-        "ordinal": 27,
+        "ordinal": 28,
         "name": "background_image_mode",
         "type_info": {
           "Custom": {
@@ -413,6 +424,7 @@
       false,
       false,
       false,
+      false,
       null,
       false,
       true,
@@ -422,5 +434,5 @@
       false
     ]
   },
-  "hash": "9ad7c1671b378176768260c42146c8a9f1c1dd25afd1cd461d3876ca93876dfa"
+  "hash": "538049067cf1a755afc736b779b671145e323e14fdaf6c9860b211be01493c68"
 }

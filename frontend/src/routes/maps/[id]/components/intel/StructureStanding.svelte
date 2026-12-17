@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Whether a structure still stands, since when, and what that rests on.
+	// Whether a structure is still alive, since when, and what that rests on.
 	import type { Sighting } from '$lib/api/types/Sighting';
 	import { timeAgo } from '$lib/format';
 	import { TONE_CLASS, type StructureStatus } from '$lib/map/structure-intel';

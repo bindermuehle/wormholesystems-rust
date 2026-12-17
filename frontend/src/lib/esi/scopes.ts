@@ -105,8 +105,8 @@ export const OPTIONAL_SCOPES: EsiScope[] = [
 		blurb: 'Finds the structures you have items in, and notices when one is gone.',
 		body:
 			'Where you have items. Leave one in a structure, an enemy one too, and it shows the ' +
-			'structure still stands. Only which structures is kept, never what you own, and only ' +
-			'you see the list until you add a structure to a map.',
+			'structure is still alive. Only which structures is kept, never what you own, and only ' +
+			'you see the list until you share it with a map.',
 		icon: PackageIcon,
 	},
 	{
@@ -124,4 +124,10 @@ export const OPTIONAL_SCOPES: EsiScope[] = [
 
 export function scopeMeta(scope: string): EsiScope | undefined {
 	return [...ESI_SCOPES, ...OPTIONAL_SCOPES].find((s) => s.scope === scope);
+}
+
+/** Grant what reading one's items takes, and come back to the map. */
+export function assetGrantUrl(mapId: number): string {
+	const scopes = encodeURIComponent([ASSETS_SCOPE, STRUCTURES_SCOPE].join(','));
+	return `/auth/login?scopes=${scopes}&return_to=${encodeURIComponent(`/maps/${mapId}`)}`;
 }

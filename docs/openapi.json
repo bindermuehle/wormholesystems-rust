@@ -4149,7 +4149,7 @@
         "tags": [
           "structures"
         ],
-        "summary": "`GET /api/maps/{id}/structure-intel`: every structure the map has written down, latest\nchange first. Member+, like the rest of its intel.",
+        "summary": "`GET /api/maps/{id}/structure-intel`: every structure the map has written down or\nis told of by members who share all of theirs, latest change first. Member+, like the rest of its intel.",
         "operationId": "list_structure_intel",
         "parameters": [
           {
@@ -4597,6 +4597,83 @@
         "responses": {
           "200": {
             "description": "Done; the body is `null`"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/maps/{id}/structure-intel/shared/{structure_id}": {
+      "put": {
+        "tags": [
+          "structures"
+        ],
+        "summary": "`PUT /api/maps/{id}/structure-intel/shared/{structure_id}`: write something about a\nstructure the map only has because members share all of theirs, and get its entry's id back.\nA 409 when somebody else just did. Member+, and undoable.",
+        "operationId": "write_shared_structure",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The map",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "structure_id",
+            "in": "path",
+            "description": "EVE's id of the structure",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StructureFields"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              }
+            }
           },
           "400": {
             "$ref": "#/components/responses/BadRequest"
@@ -8917,7 +8994,7 @@
           },
           "shared": {
             "type": "boolean",
-            "description": "Whether this map has been told."
+            "description": "Whether it is on this map's list through the viewer, by itself or with all of theirs."
           },
           "sighting": {
             "$ref": "#/components/schemas/Sighting"
@@ -10121,9 +10198,8 @@
       },
       "KnownStructure": {
         "type": "object",
-        "description": "A structure the map has written down.",
+        "description": "A structure the map has written down, or that a member shares along with all of theirs.",
         "required": [
-          "id",
           "friendly",
           "fields",
           "facts",
@@ -10161,8 +10237,12 @@
             "format": "date-time"
           },
           "id": {
-            "type": "integer",
-            "format": "int64"
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Null while nobody has written anything about it: then it is here for as long as\nsomebody shares it, and `structure_id` is set."
           },
           "listing": {
             "oneOf": [
@@ -11916,6 +11996,7 @@
         "required": [
           "tracking_allowed",
           "structures_shared",
+          "asset_structures_shared",
           "show_threat_level",
           "compact_signature_list",
           "show_statics_first",
@@ -11941,6 +12022,10 @@
           "background_image_mode"
         ],
         "properties": {
+          "asset_structures_shared": {
+            "type": "boolean",
+            "description": "Let this map know of every structure this user's characters have items in."
+          },
           "background_image_mode": {
             "$ref": "#/components/schemas/BackgroundMode"
           },
@@ -16081,6 +16166,12 @@
         "type": "object",
         "description": "Partial update of [`MapUserSettings`]; absent fields stay unchanged.",
         "properties": {
+          "asset_structures_shared": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "background_image_mode": {
             "oneOf": [
               {

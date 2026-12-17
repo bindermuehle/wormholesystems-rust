@@ -263,8 +263,8 @@ adds nothing, whatever a director of the same corporation shares elsewhere.
 
 ## Asset watch
 
-Reads which player structures pilots have items in, so a map can tell whether one still
-stands (`src/asset_watch.rs`). An item left in a structure stays on its owner's asset list
+Reads which player structures pilots have items in, so a map can tell whether one is still
+alive (`src/asset_watch.rs`). An item left in a structure stays on its owner's asset list
 for as long as the structure does, whether or not they may still dock.
 
 **Who is read.** Every character with a user whose working token has
@@ -284,14 +284,16 @@ since a ship that undocked and was lost looks the same.
 
 - It is the whole list or nothing. A page that fails, or a list longer than
   `MAX_PAGES`, changes nothing: half a list would read as structures lost.
-- The rows are their pilot's alone until they tell a map (`map_structure_seeds`). A map then
+- The rows are their pilot's alone until they tell a map, about one (`map_structure_seeds`) or
+  all of them (`map_user_settings.asset_structures_shared`). A map then
   sees the sighting, never whose items it comes from, and only while that user has access.
 - What a structure is gets asked with the same character's token, if it has
   `esi-universe.read_structures.v1`, and again after a week. Being refused is normal, and
   tried again later. The answer is kept for that character and the maps they told
   (`map_structure_facts`), and is never taken from what another pilot was told.
-- Items moved out of a structure no map was told about are forgotten at once, or every
-  station call in a ship would be remembered.
+- Items moved out of a structure are forgotten at once, or every station call in a ship
+  would be remembered. Unless a map was told about that one, or has written something about
+  one its pilot shares with all of theirs.
 - Each read publishes `structures_changed` to the maps the character has told.
 
 ## Discord alerts

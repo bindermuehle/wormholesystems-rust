@@ -1,15 +1,15 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select sd.structure_id, a.last_seen_at as \"last_seen_at?\", a.missing_at as \"missing_at?\",\n                  a.missing as \"missing?\", coalesce(c.user_id = $2, false) as \"mine!\"\n           from map_structure_seeds sd\n           left join asset_structures a on a.structure_id = sd.structure_id\n                                       and a.character_id = sd.character_id\n           join characters c on c.id = sd.character_id\n           -- Someone who lost access stops telling the map anything.\n           join map_user_roles r on r.map_id = sd.map_id and r.user_id = c.user_id\n           where sd.map_id = map_root($1)",
+  "query": "select w.structure_id as \"structure_id!\", a.last_seen_at as \"last_seen_at?\",\n                  a.missing_at as \"missing_at?\", a.missing as \"missing?\",\n                  coalesce(w.user_id = $2, false) as \"mine!\"\n           from map_structure_watchers w\n           left join asset_structures a on a.structure_id = w.structure_id\n                                       and a.character_id = w.character_id\n           where w.map_id = map_root($1)",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "structure_id",
+        "name": "structure_id!",
         "type_info": "Int8",
         "origin": {
           "Table": {
-            "table": "map_structure_seeds",
+            "table": "map_structure_watchers",
             "name": "structure_id"
           }
         }
@@ -61,12 +61,12 @@
       ]
     },
     "nullable": [
-      false,
       true,
+      false,
       true,
       true,
       null
     ]
   },
-  "hash": "44f334f29e87b95f036ac1ab3d63df36dc59afae272bde0bcaa17e93eafdf421"
+  "hash": "636c503c0f305e93ace6cee7b5c9e77ceeca2f5f570134010f7771667a06491e"
 }

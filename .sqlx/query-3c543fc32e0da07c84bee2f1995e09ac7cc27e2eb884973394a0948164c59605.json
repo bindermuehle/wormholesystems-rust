@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "delete from asset_structures a\n         where a.character_id = $1 and a.missing = 'moved'\n           and not exists (\n               select 1 from map_structure_seeds s\n               where s.character_id = a.character_id and s.structure_id = a.structure_id)\n           and not exists (\n               select 1 from map_asset_sharers sh\n               join map_structures m on m.map_id = sh.map_id\n               where sh.character_id = a.character_id and m.structure_id = a.structure_id)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3c543fc32e0da07c84bee2f1995e09ac7cc27e2eb884973394a0948164c59605"
+}

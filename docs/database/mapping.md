@@ -416,6 +416,12 @@ character about each. A
 them, and can be there before the item is, which is what pasting a link does. It is not part of the history, so nobody's undo shares what its pilot took back, and
 it outlives the `map_structures` row for the same structure.
 
+`map_user_settings.asset_structures_shared` says the same for all of a user's structures at
+once. Nothing is written for those: the view `map_asset_sharers` has the characters it goes
+for, and the map's list reads their `asset_structures` as they are, until a member writes
+something about one and it gets a `map_structures` row and its facts. The view
+`map_structure_watchers` has both kinds of sharing.
+
 ---
 
 ## `map_connection_jumps`

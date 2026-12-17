@@ -9,6 +9,10 @@
 //! Writing is a map command like any other, with an undo. Sharing items is not: whether a
 //! pilot's items speak for a structure is theirs to say and to take back, so it lives in a
 //! table of its own that no undo touches.
+//!
+//! A pilot can also share all of theirs at once (`map_user_settings.asset_structures_shared`).
+//! Nothing is written down for those: they are on the map's list for as long as the pilot
+//! shares them, until a member writes something about one ([`write_shared`]).
 
 use std::collections::{HashMap, HashSet};
 
@@ -458,6 +462,7 @@ pub async fn seed(pool: &PgPool, actor: Actor, map_id: i64, structure_id: i64) -
         return Err(MapError::NotFound);
     }
     learn(pool, map_id, structure_id, actor.user_id, None).await?;
+    keep_shared(pool, map_id, structure_id).await?;
     let entry = async || {
         sqlx::query_scalar!(
             "select id from map_structures where map_id = map_root($1) and structure_id = $2",
@@ -499,6 +504,7 @@ pub async fn add_linked(
     super::access::require_role(pool, map_id, actor.user_id, super::Role::Member).await?;
     check_id(Some(structure_id))?;
     learn(pool, map_id, structure_id, actor.user_id, esi).await?;
+    keep_shared(pool, map_id, structure_id).await?;
     leave_to_esi(pool, map_id, structure_id, &mut fields).await?;
     let existing = sqlx::query_scalar!(
         "select id from map_structures where map_id = map_root($1) and structure_id = $2",
@@ -550,6 +556,39 @@ pub async fn add_public(
         map_id,
         structure_id: Some(structure_id),
         fields: StructureFields::default(),
+    };
+    Ok(i64::try_from(run(pool, actor, cmd).await?).unwrap_or_default())
+}
+
+/// Write something about a structure the map only knows of because members share all of
+/// theirs. The map keeps what it was told about it from then on. Says nothing about the
+/// actor's own items. Member+. Returns the entry's id.
+pub async fn write_shared(
+    pool: &PgPool,
+    actor: Actor,
+    map_id: i64,
+    structure_id: i64,
+    mut fields: StructureFields,
+) -> Result<i64> {
+    super::access::require_role(pool, map_id, actor.user_id, super::Role::Member).await?;
+    let shared = sqlx::query_scalar!(
+        r#"select exists(select 1 from map_asset_sharers sh
+                         join asset_structures a on a.character_id = sh.character_id
+                         where sh.map_id = map_root($1) and a.structure_id = $2) as "shared!""#,
+        map_id,
+        structure_id,
+    )
+    .fetch_one(pool)
+    .await?;
+    if !shared {
+        return Err(MapError::NotFound);
+    }
+    keep_shared(pool, map_id, structure_id).await?;
+    leave_to_esi(pool, map_id, structure_id, &mut fields).await?;
+    let cmd = AddMapStructure {
+        map_id,
+        structure_id: Some(structure_id),
+        fields,
     };
     Ok(i64::try_from(run(pool, actor, cmd).await?).unwrap_or_default())
 }
@@ -638,6 +677,35 @@ async fn learn(
     Ok(())
 }
 
+/// Keep what members who share all of their structures with the map were told about this one,
+/// for an entry that outlasts their sharing.
+async fn keep_shared(pool: &PgPool, map_id: i64, structure_id: i64) -> Result<()> {
+    sqlx::query!(
+        r#"insert into map_structure_facts as f
+               (map_id, structure_id, name, solar_system_id, type_id, owner_corporation_id,
+                described_at)
+           select sh.map_id, a.structure_id, a.name, a.solar_system_id, a.type_id,
+                  a.owner_corporation_id, a.described_at
+           from map_asset_sharers sh
+           join asset_structures a on a.character_id = sh.character_id
+           where sh.map_id = map_root($1) and a.structure_id = $2
+             and a.name is not null and a.described_at is not null
+           order by a.described_at desc
+           limit 1
+           on conflict (map_id, structure_id) do update set
+               name = excluded.name, solar_system_id = excluded.solar_system_id,
+               type_id = excluded.type_id,
+               owner_corporation_id = excluded.owner_corporation_id,
+               described_at = excluded.described_at
+           where excluded.described_at > f.described_at"#,
+        map_id,
+        structure_id,
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
 /// Leave out what only repeats ESI, so that a structure renamed later is not stuck with the
 /// name its link had.
 async fn leave_to_esi(
@@ -700,7 +768,8 @@ pub async fn unseed(pool: &PgPool, actor: Actor, map_id: i64, structure_id: i64)
     announce(pool, map_id).await
 }
 
-async fn announce(pool: &PgPool, map_id: i64) -> Result<()> {
+/// Tell every tab that the structures it shows changed.
+pub(super) async fn announce(pool: &PgPool, map_id: i64) -> Result<()> {
     for map_id in super::tabs::family_ids(pool, map_id).await? {
         crate::realtime::hub().publish(MapEvent::StructuresChanged { map_id });
     }
@@ -802,11 +871,13 @@ pub struct StructureFacts {
     pub public: bool,
 }
 
-/// A structure the map has written down.
+/// A structure the map has written down, or that a member shares along with all of theirs.
 #[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS, utoipa::ToSchema)]
 #[ts(export)]
 pub struct KnownStructure {
-    pub id: i64,
+    /// Null while nobody has written anything about it: then it is here for as long as
+    /// somebody shares it, and `structure_id` is set.
+    pub id: Option<i64>,
     pub structure_id: Option<i64>,
     /// Who owns it, as written by members or else as ESI says.
     pub owner: Option<Organization>,
@@ -834,7 +905,7 @@ pub struct KnownStructure {
 
 /// What pilots let the map know of their items, by structure, and the structures the viewer
 /// is one of those pilots for.
-async fn seeds(
+async fn watchers(
     pool: &PgPool,
     map_id: i64,
     user_id: i64,
@@ -842,15 +913,13 @@ async fn seeds(
     let mut traces: HashMap<i64, Vec<Trace>> = HashMap::new();
     let mut mine = HashSet::new();
     for r in sqlx::query!(
-        r#"select sd.structure_id, a.last_seen_at as "last_seen_at?", a.missing_at as "missing_at?",
-                  a.missing as "missing?", coalesce(c.user_id = $2, false) as "mine!"
-           from map_structure_seeds sd
-           left join asset_structures a on a.structure_id = sd.structure_id
-                                       and a.character_id = sd.character_id
-           join characters c on c.id = sd.character_id
-           -- Someone who lost access stops telling the map anything.
-           join map_user_roles r on r.map_id = sd.map_id and r.user_id = c.user_id
-           where sd.map_id = map_root($1)"#,
+        r#"select w.structure_id as "structure_id!", a.last_seen_at as "last_seen_at?",
+                  a.missing_at as "missing_at?", a.missing as "missing?",
+                  coalesce(w.user_id = $2, false) as "mine!"
+           from map_structure_watchers w
+           left join asset_structures a on a.structure_id = w.structure_id
+                                       and a.character_id = w.character_id
+           where w.map_id = map_root($1)"#,
         map_id,
         user_id,
     )
@@ -924,15 +993,65 @@ fn system_of(
     systems.get(&id?).cloned()
 }
 
-/// Every structure the map has written down, latest change first.
-pub async fn list(pool: &PgPool, map_id: i64, user_id: i64) -> Result<Vec<KnownStructure>> {
-    let rows = sqlx::query!(
-        r#"select m.id, m.structure_id, m.solar_system_id, m.type_id, m.name, m.notes,
+/// A line of [`list`], before what others know is added.
+struct Entry {
+    id: Option<i64>,
+    structure_id: Option<i64>,
+    solar_system_id: Option<i64>,
+    type_id: Option<i64>,
+    name: Option<String>,
+    notes: Option<String>,
+    owner_corporation_id: Option<i64>,
+    owner_alliance_id: Option<i64>,
+    owner_id: Option<i64>,
+    owner: Option<String>,
+    owner_ticker: Option<String>,
+    owner_alliance: Option<i64>,
+    owner_alliance_name: Option<String>,
+    gone_at: Option<DateTime<Utc>>,
+    created_at: DateTime<Utc>,
+    created_by: Option<String>,
+    updated_at: DateTime<Utc>,
+    updated_by: Option<String>,
+    esi_name: Option<String>,
+    esi_system: Option<i64>,
+    esi_type: Option<i64>,
+    esi_at: Option<DateTime<Utc>>,
+    corporation_id: Option<i64>,
+    corporation: Option<String>,
+    alliance_id: Option<i64>,
+    alliance: Option<String>,
+    kind_id: Option<i64>,
+    kind: Option<String>,
+    esi_public: Option<bool>,
+    listed_at: Option<DateTime<Utc>>,
+    listed: Option<bool>,
+}
+
+async fn entries(pool: &PgPool, map_id: i64) -> Result<Vec<Entry>> {
+    Ok(sqlx::query_as!(
+        Entry,
+        r#"with entries as (
+               select id, map_id, structure_id, solar_system_id, type_id, name, notes,
+                      owner_corporation_id, owner_alliance_id, gone_at, created_at, created_by,
+                      updated_at, updated_by
+               from map_structures where map_id = map_root($1)
+               union all
+               select null, sh.map_id, a.structure_id, null, null, null, null, null, null, null,
+                      max(a.last_seen_at), null, max(a.last_seen_at), null
+               from map_asset_sharers sh
+               join asset_structures a on a.character_id = sh.character_id
+               where sh.map_id = map_root($1)
+                 and not exists (select 1 from map_structures w
+                                 where w.map_id = sh.map_id and w.structure_id = a.structure_id)
+               group by sh.map_id, a.structure_id
+           )
+           select m.id as "id?", m.structure_id, m.solar_system_id, m.type_id, m.name, m.notes,
                   m.owner_corporation_id, m.owner_alliance_id,
                   ow.id as "owner_id?", ow.name as "owner?", ow.ticker as "owner_ticker?",
                   ow.alliance_id as "owner_alliance?", ow.alliance as "owner_alliance_name?",
-                  m.gone_at, m.created_at, cb.name as "created_by?",
-                  m.updated_at, ub.name as "updated_by?",
+                  m.gone_at, m.created_at as "created_at!", cb.name as "created_by?",
+                  m.updated_at as "updated_at!", ub.name as "updated_by?",
                   s.name as "esi_name?", s.solar_system_id as "esi_system?",
                   s.type_id as "esi_type?", s.described_at as "esi_at?",
                   co.id as "corporation_id?", co.name as "corporation?",
@@ -940,7 +1059,7 @@ pub async fn list(pool: &PgPool, map_id: i64, user_id: i64) -> Result<Vec<KnownS
                   t.id as "kind_id?", t.name as "kind?",
                   s.public as "esi_public?", p.listed_at as "listed_at?",
                   p.listed_at = (select max(listed_at) from public_structures) as listed
-           from map_structures m
+           from entries m
            left join characters cb on cb.id = m.created_by
            left join characters ub on ub.id = m.updated_by
            left join public_structures p on p.id = m.structure_id
@@ -950,6 +1069,13 @@ pub async fn list(pool: &PgPool, map_id: i64, user_id: i64) -> Result<Vec<KnownS
                       false as public
                from map_structure_facts
                where map_id = m.map_id and structure_id = m.structure_id
+               union all
+               select a.name, a.solar_system_id, a.type_id, a.owner_corporation_id,
+                      a.described_at, false
+               from map_asset_sharers sh
+               join asset_structures a on a.character_id = sh.character_id
+               where sh.map_id = m.map_id and a.structure_id = m.structure_id
+                 and a.name is not null and a.described_at is not null
                union all
                select p.name, p.solar_system_id, p.type_id, p.owner_corporation_id,
                       p.described_at, true
@@ -967,13 +1093,18 @@ pub async fn list(pool: &PgPool, map_id: i64, user_id: i64) -> Result<Vec<KnownS
                union all
                select id, name, ticker, null, null from alliances where id = m.owner_alliance_id
            ) ow on true
-           where m.map_id = map_root($1) order by m.updated_at desc, m.id desc"#,
+           order by m.updated_at desc, m.id desc, m.structure_id"#,
         map_id,
     )
     .fetch_all(pool)
-    .await?;
+    .await?)
+}
 
-    let (traces, mine) = seeds(pool, map_id, user_id).await?;
+/// Every structure the map knows of, latest change first: the ones written down, and the rest
+/// of what members share all of.
+pub async fn list(pool: &PgPool, map_id: i64, user_id: i64) -> Result<Vec<KnownStructure>> {
+    let rows = entries(pool, map_id).await?;
+    let (traces, mine) = watchers(pool, map_id, user_id).await?;
     let friends = friends(pool, map_id).await?;
     let ids = rows.iter().map(|r| r.solar_system_id.or(r.esi_system));
     let systems = systems_by_id(pool, ids).await?;
@@ -1079,7 +1210,7 @@ pub struct AssetStructure {
     pub first_seen_at: DateTime<Utc>,
     /// The viewer's characters with items there.
     pub characters: Vec<String>,
-    /// Whether this map has been told.
+    /// Whether it is on this map's list through the viewer, by itself or with all of theirs.
     pub shared: bool,
     /// The map's entry for it, when there is one.
     pub map_structure_id: Option<i64>,
@@ -1121,7 +1252,9 @@ async fn asset_readers(pool: &PgPool, user_id: i64) -> Result<Vec<AssetReader>> 
 pub async fn mine(pool: &PgPool, map_id: i64, user_id: i64) -> Result<MyAssetStructures> {
     let rows = sqlx::query!(
         r#"select a.structure_id, a.first_seen_at, a.last_seen_at, a.missing_at, a.missing,
-                  c.name as character, sd.character_id is not null as "shared!",
+                  c.name as character,
+                  (sd.character_id is not null and m.id is not null)
+                      or sh.character_id is not null as "shared!",
                   m.id as "map_structure_id?",
                   coalesce(m.name, s.name, f.name, p.name) as name,
                   coalesce(m.solar_system_id, s.solar_system_id, f.solar_system_id,
@@ -1134,6 +1267,8 @@ pub async fn mine(pool: &PgPool, map_id: i64, user_id: i64) -> Result<MyAssetStr
            join characters c on c.id = a.character_id
            left join map_structure_seeds sd on sd.map_id = map_root($1)
                 and sd.structure_id = a.structure_id and sd.character_id = a.character_id
+           left join map_asset_sharers sh on sh.map_id = map_root($1)
+                and sh.character_id = a.character_id
            left join map_structures m on m.map_id = map_root($1)
                 and m.structure_id = a.structure_id
            left join map_structure_facts f on f.map_id = m.map_id

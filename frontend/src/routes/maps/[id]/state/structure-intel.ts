@@ -1,6 +1,7 @@
-// The structures the map has written down, and which of the viewer's own items vouch for one.
+// The structures the map has written down, and which of the viewer's own items watch one.
 
 import { ApiError, api } from '$lib/api/client';
+import type { KnownStructure } from '$lib/api/types/KnownStructure';
 import type { StructureFields } from '$lib/api/types/StructureFields';
 import type { RunAction } from '$lib/map/actions';
 
@@ -50,9 +51,12 @@ export class StructureIntelApi {
 			.catch(() => {});
 	}
 
-	/** `expected` is the `updated_at` the editor opened on. */
+	/**
+	 * `expected` is the `updated_at` the editor opened on. One that is only shared gets its
+	 * entry with this, and the viewer's items go unsaid unless a link was given.
+	 */
 	async save(
-		id: number,
+		{ id, structure_id }: Pick<KnownStructure, 'id' | 'structure_id'>,
 		fields: StructureFields,
 		expected: string,
 		structureId: number | null,
@@ -60,6 +64,15 @@ export class StructureIntelApi {
 		const outcome = await this.host
 			.run('saveStructure', async (): Promise<StructureSave> => {
 				try {
+					if (id === null) {
+						if (structure_id === null) return 'failed';
+						if (structureId === null) {
+							await api.writeSharedStructure(this.host.mapId, structure_id, fields);
+						} else {
+							await api.addStructureIntel({ map_id: this.host.mapId, fields, structure_id });
+						}
+						return 'saved';
+					}
 					await api.updateStructureIntel({
 						map_id: this.host.mapId,
 						id,

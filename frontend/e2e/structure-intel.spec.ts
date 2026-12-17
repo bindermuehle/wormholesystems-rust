@@ -63,6 +63,9 @@ test('writes a structure down, edits it, and takes it off again', async ({ page,
 	await expect(rows).toHaveCount(1);
 	await expect(rows).toContainText('J122515');
 	await expect(rows.getByTestId('structures-status')).toHaveText('Unconfirmed');
+	// What to do about that.
+	await expect(detail.getByTestId('structure-watch-hint')).toContainText('leave an item');
+	await expect(detail.getByTestId('structure-watch-share')).toBeVisible();
 
 	await detail.getByTestId('structure-edit').click();
 	await form.getByTestId('structure-gone').click();
@@ -109,7 +112,7 @@ test('a structure with your items in it is yours to share', async ({ page, api }
 
 	const detail = dialog.getByTestId('structure-detail');
 	await expect(detail.getByTestId('structure-link-hint')).toContainText('name, system, or type');
-	await expect(detail.getByTestId('structure-standing')).toContainText('Standing');
+	await expect(detail.getByTestId('structure-standing')).toContainText('Alive');
 	await detail.getByTestId('structure-edit').click();
 	const form = dialog.getByTestId('structure-form');
 	await form.getByTestId('structure-name').fill('Seeded one');
@@ -128,6 +131,55 @@ test('a structure with your items in it is yours to share', async ({ page, api }
 	await detail.getByTestId('structure-unshare').click();
 	await expect(rows.getByTestId('structures-status')).toHaveText('Unconfirmed');
 	await expect(rows).toContainText('Seeded one');
+});
+
+test('every structure with your items in it can be shared at once', async ({ page, api }) => {
+	const mapId = await createMap(api, 'E2E StructureShareAll');
+	const structureId = 1_045_000_000_000 + mapId;
+	const name = `Shared one ${mapId}`;
+	await leaveItem(structureId);
+	await withDb((db) =>
+		db.query(
+			`update asset_structures set name = $2, described_at = now(), solar_system_id = 31001882
+			 where structure_id = $1`,
+			[structureId, `J122515 - ${name}`],
+		),
+	);
+	await gotoApp(page, `/maps/${mapId}`);
+	await page.keyboard.press('Control+i');
+	const dialog = page.getByTestId('intel-dialog');
+	await dialog.getByTestId('intel-section-structures').click();
+	const view = dialog.getByTestId('structures-view');
+	await view.getByText('With my items').click();
+	await expect(dialog.getByTestId('asset-tip')).toContainText('leave any item');
+	const sharing = dialog.getByTestId('setting-asset_structures_shared');
+	await sharing.click();
+	await expect(sharing).toBeChecked();
+
+	// It is on the map's list, with nothing written down for it.
+	await view.getByText('On this map').click();
+	const rows = dialog.getByTestId('structures-row').filter({ hasText: name });
+	await expect(rows).toHaveCount(1);
+	await expect(rows.getByTestId('structures-status')).toHaveText('Alive');
+	await rows.click();
+	const detail = dialog.getByTestId('structure-detail');
+	await expect(detail.getByTestId('structure-remove')).toHaveCount(0);
+	await expect(detail.getByTestId('structure-shared-by-me')).toContainText('every structure');
+
+	// Until somebody writes something, which stays on the map.
+	await detail.getByTestId('structure-edit').click();
+	const form = dialog.getByTestId('structure-form');
+	await form.getByTestId('structure-notes').fill('Two Nags inside');
+	await form.getByTestId('structure-save').click();
+	await expect(detail).toContainText('Two Nags inside');
+	await expect(detail.getByTestId('structure-remove')).toBeVisible();
+
+	await view.getByText('With my items').click();
+	await sharing.click();
+	await expect(sharing).not.toBeChecked();
+	await view.getByText('On this map').click();
+	await expect(dialog.getByTestId('structures-row')).toHaveCount(1);
+	await expect(rows.getByTestId('structures-status')).toHaveText('Unconfirmed');
 });
 
 /** Paste text into an element, as the browser would hand it over. */
@@ -173,7 +225,7 @@ test('a link from chat writes a structure down and waits for an item', async ({ 
 	await gotoApp(page, `/maps/${mapId}`);
 	await page.keyboard.press('Control+i');
 	await dialog.getByTestId('intel-section-structures').click();
-	await expect(rows.getByTestId('structures-status')).toHaveText('Standing');
+	await expect(rows.getByTestId('structures-status')).toHaveText('Alive');
 });
 
 test('a link can be added later, and only the right one', async ({ page, api }) => {
@@ -261,7 +313,7 @@ test('a link pasted on an entry without one goes to it', async ({ page, api }) =
 	await page.getByTestId('picker-result').first().click();
 	await form.getByTestId('structure-save').click();
 	const detail = dialog.getByTestId('structure-detail');
-	await expect(detail.getByTestId('structure-link-hint')).toContainText('it gets its name');
+	await expect(detail.getByTestId('structure-link-hint')).toContainText('what it is called');
 
 	await paste(dialog, `<url=showinfo:35833//${structureId}>J122515 - Pasted on</url>`);
 	await expect(form.getByTestId('structure-name')).toHaveValue('J122515 - Pasted on');
@@ -377,7 +429,7 @@ test('a public structure is found, sorted and added', async ({ page, api }) => {
 	// Adding it says nothing about the viewer's own items.
 	await expect(detail.getByTestId('structure-unshare')).toHaveCount(0);
 	await expect(rows).toHaveCount(1);
-	await expect(rows.getByTestId('structures-status')).toHaveText('Standing');
+	await expect(rows.getByTestId('structures-status')).toHaveText('Alive');
 	await expect(rows.getByTestId('structures-source')).toHaveText('Public list');
 
 	// Off EVE's list, and the map says so.

@@ -13,6 +13,7 @@
 	import * as Card from '$lib/components/ui/card';
 	import { Switch } from '$lib/components/ui/switch';
 	import {
+		ASSETS_SCOPE,
 		CORPORATION_STRUCTURES_SCOPE,
 		LOCATION_SCOPE,
 		NOTIFICATIONS_SCOPE,
@@ -43,6 +44,7 @@
 			(s) => s.granted && [NOTIFICATIONS_SCOPE, CORPORATION_STRUCTURES_SCOPE].includes(s.scope),
 		),
 	);
+	const hasAssets = $derived(scopes.some((s) => s.scope === ASSETS_SCOPE && s.granted));
 	const ghosting = $derived(ctx.view.map.ghost_unlinked_wormholes);
 
 	const saveUserSettings = ctx.saveUserSettings;
@@ -113,13 +115,13 @@
 		<Card.Header>
 			<Card.Title>Structures</Card.Title>
 			<Card.Description>
-				What this map may know about your corporations' structures. Yours alone, per map.
+				What this map may know about structures through you. Yours alone, per map.
 			</Card.Description>
 		</Card.Header>
 		<Card.Content class="flex flex-col py-0">
 			<SettingRow
 				id="structures-shared"
-				label="Share my structures with this map"
+				label="Share my corporations' structures"
 				description="Members of this map see attacks on your corporations' structures, towers, customs offices and skyhooks, and how long their fuel lasts, and the map's Discord alerts can announce them. Read with each of your characters that granted the Notifications or Corporation structures permission, and only what that character can see in game. Off by default; turning it off hides everything again."
 				blocked={hasStructureScope
 					? undefined
@@ -128,9 +130,26 @@
 				{#snippet control()}
 					<Switch
 						checked={settings?.structures_shared ?? false}
-						aria-label="Share my structures with this map"
+						aria-label="Share my corporations' structures"
 						onCheckedChange={(v) => saveUserSettings({ structures_shared: v })}
 						data-testid="setting-structures-shared"
+					/>
+				{/snippet}
+			</SettingRow>
+			<SettingRow
+				id="asset-structures-shared"
+				label="Share the structures I have items in"
+				description="Members of this map see every structure your characters have something in, new ones included, and whether it is still alive. That covers one you only just docked a ship in. Nobody sees whose items they are, or what. Off by default; turning it off takes them off the map again, except the ones somebody has written about or you added yourself."
+				blocked={hasAssets
+					? undefined
+					: 'Nothing is read until a character grants Assets, under Settings, Characters.'}
+			>
+				{#snippet control()}
+					<Switch
+						checked={settings?.asset_structures_shared ?? false}
+						aria-label="Share the structures I have items in"
+						onCheckedChange={(v) => saveUserSettings({ asset_structures_shared: v })}
+						data-testid="setting-asset-structures-shared"
 					/>
 				{/snippet}
 			</SettingRow>

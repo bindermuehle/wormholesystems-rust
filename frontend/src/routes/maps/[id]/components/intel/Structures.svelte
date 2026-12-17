@@ -1,6 +1,6 @@
 <script lang="ts">
 	// Structures: what this map knows about them, whoever owns them, and the ones the viewer
-	// has items in, which is how a structure is known to still stand, and the public ones EVE
+	// has items in, which is how a structure is known to be alive, and the public ones EVE
 	// tells everybody about.
 	import { untrack } from 'svelte';
 
@@ -23,7 +23,7 @@
 		type StructureLink,
 		type StructureRow,
 	} from '$lib/map/structure-intel';
-	import { corporationRows, knownRow, myRow, publicRow } from '$lib/map/structure-rows';
+	import { corporationRows, knownPick, knownRow, myRow, publicRow } from '$lib/map/structure-rows';
 	import { solarSystemId } from '$lib/map/system';
 	import { tickingMs } from '$lib/now.svelte';
 	import type { StructurePick } from '../../state/intel.svelte';
@@ -87,7 +87,11 @@
 
 	const picked = $derived(intel.structure);
 	const pickedKnown = $derived(
-		picked?.kind === 'known' ? known.data?.find((s) => s.id === picked.id) : undefined,
+		picked?.kind === 'known'
+			? known.data?.find((s) => s.id === picked.id)
+			: picked?.kind === 'shared'
+				? known.data?.find((s) => s.structure_id === picked.id)
+				: undefined,
 	);
 	const pickedCorporation = $derived(
 		picked?.kind === 'corporation'
@@ -112,8 +116,11 @@
 			!!pickedPublic,
 	);
 
-	const isPicked = (pick: StructureRow['pick']) =>
-		picked !== null && picked.kind !== 'new' && picked.kind === pick.kind && picked.id === pick.id;
+	function isPicked(pick: StructureRow['pick']) {
+		// One that is shared gets an entry of its own once somebody writes about it.
+		const at = pickedKnown ? knownPick(pickedKnown) : picked;
+		return at !== null && at.kind !== 'new' && at.kind === pick.kind && at.id === pick.id;
+	}
 
 	/** Leaving a form would drop what is in it. */
 	function pick(next: StructurePick | null) {
@@ -161,7 +168,7 @@
 		// Only when the link has something to add to it.
 		const missing = missingFacts({ ...entry, name: structureName(entry) });
 		if (!entry.shared_by_me || missing.length > 0) intel.relink = link;
-		intel.structure = { kind: 'known', id: entry.id };
+		intel.structure = knownPick(entry);
 		return true;
 	}
 
@@ -259,7 +266,7 @@
 
 {#snippet list()}
 	{#if view === 'mine' && mine.data}
-		<AssetReaders characters={mine.data.characters} mapId={map.mapId} {now} />
+		<AssetReaders characters={mine.data.characters} {map} {now} />
 	{/if}
 	<StructureTable {map} {view} {rows} {isPicked} onpick={pick} {now} {scroller} {empty} />
 {/snippet}
@@ -272,8 +279,8 @@
 	{:else if term}
 		No structure matches
 	{:else if view === 'map'}
-		Nothing written down yet. Add a structure by hand, paste its link from EVE's chat, or pick one
-		under "With my items" or "Public".
+		Nothing written down yet. Add a structure by hand, paste its link from EVE's chat, pick one
+		under "With my items" or "Public", or share every structure you have items in.
 	{:else if view === 'public'}
 		{#if intel.structures.nearby}
 			None in a system on this tab.
@@ -284,8 +291,7 @@
 	{:else if mine.data?.characters.some((c) => c.reads_assets)}
 		None of your items are in a player structure.
 	{:else}
-		Leave an item in a structure, an enemy one too, and it shows up here for as long as the
-		structure stands.
+		Nothing to show until one of your characters grants the Assets permission.
 	{/if}
 {/snippet}
 
@@ -303,7 +309,7 @@
 		/>
 	{:else if pickedKnown}
 		<!-- Made anew per structure, so a draft never ends up on another one. -->
-		{#key pickedKnown.id}
+		{#key `${picked?.kind} ${picked?.id}`}
 			<KnownStructure {map} structure={pickedKnown} {now} />
 		{/key}
 	{:else if pickedCorporation}

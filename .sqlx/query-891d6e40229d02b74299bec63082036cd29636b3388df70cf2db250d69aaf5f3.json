@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select exists(select 1 from map_asset_sharers sh\n                         join asset_structures a on a.character_id = sh.character_id\n                         where sh.map_id = map_root($1) and a.structure_id = $2) as \"shared!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "shared!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "891d6e40229d02b74299bec63082036cd29636b3388df70cf2db250d69aaf5f3"
+}

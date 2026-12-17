@@ -7,9 +7,14 @@ import type { StructureFields } from "./StructureFields";
 import type { SystemSearchResult } from "./SystemSearchResult";
 
 /**
- * A structure the map has written down.
+ * A structure the map has written down, or that a member shares along with all of theirs.
  */
-export type KnownStructure = { id: number, structure_id: number | null, 
+export type KnownStructure = { 
+/**
+ * Null while nobody has written anything about it: then it is here for as long as
+ * somebody shares it, and `structure_id` is set.
+ */
+id: number | null, structure_id: number | null, 
 /**
  * Who owns it, as written by members or else as ESI says.
  */

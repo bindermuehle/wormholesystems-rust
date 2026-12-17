@@ -21,7 +21,7 @@ listing: PublicListing | null, first_seen_at: string,
  */
 characters: Array<string>, 
 /**
- * Whether this map has been told.
+ * Whether it is on this map's list through the viewer, by itself or with all of theirs.
  */
 shared: boolean, 
 /**

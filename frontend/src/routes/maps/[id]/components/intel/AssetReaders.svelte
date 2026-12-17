@@ -6,11 +6,12 @@
 	import { q } from '$lib/api/queries';
 	import type { AssetReader } from '$lib/api/types/AssetReader';
 	import { Button } from '$lib/components/ui/button';
-	import { ASSETS_SCOPE, STRUCTURES_SCOPE } from '$lib/esi/scopes';
+	import { assetGrantUrl } from '$lib/esi/scopes';
 	import { timeAgo } from '$lib/format';
+	import type { MapState } from '../../state/map-state.svelte';
+	import AssetSharing from './AssetSharing.svelte';
 
-	let { characters, mapId, now }: { characters: AssetReader[]; mapId: number; now: Date } =
-		$props();
+	let { characters, map, now }: { characters: AssetReader[]; map: MapState; now: Date } = $props();
 
 	const mine = createQuery(() => q.myCharacters());
 	const acting = $derived.by(() => {
@@ -19,16 +20,17 @@
 	});
 	const reading = $derived(characters.filter((c) => c.reads_assets));
 	const others = $derived(characters.filter((c) => !c.reads_assets && c !== acting));
-	const grantUrl = $derived(
-		`/auth/login?scopes=${encodeURIComponent([ASSETS_SCOPE, STRUCTURES_SCOPE].join(','))}` +
-			`&return_to=${encodeURIComponent(`/maps/${mapId}`)}`,
-	);
 </script>
 
 <div
 	class="flex flex-col gap-2 border-b border-border/50 px-4 py-3 text-muted-foreground"
 	data-testid="asset-readers"
 >
+	<p data-testid="asset-tip">
+		To keep an eye on a structure, dock there and leave any item in your hangar. EVE keeps it on
+		your asset list for as long as the structure exists, even if you can no longer dock, so it shows
+		up here within about an hour and says when the structure is gone.
+	</p>
 	{#if reading.length > 0}
 		<p>
 			Reading the items of
@@ -44,13 +46,13 @@
 					Without the structure names permission, {acting.name}'s structures stay unnamed.
 				{:else}
 					Find the structures {acting.name} has items in, once an hour. Only the structures are kept,
-					never what is in them, and nobody else sees them until you add one to a map.
+					never what is in them, and nobody else sees them until you share them.
 				{/if}
 			</p>
 			<Button
 				variant="outline"
 				size="sm"
-				href={grantUrl}
+				href={assetGrantUrl(map.mapId)}
 				data-sveltekit-reload
 				data-testid="grant-assets"
 			>
@@ -63,4 +65,7 @@
 			Not read: {others.map((c) => c.name).join(', ')}. Act as one of them to grant it.
 		</p>
 	{/if}
+	<div class="border-t border-border/50 pt-2">
+		<AssetSharing {map} />
+	</div>
 </div>

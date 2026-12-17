@@ -28,6 +28,8 @@ pub struct MapUserSettings {
     pub tracking_allowed: bool,
     /// Let this map see the structures of this user's corporations: attacks, and fuel.
     pub structures_shared: bool,
+    /// Let this map know of every structure this user's characters have items in.
+    pub asset_structures_shared: bool,
     pub show_threat_level: bool,
     pub compact_signature_list: bool,
     pub show_statics_first: bool,
@@ -83,7 +85,7 @@ pub struct MapUserSettings {
 }
 
 /// Partial update of [`MapUserSettings`]; absent fields stay unchanged.
-#[derive(Clone, Debug, Serialize, Deserialize, ts_rs::TS, utoipa::ToSchema)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize, ts_rs::TS, utoipa::ToSchema)]
 #[ts(export)]
 pub struct UpdateMapUserSettings {
     #[serde(default)]
@@ -99,6 +101,9 @@ pub struct UpdateMapUserSettings {
     #[serde(default)]
     #[ts(optional)]
     pub structures_shared: Option<bool>,
+    #[serde(default)]
+    #[ts(optional)]
+    pub asset_structures_shared: Option<bool>,
     #[serde(default)]
     #[ts(optional)]
     pub show_threat_level: Option<bool>,
@@ -189,6 +194,7 @@ impl Default for MapUserSettings {
             is_pinned: false,
             tracking_allowed: false,
             structures_shared: false,
+            asset_structures_shared: false,
             show_threat_level: true,
             compact_signature_list: false,
             show_statics_first: false,
@@ -225,7 +231,7 @@ pub async fn load(db: &PgPool, map_id: i64, user_id: i64) -> Result<MapUserSetti
         .await
         .unwrap_or(map_id);
     let row = sqlx::query!(
-        r#"select tracking_allowed, structures_shared, show_threat_level,
+        r#"select tracking_allowed, structures_shared, asset_structures_shared, show_threat_level,
                   compact_signature_list,
                   show_statics_first,
                   route_preference,
@@ -255,6 +261,7 @@ pub async fn load(db: &PgPool, map_id: i64, user_id: i64) -> Result<MapUserSetti
         Some(r) => MapUserSettings {
             tracking_allowed: r.tracking_allowed,
             structures_shared: r.structures_shared,
+            asset_structures_shared: r.asset_structures_shared,
             show_threat_level: r.show_threat_level,
             compact_signature_list: r.compact_signature_list,
             show_statics_first: r.show_statics_first,
@@ -347,6 +354,7 @@ pub async fn update(
              structures_shared = coalesce($28, structures_shared),
              route_min_size = coalesce($29, route_min_size),
              track_capsules = coalesce($30, track_capsules),
+             asset_structures_shared = coalesce($31, asset_structures_shared),
              updated_at = now()
            where map_id = $1 and user_id = $2"#,
         map_id,
@@ -379,6 +387,7 @@ pub async fn update(
         body.structures_shared,
         body.route_min_size as Option<WormholeSize>,
         body.track_capsules,
+        body.asset_structures_shared,
     )
     .execute(&mut *tx)
     .await?;
@@ -393,6 +402,9 @@ pub async fn update(
     // The same for structures: what the map's card shows just changed for everyone.
     if body.structures_shared.is_some() {
         crate::realtime::hub().publish(crate::realtime::MapEvent::StructuresChanged { map_id });
+    }
+    if body.asset_structures_shared.is_some() {
+        crate::maps::structure_intel::announce(pool, map_id).await?;
     }
 
     load(pool, map_id, user_id).await

@@ -20,7 +20,7 @@
 		TONE_CLASS,
 		type StructureRow,
 	} from '$lib/map/structure-intel';
-	import { rowsInSystem } from '$lib/map/structure-rows';
+	import { knownPick, rowsInSystem } from '$lib/map/structure-rows';
 	import { isGone } from '$lib/map/structures';
 	import { ticking } from '$lib/now.svelte';
 	import { cn } from '$lib/utils';
@@ -53,12 +53,13 @@
 
 	const SOURCE: Record<StructureRow['pick']['kind'], { label: string; hint: string }> = {
 		known: { label: '', hint: '' },
+		shared: { label: '', hint: '' },
 		corporation: { label: '', hint: '' },
 		mine: {
 			label: 'Only you',
 			hint:
-				'You have items in it. Add it, and members see that it exists and whether it still ' +
-				'stands, not whose items say so.',
+				'You have items in it. Add it, and members see that it exists and whether it is ' +
+				'still alive, not whose items say so.',
 		},
 		public: {
 			label: 'Public',
@@ -71,10 +72,13 @@
 			: SOURCE[row.pick.kind];
 
 	const entryOf = (row: StructureRow) =>
-		row.pick.kind === 'known' ? known.data?.find((s) => s.id === row.pick.id) : undefined;
+		known.data?.find((s) => {
+			const pick = knownPick(s);
+			return pick.kind === row.pick.kind && pick.id === row.pick.id;
+		});
 
 	/** Where the viewer has items in one the map has, but has not told it so. */
-	const vouchable = (entry: KnownStructure) =>
+	const watchable = (entry: KnownStructure) =>
 		!entry.shared_by_me && mine.data?.structures.some((s) => s.structure_id === entry.structure_id);
 
 	/** Read about it, and edit it, in the intel dialog. */
@@ -102,7 +106,7 @@
 	function setGone(row: StructureRow, gone: boolean) {
 		const entry = entryOf(row);
 		if (entry) {
-			void map.structures.save(entry.id, { ...entry.fields, gone }, entry.updated_at, null);
+			void map.structures.save(entry, { ...entry.fields, gone }, entry.updated_at, null);
 		}
 	}
 </script>
@@ -197,13 +201,13 @@
 						</ContextMenu.Item>
 					{/if}
 					{#if entry}
-						{#if entry.structure_id !== null && vouchable(entry)}
+						{#if entry.structure_id !== null && watchable(entry)}
 							{@const id = entry.structure_id}
 							<ContextMenu.Item
 								onSelect={() => void map.structures.share(id)}
-								data-testid="structure-menu-vouch"
+								data-testid="structure-menu-watch"
 							>
-								Vouch with my items
+								Watch with my items
 							</ContextMenu.Item>
 						{/if}
 						<ContextMenu.Item
@@ -212,14 +216,17 @@
 						>
 							{entry.fields.gone ? 'Still there' : 'Mark as gone'}
 						</ContextMenu.Item>
-						<ContextMenu.Separator />
-						<ContextMenu.Item
-							variant="destructive"
-							onSelect={() => map.structures.remove(entry.id)}
-							data-testid="structure-menu-remove"
-						>
-							Remove from this map
-						</ContextMenu.Item>
+						{#if entry.id !== null}
+							{@const id = entry.id}
+							<ContextMenu.Separator />
+							<ContextMenu.Item
+								variant="destructive"
+								onSelect={() => map.structures.remove(id)}
+								data-testid="structure-menu-remove"
+							>
+								Remove from this map
+							</ContextMenu.Item>
+						{/if}
 					{/if}
 				</ContextMenu.Content>
 			</ContextMenu.Root>
