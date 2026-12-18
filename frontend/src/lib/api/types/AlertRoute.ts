@@ -33,4 +33,9 @@ use_wormholes: boolean,
 /**
  * Whether EVE Scout's public holes out of Thera and Turnur are route edges.
  */
-use_evescout: boolean, };
+use_evescout: boolean, 
+/**
+ * Whether a hole crossed counts as a jump toward the limit, as a gate does. Off, the
+ * limit is gate jumps alone and the chain is free, however deep it runs.
+ */
+count_wormholes: boolean, };

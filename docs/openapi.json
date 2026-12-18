@@ -8784,6 +8784,11 @@
             ],
             "default": "expired"
           },
+          "count_wormholes": {
+            "type": "boolean",
+            "description": "Whether a hole crossed counts as a jump toward the limit, as a gate does. Off, the\nlimit is gate jumps alone and the chain is free, however deep it runs.",
+            "default": false
+          },
           "min_size": {
             "oneOf": [
               {

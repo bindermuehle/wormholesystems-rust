@@ -128,4 +128,20 @@
 			onCheckedChange={(v) => (route = { ...route, use_evescout: v })}
 		/>
 	</label>
+	<label class="flex items-center justify-between gap-3 text-sm" for="alert-route-count-wormholes">
+		<span class="flex flex-col">
+			<span>Count wormhole jumps</span>
+			<span class="text-xs text-muted-foreground">
+				Off counts gate jumps only, however deep the chain runs. On counts every wormhole on the way
+				as a jump too.
+			</span>
+		</span>
+		<Switch
+			id="alert-route-count-wormholes"
+			checked={route.count_wormholes}
+			aria-label="Count wormhole jumps"
+			data-testid="alert-route-count-wormholes"
+			onCheckedChange={(v) => (route = { ...route, count_wormholes: v })}
+		/>
+	</label>
 </fieldset>

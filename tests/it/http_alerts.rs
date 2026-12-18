@@ -143,6 +143,7 @@ async fn a_proximity_alert_keeps_its_route_choices() {
     assert_eq!(plain.body["route"]["preference"], "shorter");
     assert_eq!(plain.body["route"]["allow_time_status"], "expired");
     assert_eq!(plain.body["route"]["use_wormholes"], true);
+    assert_eq!(plain.body["route"]["count_wormholes"], false);
 
     alert["route"] = json!({
         "preference": "safer",
@@ -152,6 +153,7 @@ async fn a_proximity_alert_keeps_its_route_choices() {
         "min_size": "large",
         "use_wormholes": true,
         "use_evescout": true,
+        "count_wormholes": true,
     });
     let chosen = request_json(app(&pool), "POST", &base, Some(&cookie), alert.clone()).await;
     assert_eq!(chosen.status, StatusCode::OK);

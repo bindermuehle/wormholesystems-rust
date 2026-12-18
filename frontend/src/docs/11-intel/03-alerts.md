@@ -69,13 +69,16 @@ nobody is looking at a planner when it fires:
 - **Use chain connections** — off counts stargate jumps from the starting point alone.
 - **Use EVE Scout connections** — lets the route go through the public Thera and Turnur
   holes.
+- **Count wormhole jumps** — counts every wormhole on the way as a jump, the same as a
+  gate. Off, a target two gates from an exit is two jumps away even fifteen holes down
+  the chain. On, it is seventeen.
 
 A route the alert would not take does not fire it. With a security preference that means
 the preferred route has to be within the limit: a shorter way through worse space does not
 count. A new alert takes every hole and the fewest jumps, so nothing changes until you ask.
 
-The limit still counts gate jumps only, wormholes are free, and the preference weighs the
-gate jumps.
+Unless you turn on **Count wormhole jumps**, the limit counts gate jumps only and
+wormholes are free. The preference weighs the gate jumps either way.
 
 Whatever the alert takes, its message warns about the holes on the way that have something
 wrong with them: end of life or worse, reduced or critical mass, and holes smaller than
@@ -130,7 +133,8 @@ page, and the alert appears there with the others: it can be renamed, edited, sw
 or deleted like any other.
 
 With a starting point, `proximity` also takes the [route choices](#choosing-the-route) as
-optional extras: `prefer`, `weight`, `lifetime`, `mass`, `size`, `chain` and `eve-scout`.
+optional extras: `prefer`, `weight`, `lifetime`, `mass`, `size`, `chain`, `eve-scout` and
+`count-wormholes`.
 Leave them out and the alert takes every hole and the fewest jumps.
 
 `activity` asks what to post about and offers one choice at a time: a callout set, a
