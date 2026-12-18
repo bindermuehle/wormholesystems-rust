@@ -158,6 +158,11 @@ fn route_options() -> Vec<Value> {
             "description": "Route through EVE Scout's Thera and Turnur holes",
             "required": false
         }),
+        json!({
+            "type": 5, "name": "count-wormholes",
+            "description": "Count each wormhole on the way as a jump, like a gate",
+            "required": false
+        }),
     ]
 }
 
@@ -426,6 +431,7 @@ fn parse_alert(group: &CommandOption, delivery: AlertDelivery) -> Action<'_> {
             .unwrap_or(defaults.min_size),
         use_wormholes: boolean("chain").unwrap_or(defaults.use_wormholes),
         use_evescout: boolean("eve-scout").unwrap_or(defaults.use_evescout),
+        count_wormholes: boolean("count-wormholes").unwrap_or(defaults.count_wormholes),
     };
     Action::AlertCreate(AlertRequest {
         delivery,
@@ -1240,7 +1246,8 @@ mod tests {
                         "mass",
                         "size",
                         "chain",
-                        "eve-scout"
+                        "eve-scout",
+                        "count-wormholes"
                     ]
                 )
             );
@@ -1299,6 +1306,7 @@ mod tests {
                      {"name":"weight","value":80},{"name":"lifetime","value":"eol"},
                      {"name":"mass","value":"reduced"},{"name":"size","value":"large"},
                      {"name":"chain","value":true},{"name":"eve-scout","value":true},
+                     {"name":"count-wormholes","value":true},
                      {"name":"role","value":"77"}]}]}]}"#,
         );
         assert_eq!(
@@ -1322,6 +1330,7 @@ mod tests {
                     min_size: WormholeSize::Large,
                     use_wormholes: true,
                     use_evescout: true,
+                    count_wormholes: true,
                 },
                 mention: Some(AlertMention::Role),
                 role: Some("77".into()),

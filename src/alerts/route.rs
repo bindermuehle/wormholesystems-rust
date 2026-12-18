@@ -9,6 +9,10 @@
 //! within five jumps of home" is about the gates beyond the exit, however deep the chain
 //! runs. The security preference therefore weighs the gate jumps, and the hole settings
 //! decide which holes are there to be taken at all.
+//!
+//! An alert can ask for the whole trip instead ([`AlertRoute::count_wormholes`]): every
+//! hole crossed is then a jump like a gate, and fifteen holes down the chain is not "two
+//! jumps from Jita".
 
 use std::cmp::Ordering;
 use std::collections::{BinaryHeap, HashMap, HashSet};
@@ -41,6 +45,9 @@ pub struct AlertRoute {
     pub use_wormholes: bool,
     /// Whether EVE Scout's public holes out of Thera and Turnur are route edges.
     pub use_evescout: bool,
+    /// Whether a hole crossed counts as a jump toward the limit, as a gate does. Off, the
+    /// limit is gate jumps alone and the chain is free, however deep it runs.
+    pub count_wormholes: bool,
 }
 
 impl Default for AlertRoute {
@@ -53,6 +60,7 @@ impl Default for AlertRoute {
             min_size: WormholeSize::Small,
             use_wormholes: true,
             use_evescout: false,
+            count_wormholes: false,
         }
     }
 }
@@ -153,9 +161,10 @@ impl Edge {
     }
 }
 
-/// The route found: how many gate jumps, the systems on the way, and the holes crossed.
+/// The route found: how many jumps, the systems on the way, and the holes crossed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Route {
+    /// Gate jumps, and the holes crossed as well for an alert that counts them.
     pub jumps: i32,
     /// Every system on the way, from the starting point to the target.
     pub systems: Vec<i64>,
@@ -163,8 +172,8 @@ pub struct Route {
     pub crossings: Vec<Edge>,
 }
 
-/// The best route from `from` to `target` under `options`, if it is within `max_jumps`
-/// gate jumps.
+/// The best route from `from` to `target` under `options`, if it is within `max_jumps`:
+/// gate jumps, or gates and holes alike where the alert counts both.
 ///
 /// Best by the preference, as the planner has it: with one for security, a safe route
 /// that is too long is no route, even where a shorter and worse one would be in range.
@@ -199,6 +208,8 @@ pub fn find(
     // With nothing but the count to go on, a path past the limit can be dropped as it
     // grows. With a preference the best path has to be found first and measured after.
     let prune = options.preference == RoutePreference::Shorter;
+    // What crossing a hole adds to the count, and to the cost with it.
+    let hop = i32::from(options.count_wormholes);
 
     let mut search = Search::default();
     search.reach(
@@ -217,20 +228,24 @@ pub fn find(
             break;
         }
         let jumps = search.best[&system].jumps;
-        for (next, index) in chain.get(&system).map_or(&[][..], Vec::as_slice) {
-            if blocked.contains(next) {
-                continue;
+        let spent = prune && jumps >= max_jumps;
+        // A free hole can still be crossed with the limit used up. One that counts cannot.
+        if !(spent && options.count_wormholes) {
+            for (next, index) in chain.get(&system).map_or(&[][..], Vec::as_slice) {
+                if blocked.contains(next) {
+                    continue;
+                }
+                search.reach(
+                    *next,
+                    Label {
+                        cost: cost + f64::from(hop),
+                        jumps: jumps + hop,
+                        via: Some((system, Some(*index))),
+                    },
+                );
             }
-            search.reach(
-                *next,
-                Label {
-                    cost,
-                    jumps,
-                    via: Some((system, Some(*index))),
-                },
-            );
         }
-        if prune && jumps >= max_jumps {
+        if spent {
             continue;
         }
         for next in universe.neighbours(system) {
@@ -494,6 +509,46 @@ mod tests {
                 .unwrap()
                 .jumps,
             1
+        );
+    }
+
+    /// Counted, the hole from 2 to 4 is a jump like the gates either side of it, and a
+    /// route that is all gates wins once it is no longer.
+    #[test]
+    fn a_counted_wormhole_is_a_jump() {
+        let counting = AlertRoute {
+            count_wormholes: true,
+            ..any()
+        };
+        let found = find(&line(), 1, 5, &[hole(2, 4)], &[], &counting, 3).unwrap();
+        assert_eq!(found.jumps, 3);
+        assert_eq!(found.systems, vec![1, 2, 4, 5]);
+        assert!(find(&line(), 1, 5, &[hole(2, 4)], &[], &counting, 2).is_none());
+
+        // A chain three holes deep ends one gate from 5: four jumps, not one.
+        let chain = [hole(1, 10), hole(10, 11), hole(11, 4)];
+        assert_eq!(
+            find(&line(), 1, 5, &chain, &[], &any(), 1).unwrap().jumps,
+            1
+        );
+        assert_eq!(
+            find(&line(), 1, 5, &chain, &[], &counting, 4)
+                .unwrap()
+                .jumps,
+            4
+        );
+        assert!(find(&line(), 1, 5, &chain, &[], &counting, 3).is_none());
+
+        // A drawn gate and an EVE Scout hole count the same.
+        let bridge = Edge {
+            via: Via::Bridge,
+            ..hole(1, 4)
+        };
+        assert_eq!(
+            find(&line(), 1, 5, &[bridge], &[], &counting, 4)
+                .unwrap()
+                .jumps,
+            2
         );
     }
 

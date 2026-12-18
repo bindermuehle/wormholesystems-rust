@@ -29,6 +29,7 @@ export const DEFAULT_ALERT_ROUTE: AlertRoute = {
 	min_size: 'small',
 	use_wormholes: true,
 	use_evescout: false,
+	count_wormholes: false,
 };
 
 /** Only a proximity alert with a starting point has a route to choose. */

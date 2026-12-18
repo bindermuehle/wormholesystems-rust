@@ -148,7 +148,7 @@ pub async fn evaluate(
             embed: build(
                 &names,
                 &found,
-                alert.route.preference,
+                &alert.route,
                 &changed_names,
                 public_url,
                 map_id,
@@ -249,7 +249,7 @@ fn hazards(route: &[Named], found: &Route) -> Vec<String> {
 fn build(
     route: &[Named],
     found: &Route,
-    preference: RoutePreference,
+    options: &AlertRoute,
     changed: &[&str],
     public_url: &str,
     map_id: i64,
@@ -278,10 +278,17 @@ fn build(
                 |s| format!("{} ({:.1})", s.name, ccp_round_security(s.security)),
             ),
         ),
-        Field::inline("Gate jumps", jumps.to_string()),
+        Field::inline(
+            if options.count_wormholes {
+                "Jumps"
+            } else {
+                "Gate jumps"
+            },
+            jumps.to_string(),
+        ),
         Field::inline("From", from),
     ];
-    match preference {
+    match options.preference {
         RoutePreference::Shorter => {}
         RoutePreference::Safer => fields.push(Field::inline("Prefers", "Safer space")),
         RoutePreference::LessSecure => {
@@ -316,10 +323,20 @@ fn build(
 mod tests {
     use super::*;
     use crate::alerts::delivery::assert_links_absolute;
+    use crate::maps::{MassStatus, TimeStatus, WormholeSize};
 
     const PUBLIC_URL: &str = "https://map.example.com";
 
-    const SHORTER: RoutePreference = RoutePreference::Shorter;
+    const SHORTER: &AlertRoute = &AlertRoute {
+        preference: RoutePreference::Shorter,
+        security_penalty: 50,
+        allow_time_status: TimeStatus::Expired,
+        allow_mass_status: MassStatus::Critical,
+        min_size: WormholeSize::Small,
+        use_wormholes: true,
+        use_evescout: false,
+        count_wormholes: false,
+    };
 
     fn found(jumps: i32, systems: &[i64]) -> Route {
         Route {
@@ -418,7 +435,6 @@ mod tests {
     /// the gates say nothing.
     #[test]
     fn the_message_warns_about_the_holes_on_the_way() {
-        use crate::maps::{MassStatus, TimeStatus, WormholeSize};
         let route = vec![
             named(1, "J122515", -0.99),
             named(2, "J100001", -0.99),
@@ -441,7 +457,10 @@ mod tests {
         let embed = build(
             &route,
             &found,
-            RoutePreference::Safer,
+            &AlertRoute {
+                preference: RoutePreference::Safer,
+                ..*SHORTER
+            },
             &["Amarr"],
             PUBLIC_URL,
             7,

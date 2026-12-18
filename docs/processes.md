@@ -310,8 +310,10 @@ costs messages and never holds up anything else (`src/alerts/mod.rs`).
   does (`alerts::route`): `map_alerts.route` holds the planner's settings for it, and the
   chain is read with each hole's lifetime, mass and size so the search can leave holes
   out and the message can name what is wrong with the ones it crossed. Gate jumps are
-  what it counts and what the security preference weighs; a wormhole is free. EVE Scout's
-  holes are read, from the feed's one-minute cache, only when such an alert asks for them.
+  what it counts and what the security preference weighs; a wormhole is free, unless
+  the alert counts them too (`count_wormholes`), and then each hole crossed is a jump.
+  EVE Scout's holes are read, from the feed's one-minute cache, only when such an alert
+  asks for them.
 - An activity alert (`alerts::activity`) reads the map's journal. A change to a system's
   details makes the subscriber read the `map_events` rows of the last 30 seconds for the
   kinds it knows (`systems.callout`, `systems.callout_cleared`, `systems.rally`,
