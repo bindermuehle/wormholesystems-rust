@@ -217,9 +217,9 @@ export function stateNote(structure: MapStructure): { label: string; until: stri
 
 /** Whether it finished unanchoring since the list was read, which is up to an hour ago. */
 export function isGone(structure: MapStructure, now: Date): boolean {
+	// Not `!== undefined`: a server that sends null for it would have every structure gone.
 	return (
-		structure.unanchors_at !== undefined &&
-		new Date(structure.unanchors_at).getTime() <= now.getTime()
+		structure.unanchors_at != null && new Date(structure.unanchors_at).getTime() <= now.getTime()
 	);
 }
 

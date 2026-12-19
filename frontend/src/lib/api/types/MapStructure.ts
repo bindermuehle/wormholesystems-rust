@@ -2,6 +2,8 @@
 
 /**
  * An Upwell structure a member shares, with its fuel timer.
+ * What it does not have is left out, as the type on the website says: a null there reads
+ * as a time, and an unanchoring that ended in 1970.
  */
 export type MapStructure = { structure_id: number, name?: string, type_id?: number, type_name?: string, solar_system_id?: number, system_name?: string, security?: number, 
 /**
