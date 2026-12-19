@@ -11594,7 +11594,7 @@
       },
       "MapStructure": {
         "type": "object",
-        "description": "An Upwell structure a member shares, with its fuel timer.",
+        "description": "An Upwell structure a member shares, with its fuel timer.\nWhat it does not have is left out, as the type on the website says: a null there reads\nas a time, and an unanchoring that ended in 1970.",
         "required": [
           "structure_id",
           "corporation_id",
