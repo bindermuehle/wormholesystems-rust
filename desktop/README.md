@@ -43,10 +43,26 @@ you just flew and name the system you are in.
   with the arrow keys, and Enter makes it the destination in the game. It goes to the
   character whose game window has the keyboard, where the desktop can tell, else to the
   one the app follows; the dialog names them, and Tab goes on to the next character the
-  chat logs know. Shift+Enter sets it for everyone online, and
-  Ctrl+Enter adds it to the route as a waypoint instead. Typing `home` offers the way home: the autopilot only flies gates, so
+  chat logs know. Shift+Enter lists all there is to do with the
+  row: set it for everyone online, add a waypoint, or open it on zKillboard (the system,
+  its constellation or region), on Dotlan, or on Anoik.is for a wormhole system. Ctrl+Enter adds it to the route as a waypoint right away. Typing `home` offers the way home: the autopilot only flies gates, so
   the destination is the system where the shortest route to the map's home leaves them
   for the chain. The character needs the waypoint scope, granted on the website.
+- Ctrl+Alt+Z opens the same search on zKillboard (so does typing `zkill` in it, which lists it as a command to take). What
+  you type is looked for among pilots, corporations, alliances, ships, systems (by name or
+  alias) and stations at once. Enter (or Tab) makes a pill of the selected row and you type on
+  to narrow the page down; Enter once more opens the page in the browser, and Shift+Enter
+  takes the row and opens it at once. So
+  `anna bell` Enter `loki` Enter Enter is the Lokis Anna Bell was on. `losses`, `kills` and `solo`
+  are listed as you type them, and Alt+L, Alt+K and Alt+S switch them on and off without
+  typing. Backspace on an empty field takes the last pill back. Where two kinds are called
+  alike, a slash says which is meant: `/ship`, `/system`, `/station`, `/pilot`, `/corp` and
+  `/alliance` each open a pill to type a name in. Finding somebody new by part of their
+  name takes the search scope; without it, type the whole name.
+- Alt+F, or `fittings` (`fit` or just `f` will do), shows what was fitted to the ships the page lists, the newest losses
+  first: Tab and Shift+Tab go through them, Enter opens that kill on zKillboard, Esc goes
+  back to the search. The kills come from zKillboard and the names from EVE, straight
+  from the app.
 - Hole keys act on the last hole jumped and copy the updated bookmark afterwards, so a
   `{mass}` or `{life}` token in your format stays right.
 - On a map split over tabs, the app works on the tab that draws the system you are in:
@@ -68,7 +84,7 @@ you just flew and name the system you are in.
 
 Default keys: Ctrl+Alt+V pastes the scan, Ctrl+Alt+D deletes what it no longer sees,
 Ctrl+Alt+O shows or hides the overlay, Ctrl+Alt+A names the system, Ctrl+Alt+F searches
-for a destination, Ctrl+Alt+B copies the bookmark again, and Ctrl+Alt+R, C and E mark the hole reduced, critical or end of life.
+for a destination, Ctrl+Alt+Z searches zKillboard, Ctrl+Alt+B copies the bookmark again, and Ctrl+Alt+R, C and E mark the hole reduced, critical or end of life.
 The hole keys wait until a jump's signature is picked.
 
 Closing the window keeps the app running in the tray, overlay and keys included. Click the
@@ -85,7 +101,7 @@ On Linux, global shortcuts go through X11. Under Wayland they fire while an X11 
 focus, which EVE under Proton is.
 To have them everywhere, bind a key in the compositor to
 `wormholesystems --run <action>`, which asks the running app to do what a shortcut does:
-`paste_scan`, `delete_missing`, `toggle_overlay`, `set_alias`, `destination`,
+`paste_scan`, `delete_missing`, `toggle_overlay`, `set_alias`, `destination`, `zkill`,
 `copy_bookmark`, `mass_reduced`, `mass_critical`, `mass_stable`, `eol` or `life_stable`.
 
 ## Look

@@ -23,7 +23,7 @@ use crate::api::NameBookmark;
 use crate::api::{Beat, Client, MapEntry, MapSnapshot, SignatureCatalog, SignatureEdit};
 use crate::chatlog::{self, ChatEvent, Watcher};
 use crate::config::{Config, OverlaySetting};
-use crate::destination::{self, Choice, Route};
+use crate::destination::{self, Choice, Route, Start};
 use crate::focus::{self, Focus};
 use crate::fresh::Freshness;
 use crate::home::Ways;
@@ -1435,7 +1435,8 @@ impl DesktopApp {
             Action::DeleteMissing => return self.delete_missing(cx),
             Action::ToggleOverlay => return self.toggle_overlay(cx),
             Action::SetAlias => return self.open_alias(cx),
-            Action::Destination => return self.open_destination(cx),
+            Action::Destination => return self.open_destination(Start::Places, cx),
+            Action::Zkill => return self.open_destination(Start::Zkill, cx),
             _ => {}
         }
         if self.sigs.read(cx).ask.is_some() {
@@ -1960,17 +1961,14 @@ impl DesktopApp {
 
     // Destinations.
 
-    /// Open the dialog that searches for somewhere to fly to.
-    fn open_destination(&mut self, cx: &mut Context<'_, Self>) {
+    /// Open the dialog that searches for somewhere to fly to, or for something to look up
+    /// on zKillboard.
+    fn open_destination(&mut self, start: Start, cx: &mut Context<'_, Self>) {
         if self.destination_window.is_some() {
             return;
         }
         let Some(client) = self.client() else {
-            return self.tell(
-                Tone::Problem,
-                "Sign in before setting a destination".into(),
-                cx,
-            );
+            return self.tell(Tone::Problem, "Sign in before searching".into(), cx);
         };
         // Whose autopilot it is, settled while the game still has the keyboard: the dialog
         // takes it next.
@@ -2001,7 +1999,15 @@ impl DesktopApp {
                 name,
             })
             .collect();
-        match destination::open(client, self.config.map_id, pilots, find_home, done, cx) {
+        let opening = destination::Opening {
+            client,
+            map_id: self.config.map_id,
+            pilots,
+            find_home,
+            start,
+            done,
+        };
+        match destination::open(opening, cx) {
             Ok(handle) => self.destination_window = Some(handle),
             Err(err) => self.note(
                 Level::Problem,

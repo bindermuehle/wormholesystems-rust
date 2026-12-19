@@ -22,6 +22,7 @@ pub(crate) enum Action {
     ToggleOverlay,
     SetAlias,
     Destination,
+    Zkill,
     CopyBookmark,
     MassReduced,
     MassCritical,
@@ -31,12 +32,13 @@ pub(crate) enum Action {
 }
 
 impl Action {
-    pub(crate) const ALL: [Action; 11] = [
+    pub(crate) const ALL: [Action; 12] = [
         Action::PasteScan,
         Action::DeleteMissing,
         Action::ToggleOverlay,
         Action::SetAlias,
         Action::Destination,
+        Action::Zkill,
         Action::CopyBookmark,
         Action::MassReduced,
         Action::MassCritical,
@@ -53,6 +55,7 @@ impl Action {
             Action::ToggleOverlay => "toggle_overlay",
             Action::SetAlias => "set_alias",
             Action::Destination => "destination",
+            Action::Zkill => "zkill",
             Action::CopyBookmark => "copy_bookmark",
             Action::MassReduced => "mass_reduced",
             Action::MassCritical => "mass_critical",
@@ -73,6 +76,7 @@ impl Action {
             Action::ToggleOverlay => "Show or hide the overlay",
             Action::SetAlias => "Name the system you are in",
             Action::Destination => "Search for a destination",
+            Action::Zkill => "Look something up on zKillboard",
             Action::CopyBookmark => "Copy the bookmark again",
             Action::MassReduced => "Mass reduced",
             Action::MassCritical => "Mass critical",
@@ -98,6 +102,7 @@ impl Action {
             | Action::ToggleOverlay
             | Action::SetAlias
             | Action::Destination
+            | Action::Zkill
             | Action::CopyBookmark => None,
             Action::MassReduced => Some(mass(MassStatus::Reduced)),
             Action::MassCritical => Some(mass(MassStatus::Critical)),
@@ -115,6 +120,7 @@ impl Action {
             (Action::ToggleOverlay, "control+alt+KeyO"),
             (Action::SetAlias, "control+alt+KeyA"),
             (Action::Destination, "control+alt+KeyF"),
+            (Action::Zkill, "control+alt+KeyZ"),
             (Action::CopyBookmark, "control+alt+KeyB"),
             (Action::MassReduced, "control+alt+KeyR"),
             (Action::MassCritical, "control+alt+KeyC"),

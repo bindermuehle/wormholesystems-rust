@@ -425,6 +425,45 @@ pub(crate) struct PilotHit {
     pub docked_at: Option<String>,
 }
 
+/// A kind of ship found by name.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub(crate) struct ShipHit {
+    pub id: i64,
+    pub name: String,
+    pub group_name: String,
+}
+
+/// A pilot, corporation or alliance found by name.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub(crate) struct Subject {
+    #[serde(rename = "subject_type")]
+    pub kind: SubjectKind,
+    #[serde(rename = "subject_id")]
+    pub id: i64,
+    pub name: String,
+    #[serde(default)]
+    pub ticker: Option<String>,
+    /// A pilot's corporation, a corporation's alliance.
+    #[serde(default)]
+    pub member_of: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum SubjectKind {
+    Character,
+    Corporation,
+    Alliance,
+}
+
+/// What a search found after EVE was asked as well.
+#[derive(Debug, Deserialize)]
+pub(crate) struct SubjectLookup {
+    pub subjects: Vec<Subject>,
+    /// Whether EVE could search by part of a name, or only for this exact one.
+    pub by_part: bool,
+}
+
 /// A pilot as the map lists them: where they are is only an id.
 #[derive(Debug, Deserialize)]
 struct MapCharacter {
@@ -940,6 +979,21 @@ impl Client {
     /// The stations whose name holds every word of `q`.
     pub(crate) fn search_stations(&self, q: &str) -> Result<Vec<StationHit>> {
         self.search("/api/stations/search", q)
+    }
+
+    /// The kinds of ship with `q` in their name.
+    pub(crate) fn search_ships(&self, q: &str) -> Result<Vec<ShipHit>> {
+        self.search("/api/ships/search", q)
+    }
+
+    /// The pilots, corporations and alliances the server knows by a name like `q`.
+    pub(crate) fn search_subjects(&self, q: &str) -> Result<Vec<Subject>> {
+        self.search("/api/access-subjects/search", q)
+    }
+
+    /// The same after asking EVE for the ones the server has not met, which takes longer.
+    pub(crate) fn lookup_subjects(&self, q: &str) -> Result<SubjectLookup> {
+        self.search("/api/access-subjects/lookup", q)
     }
 
     /// The pilots the map follows who are online somewhere, with the system each is in.

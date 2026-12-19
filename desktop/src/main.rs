@@ -8,6 +8,7 @@ mod chatlog;
 mod classes;
 mod config;
 mod destination;
+mod fits;
 mod focus;
 mod fresh;
 mod guide;
@@ -15,6 +16,7 @@ mod home;
 mod hotkeys;
 mod instance;
 mod jump;
+mod killboard;
 #[cfg(not(target_os = "linux"))]
 mod native;
 mod near;
