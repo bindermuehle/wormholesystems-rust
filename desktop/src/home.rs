@@ -19,8 +19,9 @@ pub(crate) struct Entrance {
     /// The system to fly to by gate.
     pub solar_system_id: i64,
     pub name: String,
-    /// The home it leads to.
+    /// The home it leads to, or whatever else the way is to.
     pub home: String,
+    pub home_id: i64,
     /// Gate jumps to the entrance, then holes from there home.
     pub gates: usize,
     pub holes: usize,
@@ -495,6 +496,7 @@ impl Chain {
             solar_system_id: entrance,
             name: self.name(entrance),
             home: self.name(home),
+            home_id: home,
             gates: gates_first,
             holes: holes_after,
         })
@@ -814,6 +816,7 @@ mod tests {
                 solar_system_id: URLEN,
                 name: "Urlen".into(),
                 home: "Home".into(),
+                home_id: HOME,
                 gates: 2,
                 holes: 2,
             })
