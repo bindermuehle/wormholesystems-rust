@@ -189,42 +189,58 @@ impl StructureEvent {
 }
 
 /// An Upwell structure a member shares, with its fuel timer.
+/// What it does not have is left out, as the type on the website says: a null there reads
+/// as a time, and an unanchoring that ended in 1970.
 #[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS, utoipa::ToSchema)]
 #[ts(export)]
 pub struct MapStructure {
     pub structure_id: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub type_id: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub type_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub solar_system_id: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub system_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub security: Option<f64>,
     /// With the two ids below, enough for a row to offer the system's menu.
+    #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub region: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub region_id: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub constellation_id: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub wormhole_class_id: Option<i64>,
     pub corporation_id: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub corporation_name: Option<String>,
     /// ESI's state, e.g. `shield_vulnerable`, `armor_reinforce`.
     pub state: String,
     /// Absent once it has run dry (or for a structure that burns none).
+    #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub fuel_expires: Option<DateTime<Utc>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub state_timer_end: Option<DateTime<Utc>>,
     /// When it will be gone, while it is being unanchored.
+    #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub unanchors_at: Option<DateTime<Utc>>,
     /// When ESI last listed it. The list is read hourly, so the state can be that old.
@@ -410,6 +426,36 @@ pub async fn for_map(pool: &PgPool, map_id: i64) -> Result<MapStructures> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_a_structure_does_not_have_is_left_out() {
+        let structure = MapStructure {
+            structure_id: 1,
+            name: None,
+            type_id: None,
+            type_name: None,
+            solar_system_id: None,
+            system_name: None,
+            security: None,
+            region: None,
+            region_id: None,
+            constellation_id: None,
+            wormhole_class_id: None,
+            corporation_id: 2,
+            corporation_name: None,
+            state: "shield_vulnerable".into(),
+            fuel_expires: None,
+            state_timer_end: None,
+            unanchors_at: None,
+            updated_at: DateTime::UNIX_EPOCH,
+        };
+        let sent = serde_json::to_value(&structure).expect("serializes");
+        let keys: Vec<&String> = sent.as_object().expect("an object").keys().collect();
+        assert_eq!(
+            keys,
+            ["corporation_id", "state", "structure_id", "updated_at"]
+        );
+    }
 
     #[test]
     fn only_structure_notifications_are_taken() {

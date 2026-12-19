@@ -118,6 +118,9 @@ describe('stateNote', () => {
 		expect(stateNote(leaving)).toEqual({ label: 'unanchoring', until: unanchors_at });
 		expect(stateNote({ ...leaving, state: 'hull_reinforce' })?.label).toBe('hull timer');
 		expect(isGone(structure(48), NOW)).toBe(false);
+		// As an older server sends one that is not unanchoring.
+		const nulled = { ...structure(48), unanchors_at: null } as unknown as MapStructure;
+		expect(isGone(nulled, NOW)).toBe(false);
 		expect(isGone(leaving, NOW)).toBe(false);
 		expect(isGone(leaving, new Date(NOW.getTime() + 3 * HOUR))).toBe(true);
 	});
