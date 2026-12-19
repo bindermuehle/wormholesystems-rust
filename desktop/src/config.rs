@@ -34,7 +34,9 @@ pub(crate) struct Config {
     /// whoever moved last.
     pub tracked: Option<String>,
     /// Action to the shortcut that triggers it, in `global-hotkey`'s notation
-    /// (`control+alt+KeyR`).
+    /// (`control+alt+KeyR`). An action this build does not know is left out when the file is
+    /// read, so that settings written by a newer build still load.
+    #[serde(deserialize_with = "known_hotkeys")]
     pub hotkeys: BTreeMap<Action, String>,
     /// What the digits that pick a jump's signature are held with, as in
     /// [`crate::hotkeys::PICK_MODIFIERS`]; empty for bare digits.
@@ -321,6 +323,18 @@ impl Config {
     }
 }
 
+/// The shortcuts of the actions there are, whatever else the file names.
+fn known_hotkeys<'de, D>(from: D) -> Result<BTreeMap<Action, String>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let named = BTreeMap::<String, String>::deserialize(from)?;
+    let known = named
+        .into_iter()
+        .filter_map(|(name, key)| Some((Action::named(&name)?, key)));
+    Ok(known.collect())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -346,5 +360,16 @@ mod tests {
             let mode = std::fs::metadata(&path).unwrap().permissions().mode();
             assert_eq!(mode & 0o777, 0o600);
         }
+    }
+
+    /// A newer build may have written a shortcut for something this one cannot do: the
+    /// rest of the file is still good.
+    #[test]
+    fn a_shortcut_for_an_action_that_is_not_known_is_left_out() {
+        let text =
+            "[hotkeys]\npaste_scan = \"control+alt+KeyV\"\nfrom_later = \"control+alt+KeyX\"\n";
+        let config: Config = toml::from_str(text).expect("reads");
+        let keys: Vec<_> = config.hotkeys.keys().copied().collect();
+        assert_eq!(keys, [Action::PasteScan]);
     }
 }
