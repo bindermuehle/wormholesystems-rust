@@ -37,8 +37,8 @@ use std::time::Duration;
 
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::{
-    AnyWindowHandle, App, AppContext, Bounds, Entity, Global, TitlebarOptions, WindowBounds,
-    WindowOptions, px, size,
+    AnyWindowHandle, App, AppContext, Bounds, Entity, Global, QuitMode, TitlebarOptions,
+    WindowBounds, WindowOptions, px, size,
 };
 
 use tray::{Tray, TrayEvent};
@@ -96,6 +96,9 @@ fn main() {
             window: None,
             tray: Tray::new(),
         });
+        // Started quietly with a tray there is no window at all for a moment, and GPUI
+        // would quit over that anywhere but on macOS. Quitting is decided below.
+        cx.set_quit_mode(QuitMode::Explicit);
         // A first launch opens the setup guide in place of the main window.
         let first = config::Config::first_run();
         if first || config::Config::starts_minimized() {
