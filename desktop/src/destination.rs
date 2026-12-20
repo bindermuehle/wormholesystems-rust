@@ -631,6 +631,9 @@ pub(crate) struct DestinationDialog {
     /// The name looked up on zKillboard last, and what was found for those before it.
     asked_for: Option<Part>,
     answers: HashMap<Part, Vec<Page>>,
+    /// The search whose answer is listed, by its count in `asked`. With another one out,
+    /// the rows are left over from the letters before.
+    listed: Option<u64>,
     /// The fittings of what the page lists, while they are looked through.
     preview: Option<Preview>,
     /// Enter pressed while a search was out: what to do with its first hit.
@@ -687,6 +690,7 @@ impl DestinationDialog {
             suggested: Vec::new(),
             asked_for: None,
             answers: HashMap::new(),
+            listed: None,
             preview: None,
             waiting: None,
             dismiss: false,
@@ -897,7 +901,7 @@ impl DestinationDialog {
                 return;
             }
         } else if !self.input.read(cx).value().trim().is_empty() {
-            if !self.settled() {
+            if !self.settled() && !self.seen() {
                 // Kept in the terms of a destination: a waypoint is what goes on.
                 self.waiting = Some(if open { Picked::Waypoint } else { Picked::One });
                 return;
@@ -1157,6 +1161,7 @@ impl DestinationDialog {
         cx.notify();
         if let Some(pages) = self.answers.get(&part).cloned() {
             self.searching = false;
+            self.listed = Some(asked);
             return self.show_pages(pages, cx);
         }
         // What is listed stays until the answer is in, so the list does not blink with
@@ -1196,7 +1201,10 @@ impl DestinationDialog {
                         this.remember(&part, &known);
                     }
                     this.show_pages(known.clone(), cx);
+                    // Enter from before this was listed still waits for EVE: it was
+                    // for the name, not for a row nobody had seen yet.
                     this.carry_on(window, cx);
+                    this.listed = Some(asked);
                 }
             });
             if shown.is_err() || !ask_eve {
@@ -1253,6 +1261,13 @@ impl DestinationDialog {
             };
             self.enter(then, window, cx);
         }
+    }
+
+    /// Whether the row that is selected is one that was seen: listed for the name as it is
+    /// typed now. Enter takes it as it is, and does not wait for whoever EVE may still put
+    /// above it.
+    fn seen(&self) -> bool {
+        self.listed == Some(self.asked) && !self.hits.is_empty()
     }
 
     /// Whether the row that is selected is the one that is meant: the answer is in, or it
