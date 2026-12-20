@@ -8,6 +8,7 @@ use std::rc::Rc;
 use gpui_kit::{TestAppContext, VisualTestContext};
 use serde_json::json;
 
+use super::menu::Act;
 use super::*;
 use crate::home::Ways;
 use crate::killboard::Pill;
