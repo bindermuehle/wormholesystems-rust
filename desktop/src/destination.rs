@@ -2719,6 +2719,8 @@ impl DestinationDialog {
             )
     }
 
+    /// The keys of the search. A waypoint and the way by gate have theirs said in the list
+    /// under "More": the line has no room for every one.
     fn footer(theme: &Theme) -> Div {
         let fg = theme.foreground.opacity(0.8);
         let enter = || keycap(theme).child(icon("icons/corner-down-left.svg", 11.0, fg));
@@ -2744,16 +2746,6 @@ impl DestinationDialog {
             .child(hint(
                 vec![keycap(theme).child("Shift"), enter()],
                 "More",
-                theme,
-            ))
-            .child(hint(
-                vec![keycap(theme).child("Ctrl"), enter()],
-                "Waypoint",
-                theme,
-            ))
-            .child(hint(
-                vec![keycap(theme).child("Alt"), enter()],
-                "By gate",
                 theme,
             ))
             .child(hint(
@@ -2844,6 +2836,12 @@ impl DestinationDialog {
         let mut rows = vec![heading(menu.target.name(), theme).into_any_element()];
         rows.extend(menu.acts.iter().enumerate().map(|(index, act)| {
             let chosen = index == menu.row;
+            // The key that does the same from the search, without coming here.
+            let held = match act {
+                Act::Go(Picked::Waypoint) => Some("Ctrl"),
+                Act::Go(Picked::Direct) => Some("Alt"),
+                _ => None,
+            };
             // A line wherever it goes on to another website.
             let first_page = index > 0 && act.site() != menu.acts[index - 1].site();
             // In front, where it leads: the website's own icon, or out into space.
@@ -2868,7 +2866,18 @@ impl DestinationDialog {
                 .when(chosen, |d| d.bg(theme.primary.opacity(0.12)))
                 .child(lead)
                 .child(div().flex_1().truncate().child(act.label()))
-                .when(chosen, |d| {
+                .children(held.map(|held| {
+                    let fg = theme.foreground.opacity(0.8);
+                    let enter = keycap(theme).child(icon("icons/corner-down-left.svg", 11.0, fg));
+                    div()
+                        .flex()
+                        .flex_none()
+                        .items_center()
+                        .gap(rpx(4.0))
+                        .child(keycap(theme).child(held))
+                        .child(enter)
+                }))
+                .when(chosen && held.is_none(), |d| {
                     d.child(icon("icons/corner-down-left.svg", 12.0, theme.primary))
                 })
                 .into_any_element()
