@@ -29,6 +29,7 @@ use crate::fresh::Freshness;
 use crate::home::Ways;
 use crate::hotkeys::{self, Action, Press, Registry};
 use crate::jump::Grid;
+use crate::opening::Opens;
 use crate::overlay;
 use crate::plan::{
     JumpContext, LastJump, LoneGhost, Plan, bookmark_for, landed_on, plan_jump, submit,
@@ -114,6 +115,15 @@ struct LogLine {
     level: Level,
 }
 
+/// The windows of the app's that are waited for while they open.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum Wanted {
+    Alias,
+    Destination,
+    Guide,
+    Overlay,
+}
+
 pub(crate) struct DesktopApp {
     config: Config,
     page: Page,
@@ -156,6 +166,9 @@ pub(crate) struct DesktopApp {
     queued: VecDeque<(String, String, String)>,
     alias_window: Option<AnyWindowHandle>,
     destination_window: Option<AnyWindowHandle>,
+    /// The windows that were asked for and are not open yet, so that none is asked for
+    /// twice. Dropping what waits for one takes the request back.
+    opening: HashMap<Wanted, Task<()>>,
     log: VecDeque<LogLine>,
     capturing: Option<Action>,
     notice_seq: u64,
@@ -262,6 +275,7 @@ impl DesktopApp {
             queued: VecDeque::new(),
             alias_window: None,
             destination_window: None,
+            opening: HashMap::new(),
             log: VecDeque::new(),
             capturing: None,
             notice_seq: 0,
@@ -961,19 +975,43 @@ impl DesktopApp {
         {
             return;
         }
+        if self.opening.contains_key(&Wanted::Guide) {
+            return;
+        }
         self.guide_step = 0;
-        // Once this is done with: the guide draws the app, so it cannot open inside it.
-        let app = cx.entity();
-        cx.defer(move |cx| match crate::guide::open(app.clone(), cx) {
-            Ok(guide) => app.update(cx, |app, _| app.guide = Some(guide)),
-            Err(err) => app.update(cx, |app, cx| {
-                app.note(
+        let opens = crate::guide::open(cx.entity(), cx);
+        self.wait_for(Wanted::Guide, opens, cx, |this, opened, cx| match opened {
+            Ok(guide) => this.guide = Some(guide),
+            Err(err) => {
+                this.note(
                     Level::Problem,
                     format!("Could not open the setup guide: {err}"),
                 );
                 cx.notify();
-            }),
+            }
         });
+    }
+
+    /// Wait for a window that was asked for, and hand `then` how that went.
+    fn wait_for(
+        &mut self,
+        wanted: Wanted,
+        opens: Opens,
+        cx: &mut Context<'_, Self>,
+        then: impl FnOnce(&mut Self, anyhow::Result<AnyWindowHandle>, &mut Context<'_, Self>) + 'static,
+    ) {
+        let waiting = cx.spawn(async move |this, cx| {
+            let opened = opens.await;
+            this.update(cx, |this, cx| {
+                // This is what waits, and it is nearly done: let it finish.
+                if let Some(waiting) = this.opening.remove(&wanted) {
+                    waiting.detach();
+                }
+                then(this, opened, cx);
+            })
+            .ok();
+        });
+        self.opening.insert(wanted, waiting);
     }
 
     /// The guide is done with, or put away: close it, and on to the main window.
@@ -1150,7 +1188,7 @@ impl DesktopApp {
             sigs.ask = Some(ask);
             cx.notify();
         });
-        if self.config.overlay.show_on_jump && self.overlay.is_none() {
+        if self.config.overlay.show_on_jump && !self.has_overlay() {
             self.open_overlay(cx);
         }
         self.note(Level::Info, text);
@@ -1664,7 +1702,7 @@ impl DesktopApp {
 
     /// Paste the probe scanner's clipboard into the system you are in.
     fn paste(&mut self, cx: &mut Context<'_, Self>) {
-        if self.config.overlay.show_on_paste && self.overlay.is_none() {
+        if self.config.overlay.show_on_paste && !self.has_overlay() {
             self.open_overlay(cx);
         }
         let (Some(client), Some(map_id)) = (self.client(), self.target()) else {
@@ -1868,18 +1906,27 @@ impl DesktopApp {
     ) {
         // macOS has neither a layer shell nor a window made for this, and asks for none.
         #[cfg(any(target_os = "linux", windows))]
-        let opened = popover::open(self.sigs.clone(), popup, at, display, cx).is_ok();
-        #[cfg(not(any(target_os = "linux", windows)))]
-        let opened = {
-            let _ = (popup, at, display);
-            false
-        };
-        if !opened {
-            self.sigs.update(cx, |sigs, cx| {
-                sigs.popups = Popups::Inline;
-                cx.notify();
-            });
+        {
+            let opens = popover::open(self.sigs.clone(), popup, at, display, cx);
+            cx.spawn(async move |this, cx| {
+                if opens.await.is_err() {
+                    this.update(cx, Self::draw_popups_inline).ok();
+                }
+            })
+            .detach();
         }
+        #[cfg(not(any(target_os = "linux", windows)))]
+        {
+            let _ = (popup, at, display);
+            self.draw_popups_inline(cx);
+        }
+    }
+
+    fn draw_popups_inline(&mut self, cx: &mut Context<'_, Self>) {
+        self.sigs.update(cx, |sigs, cx| {
+            sigs.popups = Popups::Inline;
+            cx.notify();
+        });
     }
 
     /// Copy the bookmark for where a signature's hole goes, the way the website's copy
@@ -1964,7 +2011,7 @@ impl DesktopApp {
     /// Open the dialog that searches for somewhere to fly to, or for something to look up
     /// on zKillboard.
     fn open_destination(&mut self, start: Start, cx: &mut Context<'_, Self>) {
-        if self.destination_window.is_some() {
+        if self.destination_window.is_some() || self.opening.contains_key(&Wanted::Destination) {
             return;
         }
         let Some(client) = self.client() else {
@@ -2007,13 +2054,17 @@ impl DesktopApp {
             start,
             done,
         };
-        match destination::open(opening, cx) {
-            Ok(handle) => self.destination_window = Some(handle),
-            Err(err) => self.note(
-                Level::Problem,
-                format!("Could not open the destination search: {err}"),
-            ),
-        }
+        let opens = destination::open(opening, cx);
+        self.wait_for(Wanted::Destination, opens, cx, |this, opened, cx| {
+            match opened {
+                Ok(handle) => this.destination_window = Some(handle),
+                Err(err) => this.note(
+                    Level::Problem,
+                    format!("Could not open the destination search: {err}"),
+                ),
+            }
+            cx.notify();
+        });
     }
 
     /// The character a destination is for: the one whose game window has the keyboard,
@@ -2101,7 +2152,7 @@ impl DesktopApp {
 
     /// Open the dialog that names the system you are in.
     fn open_alias(&mut self, cx: &mut Context<'_, Self>) {
-        if self.alias_window.is_some() {
+        if self.alias_window.is_some() || self.opening.contains_key(&Wanted::Alias) {
             return;
         }
         let sigs = self.sigs.read(cx);
@@ -2146,7 +2197,7 @@ impl DesktopApp {
         current: String,
         cx: &mut Context<'_, Self>,
     ) {
-        if self.alias_window.is_some() {
+        if self.alias_window.is_some() || self.opening.contains_key(&Wanted::Alias) {
             return;
         }
         let this = cx.entity().downgrade();
@@ -2160,13 +2211,17 @@ impl DesktopApp {
             })
             .ok();
         });
-        match alias::open(name, current, done, cx) {
-            Ok(handle) => self.alias_window = Some(handle),
-            Err(err) => self.note(
-                Level::Problem,
-                format!("Could not open the alias dialog: {err}"),
-            ),
-        }
+        let opens = alias::open(name, current, done, cx);
+        self.wait_for(Wanted::Alias, opens, cx, |this, opened, cx| {
+            match opened {
+                Ok(handle) => this.alias_window = Some(handle),
+                Err(err) => this.note(
+                    Level::Problem,
+                    format!("Could not open the alias dialog: {err}"),
+                ),
+            }
+            cx.notify();
+        });
     }
 
     fn save_alias(
@@ -2267,10 +2322,10 @@ impl DesktopApp {
     }
 
     pub(crate) fn toggle_overlay(&mut self, cx: &mut Context<'_, Self>) {
-        if self.overlay.is_none() {
-            self.open_overlay(cx);
-        } else {
+        if self.has_overlay() {
             self.close_overlay(cx);
+        } else {
+            self.open_overlay(cx);
         }
     }
 
@@ -2279,14 +2334,23 @@ impl DesktopApp {
         self.remove_overlay(cx);
         self.config.overlay.open = true;
         self.save();
-        match overlay::open(self.sigs.clone(), &self.config.overlay, cx) {
-            Ok(handle) => self.overlay = Some(handle),
-            Err(err) => {
-                self.config.overlay.open = false;
-                self.note(Level::Problem, format!("Could not open the overlay: {err}"));
+        let opens = overlay::open(self.sigs.clone(), &self.config.overlay, cx);
+        self.wait_for(Wanted::Overlay, opens, cx, |this, opened, cx| {
+            match opened {
+                Ok(handle) => this.overlay = Some(handle),
+                Err(err) => {
+                    this.config.overlay.open = false;
+                    this.note(Level::Problem, format!("Could not open the overlay: {err}"));
+                }
             }
-        }
+            cx.notify();
+        });
         cx.notify();
+    }
+
+    /// Whether the overlay is open, or about to be.
+    fn has_overlay(&self) -> bool {
+        self.overlay.is_some() || self.opening.contains_key(&Wanted::Overlay)
     }
 
     fn close_overlay(&mut self, cx: &mut Context<'_, Self>) {
@@ -2305,6 +2369,8 @@ impl DesktopApp {
             }
             cx.notify();
         });
+        // One still on its way is not waited for any longer.
+        self.opening.remove(&Wanted::Overlay);
         if let Some(handle) = self.overlay.take() {
             handle
                 .update(cx, |_, window, _| window.remove_window())

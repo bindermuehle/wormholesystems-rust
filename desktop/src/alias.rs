@@ -6,11 +6,12 @@
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::{
-    AnyWindowHandle, App, AppContext, Bounds, Context, Entity, FontWeight, InteractiveElement,
-    IntoElement, KeyDownEvent, ParentElement, Render, Styled, Subscription, Window, WindowBounds,
-    WindowKind, WindowOptions, div, point, px, size,
+    App, AppContext, Bounds, Context, Entity, FontWeight, InteractiveElement, IntoElement,
+    KeyDownEvent, ParentElement, Render, Styled, Subscription, Window, WindowBounds, WindowKind,
+    WindowOptions, div, point, px, size,
 };
 
+use crate::opening::{self, Opens};
 use crate::theme::HEADING;
 
 const WIDTH: f32 = 360.0;
@@ -104,12 +105,7 @@ impl Render for AliasDialog {
 }
 
 /// Open the dialog for `system`, its alias filled in. `done` hears how it was closed.
-pub(crate) fn open(
-    system: String,
-    current: String,
-    done: Done,
-    cx: &mut App,
-) -> anyhow::Result<AnyWindowHandle> {
+pub(crate) fn open(system: String, current: String, done: Done, cx: &mut App) -> Opens {
     // Grown with the text size set for the main window.
     let scale = f32::from(cx.theme().font_size) / crate::ui::BASE_FONT;
     let size = size(px(WIDTH * scale), px(HEIGHT * scale));
@@ -145,10 +141,11 @@ pub(crate) fn open(
         }
     };
 
+    // A layer surface where there is a layer shell, and a pop-up window where there is not.
     #[cfg(target_os = "linux")]
-    if std::env::var_os("WAYLAND_DISPLAY").is_some() {
+    let layer = std::env::var_os("WAYLAND_DISPLAY").is_some().then(|| {
         use gpui_kit::layer_shell::{Anchor, KeyboardInteractivity, Layer, LayerShellOptions};
-        let layer = WindowKind::LayerShell(LayerShellOptions {
+        WindowKind::LayerShell(LayerShellOptions {
             namespace: "wormholesystems-alias".into(),
             layer: Layer::Overlay,
             // No edge: the compositor centres it.
@@ -157,14 +154,13 @@ pub(crate) fn open(
             exclusive_edge: None,
             margin: None,
             keyboard_interactivity: KeyboardInteractivity::Exclusive,
-        });
-        if let Ok((handle, _)) =
-            gpui_kit::open_window(options(layer), cx, build(std::rc::Rc::clone(&parts)))
-        {
-            return Ok(handle);
-        }
-    }
-
-    let (handle, _) = gpui_kit::open_window(options(WindowKind::PopUp), cx, build(parts))?;
-    Ok(handle)
+        })
+    });
+    #[cfg(not(target_os = "linux"))]
+    let layer = None;
+    let kinds = layer.into_iter().chain([WindowKind::PopUp]);
+    let tries = kinds
+        .map(|kind| opening::rooted(options(kind), build(std::rc::Rc::clone(&parts))))
+        .collect();
+    opening::first(tries, cx)
 }

@@ -17,13 +17,13 @@
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::{
-    Anchor, AnyWindowHandle, App, AppContext, Context, DisplayId, Entity, InteractiveElement,
-    IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, ParentElement, Render, Styled,
-    Subscription, Window, WindowBackgroundAppearance, WindowBounds, WindowKind, WindowOptions,
-    anchored, div, point, px,
+    Anchor, App, AppContext, Context, DisplayId, Entity, InteractiveElement, IntoElement,
+    KeyDownEvent, MouseButton, MouseDownEvent, ParentElement, Render, Styled, Subscription, Window,
+    WindowBackgroundAppearance, WindowBounds, WindowKind, WindowOptions, anchored, div, point, px,
 };
 
 use crate::api::SignatureEdit;
+use crate::opening::{self, Opens};
 use crate::sigs::{self, Command, PickerKind, Popup, Side, Sigs};
 
 pub(crate) struct Popover {
@@ -196,7 +196,7 @@ pub(crate) fn open(
     at: (f32, f32),
     display: Option<DisplayId>,
     cx: &mut App,
-) -> anyhow::Result<AnyWindowHandle> {
+) -> Opens {
     use gpui_kit::layer_shell::{Anchor, KeyboardInteractivity, Layer, LayerShellOptions};
     use gpui_kit::{Bounds, size};
     let typed = subject(popup).is_some_and(|(_, types)| types);
@@ -228,10 +228,10 @@ pub(crate) fn open(
     };
     // Opened with GPUI's own `open_window`, as the overlay is: the kit's root would
     // make the surface bigger than the screen.
-    let handle = cx.open_window(options, move |window, cx| {
+    let open = opening::bare(options, move |window, cx| {
         cx.new(|cx| Popover::new(sigs, popup, at, window, cx))
-    })?;
-    Ok(handle.into())
+    });
+    open(cx)
 }
 
 /// Open `popup` by `at` on `display`, the screen the overlay is on: a window the size of
@@ -244,11 +244,13 @@ pub(crate) fn open(
     at: (f32, f32),
     display: Option<DisplayId>,
     cx: &mut App,
-) -> anyhow::Result<AnyWindowHandle> {
-    let screen = display
+) -> Opens {
+    let Some(screen) = display
         .and_then(|id| cx.find_display(id))
         .or_else(|| cx.primary_display())
-        .ok_or_else(|| anyhow::anyhow!("no screen to open the popup on"))?;
+    else {
+        return gpui_kit::Task::ready(Err(anyhow::anyhow!("no screen to open the popup on")));
+    };
     let back = crate::native::foreground();
     let options = WindowOptions {
         titlebar: None,
@@ -263,13 +265,13 @@ pub(crate) fn open(
         is_minimizable: false,
         ..Default::default()
     };
-    let handle = cx.open_window(options, move |window, cx| {
+    let open = opening::bare(options, move |window, cx| {
         window.activate_window();
         cx.new(|cx| {
             let mut popover = Popover::new(sigs, popup, at, window, cx);
             popover.back = back;
             popover
         })
-    })?;
-    Ok(handle.into())
+    });
+    open(cx)
 }
