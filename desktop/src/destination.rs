@@ -1315,6 +1315,10 @@ impl DestinationDialog {
     }
 
     fn fetch(&mut self, wanted: Vec<(String, ImageFormat)>, cx: &mut Context<'_, Self>) {
+        // A test asks nothing of the internet.
+        if cfg!(test) {
+            return;
+        }
         for (url, format) in wanted {
             if self.pictures.contains_key(&url) {
                 continue;
@@ -1823,6 +1827,8 @@ fn keycap(theme: &Theme) -> Div {
 /// Keys and what they do, for the footer.
 fn hint(keys: Vec<Div>, what: &'static str, theme: &Theme) -> Div {
     div()
+        // Found by what it says, where a test measures the line.
+        .debug_selector(|| what.to_string())
         .flex()
         .items_center()
         .gap(rpx(4.0))
@@ -3511,3 +3517,7 @@ mod tests {
         assert_eq!(stepped(5, -1, 0), 0);
     }
 }
+
+#[cfg(test)]
+#[path = "destination_ui_tests.rs"]
+mod ui_tests;

@@ -45,6 +45,9 @@ raw-window-handle = "0.6.2"
 winresource = { version = "0.1", default-features = false }
 
 [dev-dependencies]
+# GPUI's test platform: headless windows, simulated keys and a clock the test moves. On
+# the GPUI crate gpui-kit pins, since gpui-kit's own `test-support` does not resolve.
+gpui-pre = { version = "=0.3.14", features = ["test-support"] }
 tempfile = "3"
 
 [profile.release]

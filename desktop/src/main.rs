@@ -28,6 +28,8 @@ mod routing;
 mod scan;
 mod sigs;
 mod snap;
+#[cfg(test)]
+mod testing;
 mod theme;
 mod tray;
 mod ui;
