@@ -20,6 +20,7 @@ mod killboard;
 #[cfg(not(target_os = "linux"))]
 mod native;
 mod near;
+mod opening;
 mod overlay;
 mod plan;
 #[cfg(any(target_os = "linux", windows))]
@@ -59,6 +60,8 @@ pub(crate) fn log(line: std::fmt::Arguments<'_>) {
 struct Shell {
     app: Option<Entity<app::DesktopApp>>,
     window: Option<AnyWindowHandle>,
+    /// The main window is on its way, so it is not asked for a second time.
+    opening: bool,
     tray: Option<Tray>,
 }
 
@@ -96,20 +99,19 @@ fn main() {
         cx.set_global(Shell {
             app: None,
             window: None,
+            opening: false,
             tray: Tray::new(),
         });
         // Started quietly with a tray there is no window at all for a moment, and GPUI
         // would quit over that anywhere but on macOS. Quitting is decided below.
         cx.set_quit_mode(QuitMode::Explicit);
         // A first launch opens the setup guide in place of the main window.
-        let first = config::Config::first_run();
-        if first || config::Config::starts_minimized() {
+        if config::Config::first_run() {
+            open(Start::First, cx);
+        } else if config::Config::starts_minimized() {
             open(Start::Quiet, cx);
         } else {
             open_main(cx);
-        }
-        if let (true, Some(app)) = (first, cx.global::<Shell>().app.clone()) {
-            app.update(cx, app::DesktopApp::open_guide);
         }
         // The overlay and the alias dialog are windows too, so the app runs on with the
         // main one closed. Without a tray there would be nothing left to quit it from.
@@ -179,6 +181,8 @@ enum Start {
     /// is opened and closed again, which leaves the app in the tray as closing it by hand
     /// does. Without a tray it stays, minimized, or there would be no way back to it.
     Quiet,
+    /// The same on a first launch, with the setup guide opened once the app is there.
+    First,
 }
 
 /// Bring the main window up, opening it again around the running app if it was closed.
@@ -187,8 +191,11 @@ pub(crate) fn open_main(cx: &mut App) {
 }
 
 fn open(start: Start, cx: &mut App) {
-    let quiet = start == Start::Quiet;
+    let quiet = start != Start::Shown;
     let shell = cx.global::<Shell>();
+    if shell.opening {
+        return;
+    }
     if let Some(window) = shell.window
         && window
             .update(cx, |_, window, _| window.activate_window())
@@ -196,6 +203,7 @@ fn open(start: Start, cx: &mut App) {
     {
         return;
     }
+    cx.global_mut::<Shell>().opening = true;
     let running = cx.global::<Shell>().app.clone();
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
@@ -218,25 +226,41 @@ fn open(start: Start, cx: &mut App) {
         }
         None => cx.new(|cx| app::DesktopApp::new(window, cx)),
     });
-    match opened {
-        Ok((window, app)) => {
-            #[cfg(windows)]
-            {
-                let mode = cx.theme().mode;
-                let _ = window.update(cx, |_, window, _| native::set_window_icon(window, mode));
+    // The window opens on a later turn of the loop.
+    cx.spawn(async move |cx| {
+        let opened = opened.await;
+        cx.update(|cx| {
+            cx.global_mut::<Shell>().opening = false;
+            match opened {
+                Ok((window, app)) => opened_main(start, window, app, cx),
+                Err(e) => log(format_args!("could not open the window: {e:#}")),
             }
-            let shell = cx.global_mut::<Shell>();
-            shell.app = Some(app);
-            if !quiet {
-                shell.window = Some(window);
-                cx.activate(true);
-            } else if shell.tray.is_some() {
-                let _ = window.update(cx, |_, window, _| window.remove_window());
-            } else {
-                shell.window = Some(window);
-                let _ = window.update(cx, |_, window, _| window.minimize_window());
-            }
-        }
-        Err(e) => log(format_args!("could not open the window: {e:#}")),
+        });
+    })
+    .detach();
+}
+
+/// The main window is open: keep it, or put it away again where it was to start quietly.
+fn opened_main(start: Start, window: AnyWindowHandle, app: Entity<app::DesktopApp>, cx: &mut App) {
+    #[cfg(windows)]
+    {
+        let mode = cx.theme().mode;
+        let _ = window.update(cx, |_, window, _| native::set_window_icon(window, mode));
+    }
+    let shell = cx.global_mut::<Shell>();
+    shell.app = Some(app);
+    if start == Start::Shown {
+        shell.window = Some(window);
+        cx.activate(true);
+    } else if shell.tray.is_some() {
+        let _ = window.update(cx, |_, window, _| window.remove_window());
+    } else {
+        shell.window = Some(window);
+        let _ = window.update(cx, |_, window, _| window.minimize_window());
+    }
+    if start == Start::First
+        && let Some(app) = cx.global::<Shell>().app.clone()
+    {
+        app.update(cx, app::DesktopApp::open_guide);
     }
 }

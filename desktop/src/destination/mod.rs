@@ -21,15 +21,15 @@ use std::time::Duration;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::input::{InputEvent, InputState, MoveLeft, MoveRight};
 use gpui_kit::{
-    AnyWindowHandle, App, AppContext, Bounds, Context, Entity, Image, ImageFormat,
-    InteractiveElement, IntoElement, KeyDownEvent, MouseButton, ParentElement, Render,
-    ScrollHandle, Styled, Subscription, Window, WindowBackgroundAppearance, WindowBounds,
-    WindowKind, WindowOptions, div, point, px, size,
+    App, AppContext, Bounds, Context, Entity, Image, ImageFormat, InteractiveElement, IntoElement,
+    KeyDownEvent, MouseButton, ParentElement, Render, ScrollHandle, Styled, Subscription, Window,
+    WindowBackgroundAppearance, WindowBounds, WindowKind, WindowOptions, div, point, px, size,
 };
 
 use crate::api::{Client, PilotHit};
 use crate::home::{Leg, Shortcut, WayHome, Ways};
 use crate::killboard::{Board, Command, Only, PREFIX, Page, Part, Typed};
+use crate::opening::{Opens, bare};
 use crate::ui::rpx;
 
 use board::{Preview, Then};
@@ -635,7 +635,7 @@ pub(crate) struct Opening {
 type Parts = std::rc::Rc<std::cell::RefCell<Option<Opening>>>;
 
 /// Open the dialog.
-pub(crate) fn open(opening: Opening, cx: &mut App) -> anyhow::Result<AnyWindowHandle> {
+pub(crate) fn open(opening: Opening, cx: &mut App) -> Opens {
     // Grown with the text size set for the main window.
     let scale = f32::from(cx.theme().font_size) / crate::ui::BASE_FONT;
     let size = size(px(WIDTH * scale), px(HEIGHT * scale));
@@ -674,10 +674,11 @@ pub(crate) fn open(opening: Opening, cx: &mut App) -> anyhow::Result<AnyWindowHa
         }
     };
 
+    // A layer surface where there is a layer shell, and a pop-up window where there is not.
     #[cfg(target_os = "linux")]
-    if std::env::var_os("WAYLAND_DISPLAY").is_some() {
+    let layer = std::env::var_os("WAYLAND_DISPLAY").is_some().then(|| {
         use gpui_kit::layer_shell::{Anchor, KeyboardInteractivity, Layer, LayerShellOptions};
-        let layer = WindowKind::LayerShell(LayerShellOptions {
+        WindowKind::LayerShell(LayerShellOptions {
             namespace: "wormholesystems-destination".into(),
             layer: Layer::Overlay,
             // No edge: the compositor centres it.
@@ -686,14 +687,15 @@ pub(crate) fn open(opening: Opening, cx: &mut App) -> anyhow::Result<AnyWindowHa
             exclusive_edge: None,
             margin: None,
             keyboard_interactivity: KeyboardInteractivity::Exclusive,
-        });
-        if let Ok(handle) = cx.open_window(options(layer), build(std::rc::Rc::clone(&parts))) {
-            return Ok(handle.into());
-        }
-    }
-
-    let handle = cx.open_window(options(WindowKind::PopUp), build(parts))?;
-    Ok(handle.into())
+        })
+    });
+    #[cfg(not(target_os = "linux"))]
+    let layer = None;
+    let kinds = layer.into_iter().chain([WindowKind::PopUp]);
+    let tries = kinds
+        .map(|kind| bare(options(kind), build(std::rc::Rc::clone(&parts))))
+        .collect();
+    crate::opening::first(tries, cx)
 }
 
 #[cfg(test)]

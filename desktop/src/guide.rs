@@ -4,11 +4,12 @@
 //! so it is drawn by the app; this is only the window around it.
 
 use gpui_kit::{
-    AnyWindowHandle, App, AppContext, Bounds, Context, Entity, IntoElement, Render, Subscription,
-    TitlebarOptions, Window, WindowBounds, WindowKind, WindowOptions, px, size,
+    App, AppContext, Bounds, Context, Entity, IntoElement, Render, Subscription, TitlebarOptions,
+    Window, WindowBounds, WindowKind, WindowOptions, px, size,
 };
 
 use crate::app::DesktopApp;
+use crate::opening::{self, Opens};
 
 const WIDTH: f32 = 640.0;
 const HEIGHT: f32 = 600.0;
@@ -28,7 +29,7 @@ impl Render for Guide {
 
 /// Open the guide in the middle of the screen. It does not take the keyboard for itself:
 /// making a token means going to the browser and back.
-pub(crate) fn open(app: Entity<DesktopApp>, cx: &mut App) -> anyhow::Result<AnyWindowHandle> {
+pub(crate) fn open(app: Entity<DesktopApp>, cx: &mut App) -> Opens {
     let scale =
         f32::from(gpui_kit::component::ActiveTheme::theme(cx).font_size) / crate::ui::BASE_FONT;
     let bounds = Bounds::centered(None, size(px(WIDTH * scale), px(HEIGHT * scale)), cx);
@@ -58,6 +59,7 @@ pub(crate) fn open(app: Entity<DesktopApp>, cx: &mut App) -> anyhow::Result<AnyW
         }
     };
 
+    let mut tries = Vec::new();
     #[cfg(target_os = "linux")]
     if std::env::var_os("WAYLAND_DISPLAY").is_some() {
         use gpui_kit::layer_shell::{Anchor, KeyboardInteractivity, Layer, LayerShellOptions};
@@ -72,16 +74,16 @@ pub(crate) fn open(app: Entity<DesktopApp>, cx: &mut App) -> anyhow::Result<AnyW
             margin: None,
             keyboard_interactivity: KeyboardInteractivity::OnDemand,
         });
-        if let Ok((handle, _)) = gpui_kit::open_window(options(layer, None), cx, build(app.clone()))
-        {
-            return Ok(handle);
-        }
+        tries.push(opening::rooted(options(layer, None), build(app.clone())));
     }
 
     let titlebar = Some(TitlebarOptions {
         title: Some("Set up WormholeSystems".into()),
         ..Default::default()
     });
-    let (handle, _) = gpui_kit::open_window(options(WindowKind::Normal, titlebar), cx, build(app))?;
-    Ok(handle)
+    tries.push(opening::rooted(
+        options(WindowKind::Normal, titlebar),
+        build(app),
+    ));
+    opening::first(tries, cx)
 }

@@ -18,16 +18,16 @@ use std::rc::Rc;
 use gpui_kit::component::{ActiveTheme as _, Theme};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, AnyWindowHandle, App, AppContext, Bounds, Context, Div, Entity, Hsla,
-    InteractiveElement, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
-    ParentElement, Pixels, PlatformDisplay, Point, Render, Size, Stateful, Styled, Subscription,
-    Window, WindowBackgroundAppearance, WindowBounds, WindowKind, WindowOptions, canvas, div,
-    point, px,
+    AnyElement, App, AppContext, Bounds, Context, Div, Entity, Hsla, InteractiveElement,
+    IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels,
+    PlatformDisplay, Point, Render, Size, Stateful, Styled, Subscription, Window,
+    WindowBackgroundAppearance, WindowBounds, WindowKind, WindowOptions, canvas, div, point, px,
 };
 
 use crate::config::Overlay;
 #[cfg(not(target_os = "linux"))]
 use crate::native;
+use crate::opening::{self, Opens};
 use crate::sigs::{self, Command, Sigs};
 use crate::snap;
 
@@ -465,11 +465,7 @@ fn display(settings: &Overlay, cx: &App) -> Option<Rc<dyn PlatformDisplay>> {
 }
 
 /// Open the overlay as `settings` describe it.
-pub(crate) fn open(
-    sigs: Entity<Sigs>,
-    settings: &Overlay,
-    cx: &mut App,
-) -> anyhow::Result<AnyWindowHandle> {
+pub(crate) fn open(sigs: Entity<Sigs>, settings: &Overlay, cx: &mut App) -> Opens {
     let display = display(settings, cx);
     let screen = display.as_ref().map_or_else(
         || {
@@ -486,6 +482,7 @@ pub(crate) fn open(
 
     #[cfg(target_os = "linux")]
     {
+        let mut tries = Vec::new();
         if std::env::var_os("WAYLAND_DISPLAY").is_some() {
             use gpui_kit::layer_shell::{Anchor, KeyboardInteractivity, Layer, LayerShellOptions};
             let options = WindowOptions {
@@ -508,9 +505,7 @@ pub(crate) fn open(
                 focus: false,
                 ..Default::default()
             };
-            if let Ok(handle) = cx.open_window(options, build(sigs.clone(), Surface::Screen)) {
-                return Ok(handle.into());
-            }
+            tries.push(opening::bare(options, build(sigs.clone(), Surface::Screen)));
             // A compositor without layer shell (GNOME) gets the pop-up below.
         }
         let screen_size = (f32::from(screen.size.width), f32::from(screen.size.height));
@@ -532,8 +527,8 @@ pub(crate) fn open(
             app_id: Some("wormholesystems-overlay".into()),
             ..Default::default()
         };
-        let handle = cx.open_window(options, build(sigs, Surface::Panel))?;
-        Ok(handle.into())
+        tries.push(opening::bare(options, build(sigs, Surface::Panel)));
+        opening::first(tries, cx)
     }
 
     #[cfg(not(target_os = "linux"))]
@@ -552,10 +547,10 @@ pub(crate) fn open(
             is_minimizable: false,
             ..Default::default()
         };
-        let handle = cx.open_window(options, |window, cx| {
+        let open = opening::bare(options, move |window, cx| {
             native::set_clicks(window, native::Clicks::PassThrough);
             build(sigs, Surface::Screen)(window, cx)
-        })?;
-        Ok(handle.into())
+        });
+        open(cx)
     }
 }
