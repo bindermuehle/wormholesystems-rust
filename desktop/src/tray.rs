@@ -102,7 +102,7 @@ impl Tray {
 /// logo alone in black, which it tints to fit.
 fn icon(mode: ThemeMode) -> Option<Icon> {
     use resvg::tiny_skia::{Pixmap, Transform};
-    use resvg::usvg::{Options, Tree};
+    use resvg::usvg::{Options, Resolvers, Tree};
 
     const SIZE: u16 = 64;
     let svg: &[u8] = if cfg!(target_os = "macos") {
@@ -114,7 +114,7 @@ fn icon(mode: ThemeMode) -> Option<Icon> {
         }
     };
     let svg = std::str::from_utf8(svg).ok()?;
-    let tree = Tree::from_str(svg, &Options::default()).ok()?;
+    let tree = Tree::from_str(svg, &Options::default(), &Resolvers::default()).ok()?;
     let (w, h) = (tree.size().width(), tree.size().height());
     let side = f32::from(SIZE);
     let scale = side / w.max(h);
@@ -143,17 +143,20 @@ fn icon(mode: ThemeMode) -> Option<Icon> {
 /// is, and without it the icon would be nowhere and the app unreachable once closed.
 #[cfg(target_os = "linux")]
 fn host_available() -> bool {
-    let Ok(bus) = zbus::blocking::Connection::session() else {
-        return false;
-    };
-    bus.call_method(
-        Some("org.freedesktop.DBus"),
-        "/org/freedesktop/DBus",
-        Some("org.freedesktop.DBus"),
-        "NameHasOwner",
-        &("org.kde.StatusNotifierWatcher",),
-    )
-    .and_then(|reply| reply.body().deserialize::<bool>())
+    // Asked once, before anything else runs, so the thread is free to wait for the answer.
+    zbus::block_on(async {
+        let bus = zbus::Connection::session().await?;
+        let reply = bus
+            .call_method(
+                Some("org.freedesktop.DBus"),
+                "/org/freedesktop/DBus",
+                Some("org.freedesktop.DBus"),
+                "NameHasOwner",
+                &("org.kde.StatusNotifierWatcher",),
+            )
+            .await?;
+        reply.body().deserialize::<bool>()
+    })
     .unwrap_or(false)
 }
 
