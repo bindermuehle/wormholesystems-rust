@@ -2123,7 +2123,13 @@ fn category_picker(mut body: Div, entity: &Entity<Sigs>, sig: &Signature, theme:
                 .child(name),
         );
     }
-    body
+    body.child(
+        option(format!("pick-{key}-cat-unknown"), theme)
+            .when(sig.group == "unknown", |d| chosen(d, theme))
+            .text_color(theme.muted_foreground)
+            .on_click(choose(entity, key, SignatureEdit::Group("unknown".into())))
+            .child("Unknown"),
+    )
 }
 
 /// What a click on one of a type picker's choices does.

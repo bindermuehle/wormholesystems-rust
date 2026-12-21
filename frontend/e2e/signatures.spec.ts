@@ -283,6 +283,13 @@ test('category change clears the connection link', async ({ browser, api }) => {
 	await expect(row.getByTestId('sig-connection')).toHaveCount(0);
 	const sigs = await (await api.get(`/api/maps/${mapId}/signatures`)).json();
 	expect(sigs[0].connection_id).toBeNull();
+
+	// And back to no category at all.
+	await row.getByTestId('sig-category').click();
+	await page.getByRole('option', { name: 'Unknown' }).click();
+	await expect(row.getByTestId('sig-category')).toContainText('Category');
+	const after = await (await api.get(`/api/maps/${mapId}/signatures`)).json();
+	expect(after[0].group).toBe('unknown');
 	await ctx.close();
 });
 
