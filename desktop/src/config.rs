@@ -30,9 +30,11 @@ pub(crate) struct Config {
     /// Whether the setup guide was gone through, or put away. Until then a launch opens
     /// it in place of the main window.
     pub onboarded: bool,
-    /// The character whose system pastes go to and whose jumps are mapped; `None` follows
-    /// whoever moved last.
+    /// The character whose system pastes go to and whose jumps are mapped; `None` leaves
+    /// it to `follow`, and maps everyone's jumps.
     pub tracked: Option<String>,
+    /// Whose system counts while no one character is tracked.
+    pub follow: Follow,
     /// Action to the shortcut that triggers it, in `global-hotkey`'s notation
     /// (`control+alt+KeyR`). An action this build does not know is left out when the file is
     /// read, so that settings written by a newer build still load.
@@ -47,6 +49,38 @@ pub(crate) struct Config {
     pub overlay: Overlay,
     /// How the signature list is filtered and sorted, shared by the window and the overlay.
     pub list: ListView,
+}
+
+/// Whose system counts while no one character is tracked.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Follow {
+    /// The one whose game window has the keyboard, or had it last. Where the desktop
+    /// cannot tell, this is `Moved`.
+    #[default]
+    Front,
+    /// Whoever moved last, by the chat logs.
+    Moved,
+}
+
+/// Whose system pastes go to: what `tracked` and `follow` say together.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) enum Tracking {
+    #[default]
+    Front,
+    Moved,
+    One(String),
+}
+
+impl Tracking {
+    /// Whose system counts, given whose client was in front last and who moved last.
+    pub(crate) fn choose(self, front: Option<String>, moved: Option<String>) -> Option<String> {
+        match self {
+            Tracking::One(name) => Some(name),
+            Tracking::Front => front.or(moved),
+            Tracking::Moved => moved,
+        }
+    }
 }
 
 /// The signature list's category filter and sort, like the website's panel.
@@ -227,6 +261,7 @@ impl Default for Config {
             overlay: Overlay::default(),
             list: ListView::default(),
             tracked: None,
+            follow: Follow::default(),
         }
     }
 }
@@ -236,6 +271,22 @@ pub(crate) fn path() -> Option<PathBuf> {
 }
 
 impl Config {
+    pub(crate) fn tracking(&self) -> Tracking {
+        match (&self.tracked, self.follow) {
+            (Some(name), _) => Tracking::One(name.clone()),
+            (None, Follow::Front) if crate::focus::supported() => Tracking::Front,
+            (None, _) => Tracking::Moved,
+        }
+    }
+
+    pub(crate) fn track(&mut self, tracking: Tracking) {
+        match tracking {
+            Tracking::One(name) => self.tracked = Some(name),
+            Tracking::Front => (self.tracked, self.follow) = (None, Follow::Front),
+            Tracking::Moved => (self.tracked, self.follow) = (None, Follow::Moved),
+        }
+    }
+
     /// The saved config, or the defaults when there is none. One that does not parse is
     /// moved aside to `desktop.toml.broken` rather than overwritten by the next save, and
     /// the second value says so.
@@ -360,6 +411,39 @@ mod tests {
             let mode = std::fs::metadata(&path).unwrap().permissions().mode();
             assert_eq!(mode & 0o777, 0o600);
         }
+    }
+
+    #[test]
+    fn the_client_in_front_counts_before_whoever_moved_last() {
+        let (a, b) = (
+            Some("Tania Kion".to_string()),
+            Some("Nicolas Kion".to_string()),
+        );
+        assert_eq!(Tracking::Front.choose(a.clone(), b.clone()), a);
+        assert_eq!(Tracking::Front.choose(None, b.clone()), b);
+        assert_eq!(Tracking::Moved.choose(a.clone(), b.clone()), b);
+        assert_eq!(Tracking::One("Tania Kion".into()).choose(None, b), a);
+    }
+
+    /// Settings from before there was a choice track nobody, and now follow the client
+    /// in front.
+    #[test]
+    fn tracking_is_kept_as_one_name_and_what_to_follow_without_one() {
+        let mut config: Config = toml::from_str("").expect("reads");
+        assert_eq!(
+            (config.tracked.clone(), config.follow),
+            (None, Follow::Front)
+        );
+        config.track(Tracking::Moved);
+        assert_eq!(
+            (config.tracked.clone(), config.follow),
+            (None, Follow::Moved)
+        );
+        assert_eq!(config.tracking(), Tracking::Moved);
+        config.track(Tracking::One("Tania Kion".into()));
+        assert_eq!(config.tracking(), Tracking::One("Tania Kion".into()));
+        config.track(Tracking::Front);
+        assert_eq!((config.tracked, config.follow), (None, Follow::Front));
     }
 
     /// A newer build may have written a shortcut for something this one cannot do: the
