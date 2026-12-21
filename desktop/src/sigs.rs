@@ -24,7 +24,7 @@ use crate::api::{
     SignatureEdit, SignatureType, TimeStatus,
 };
 use crate::classes;
-use crate::config::{ListView, Overlay, OverlaySetting, SortColumn};
+use crate::config::{ListView, Overlay, OverlaySetting, SortColumn, Tracking};
 use crate::theme::{self, HEADING};
 use crate::ui::{self, ButtonState, Kind, Notice, OPACITIES, TEXT_SIZES, rpx};
 
@@ -54,8 +54,8 @@ pub(crate) enum Command {
         y: f32,
         display: Option<DisplayId>,
     },
-    /// From the overlay's quick settings: follow this character, or whoever moves.
-    Track(Option<String>),
+    /// From the overlay's quick settings: who is mapped from.
+    Track(Tracking),
     /// Map onto this map.
     PickMap(i64),
     /// Work on this tab of it.
@@ -247,7 +247,7 @@ pub(crate) struct Far {
     pub region: Option<String>,
 }
 
-/// Where you are: the character who moved last, by the chat logs.
+/// Where you are: the character the app follows, and their system by the chat logs.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Here {
     pub character: String,
@@ -283,8 +283,7 @@ pub(crate) enum Tone {
 pub(crate) struct Quick {
     /// The characters that can be followed.
     pub characters: Vec<String>,
-    /// The one followed; `None` for whoever moved last.
-    pub tracked: Option<String>,
+    pub tracked: Tracking,
     /// The account's maps, id and name.
     pub maps: Vec<(i64, String)>,
     pub map_id: Option<i64>,
@@ -2346,10 +2345,18 @@ pub(crate) fn quick_settings(entity: &Entity<Sigs>, sigs: &Sigs, theme: &Theme) 
         .flex()
         .flex_col()
         .child(heading("Map from", theme))
+        .when(crate::focus::supported(), |d| {
+            d.child(
+                option("quick-track-front".into(), theme)
+                    .when(quick.tracked == Tracking::Front, |d| chosen(d, theme))
+                    .on_click(emit(entity, Command::Track(Tracking::Front)))
+                    .child("The client in front"),
+            )
+        })
         .child(
             option("quick-track-any".into(), theme)
-                .when(quick.tracked.is_none(), |d| chosen(d, theme))
-                .on_click(emit(entity, Command::Track(None)))
+                .when(quick.tracked == Tracking::Moved, |d| chosen(d, theme))
+                .on_click(emit(entity, Command::Track(Tracking::Moved)))
                 .child("Whoever moved last"),
         );
     for (i, name) in quick.characters.iter().enumerate() {
@@ -2363,8 +2370,10 @@ pub(crate) fn quick_settings(entity: &Entity<Sigs>, sigs: &Sigs, theme: &Theme) 
         };
         body = body.child(
             option(format!("quick-track-{i}"), theme)
-                .when(quick.tracked.as_ref() == Some(name), |d| chosen(d, theme))
-                .on_click(emit(entity, Command::Track(Some(name.clone()))))
+                .when(quick.tracked == Tracking::One(name.clone()), |d| {
+                    chosen(d, theme)
+                })
+                .on_click(emit(entity, Command::Track(Tracking::One(name.clone()))))
                 .child(div().flex_none().child(portrait))
                 .child(div().truncate().child(name.clone())),
         );

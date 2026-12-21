@@ -11,7 +11,7 @@ use gpui_kit::{
 };
 
 use super::{DesktopApp, Level, Page, Updater};
-use crate::config::{Corner, Overlay, OverlaySize};
+use crate::config::{Corner, Overlay, OverlaySize, Tracking};
 use crate::focus::{self, Focus};
 use crate::hotkeys::{self, Action, PICK_MODIFIERS};
 use crate::overlay;
@@ -315,7 +315,7 @@ impl DesktopApp {
         nav
     }
 
-    /// Who pastes and jumps go to: the tracked character, else whoever moved last.
+    /// Who pastes go to: the tracked character, else the one the app follows.
     fn pilot(&self, theme: &Theme) -> Option<Div> {
         self.config
             .tracked
@@ -1098,20 +1098,35 @@ impl DesktopApp {
         }
         if !self.characters.is_empty() || self.config.tracked.is_some() {
             let names = self.trackable();
-            let mut chips = div().flex().flex_wrap().gap_1().child(
-                ui::button(
-                    "track-any",
-                    "Whoever moved last",
-                    if self.config.tracked.is_none() {
-                        Kind::Selected
-                    } else {
-                        Kind::Normal
-                    },
-                    ButtonState::Enabled,
-                    theme,
-                )
-                .on_click(cx.listener(|this, _, _, cx| this.track(None, cx))),
-            );
+            let tracking = self.config.tracking();
+            let chip = |id: &'static str, label: &'static str, to: Tracking| {
+                let kind = if tracking == to {
+                    Kind::Selected
+                } else {
+                    Kind::Normal
+                };
+                ui::button(id, label, kind, ButtonState::Enabled, theme)
+                    .on_click(cx.listener(move |this, _, _, cx| this.track(to.clone(), cx)))
+            };
+            let mut chips = div()
+                .flex()
+                .flex_wrap()
+                .gap_1()
+                .when(focus::supported(), |d| {
+                    d.child(chip("track-front", "The client in front", Tracking::Front))
+                })
+                .child(chip("track-any", "Whoever moved last", Tracking::Moved));
+            let help = match tracking {
+                Tracking::Front => {
+                    "Pastes go to the system of the character whose client is in front, or was last. Everyone's jumps are mapped."
+                }
+                Tracking::Moved => {
+                    "Pastes go to the system of whoever moved last. Everyone's jumps are mapped."
+                }
+                Tracking::One(_) => {
+                    "Pastes go to this character's system, and only their jumps are mapped."
+                }
+            };
             for (i, name) in names.into_iter().enumerate() {
                 let picked = self.config.tracked.as_ref() == Some(&name);
                 chips = chips.child(
@@ -1122,9 +1137,9 @@ impl DesktopApp {
                         if picked { Kind::Selected } else { Kind::Normal },
                         theme,
                     )
-                    .on_click(
-                        cx.listener(move |this, _, _, cx| this.track(Some(name.clone()), cx)),
-                    ),
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.track(Tracking::One(name.clone()), cx);
+                    })),
                 );
             }
             logs = logs.child(
@@ -1135,10 +1150,7 @@ impl DesktopApp {
                     .text_sm()
                     .child("Track")
                     .child(chips)
-                    .child(muted(
-                        "Pastes go to this character's system, and only their jumps are mapped.",
-                        theme,
-                    )),
+                    .child(muted(help, theme)),
             );
         }
         logs = logs.child(setting_row(

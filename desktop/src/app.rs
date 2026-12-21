@@ -22,7 +22,7 @@ use crate::alias;
 use crate::api::NameBookmark;
 use crate::api::{Beat, Client, MapEntry, MapSnapshot, SignatureCatalog, SignatureEdit};
 use crate::chatlog::{self, ChatEvent, Watcher};
-use crate::config::{Config, OverlaySetting};
+use crate::config::{Config, OverlaySetting, Tracking};
 use crate::destination::{self, Choice, Route, Start};
 use crate::focus::{self, Focus};
 use crate::fresh::Freshness;
@@ -153,8 +153,12 @@ pub(crate) struct DesktopApp {
     /// Portraits by character name, from EVE's image server; `None` while one loads or
     /// when it could not be had.
     portraits: HashMap<String, Option<Arc<Image>>>,
-    /// The character whose system a paste goes to: the tracked one, or whoever moved last.
+    /// The character whose system a paste goes to, as [`Self::settle`] works it out.
     active: Option<String>,
+    /// Whoever moved last, by the chat logs.
+    moved: Option<String>,
+    /// The character whose game window had the keyboard last.
+    front: Option<String>,
     last: Option<LastJump>,
     last_bookmark: Option<String>,
     /// The characters the server was last told this app maps jumps for.
@@ -212,7 +216,6 @@ enum Updater {
 impl DesktopApp {
     pub(crate) fn new(window: &mut Window, cx: &mut Context<'_, Self>) -> Self {
         let (config, config_problem) = Config::load();
-        let tracked = config.tracked.clone();
         theme::set_text_size(config.text_size, cx);
         theme::apply(config.appearance, window, cx);
 
@@ -266,7 +269,9 @@ impl DesktopApp {
             watcher: None,
             characters: Vec::new(),
             portraits: HashMap::new(),
-            active: tracked,
+            active: None,
+            moved: None,
+            front: None,
             last: None,
             last_bookmark: None,
             held: None,
@@ -865,17 +870,17 @@ impl DesktopApp {
                             cx.notify();
                         }
                         // Oldest first, so the last one is whoever moved last.
-                        if this.config.tracked.is_none()
-                            && let Some(event) = events.last()
-                        {
-                            let character = match event {
-                                ChatEvent::Located { character, .. }
-                                | ChatEvent::Jumped { character, .. } => character.clone(),
-                            };
-                            this.active = Some(character);
+                        if let Some(event) = events.last() {
+                            let (ChatEvent::Located { character, .. }
+                            | ChatEvent::Jumped { character, .. }) = event;
+                            this.moved = Some(character.clone());
                         }
-                        if moved {
+                        // Also when nobody moved: the client in front may be someone the
+                        // logs only now know.
+                        let switched = this.settle();
+                        if moved || switched {
                             this.locate(cx);
+                            cx.notify();
                         }
                         for event in events {
                             if let ChatEvent::Jumped {
@@ -892,7 +897,7 @@ impl DesktopApp {
                                 this.jumped(character, from, to, cx);
                             }
                         }
-                        if moved {
+                        if moved || switched {
                             this.refresh(cx);
                         }
                     }
@@ -912,21 +917,35 @@ impl DesktopApp {
         })
     }
 
-    /// Follow one character, or `None` for whoever moves.
-    fn track(&mut self, character: Option<String>, cx: &mut Context<'_, Self>) {
-        if self.config.tracked == character {
+    /// Follow one character, the client in front, or whoever moves.
+    fn track(&mut self, tracking: Tracking, cx: &mut Context<'_, Self>) {
+        if self.config.tracking() == tracking {
             return;
         }
-        self.config.tracked = character.clone();
+        self.config.track(tracking);
         self.save();
         self.sync_quick(cx);
-        if character.is_some() {
-            self.active = character;
-        }
+        self.settle();
         self.heartbeat(cx);
         self.locate(cx);
         self.refresh(cx);
         cx.notify();
+    }
+
+    /// Work out whose system counts, and say whether that changed. The client in front
+    /// only counts once the chat logs know its character; until one does, and where the
+    /// desktop cannot tell, it is whoever moved last.
+    fn settle(&mut self) -> bool {
+        let known = |name: &String| self.characters.iter().any(|(c, _, _)| c == name);
+        let front = self.front.clone().filter(known);
+        let active = self
+            .config
+            .tracking()
+            .choose(front, self.moved.clone())
+            .or_else(|| self.active.clone());
+        let changed = self.active != active;
+        self.active = active;
+        changed
     }
 
     /// Everyone the logs know, and the tracked one even while logged out.
@@ -1055,7 +1074,7 @@ impl DesktopApp {
     fn sync_quick(&mut self, cx: &mut Context<'_, Self>) {
         let quick = Quick {
             characters: self.trackable(),
-            tracked: self.config.tracked.clone(),
+            tracked: self.config.tracking(),
             maps: self.maps.iter().map(|m| (m.id, m.name.clone())).collect(),
             map_id: self.config.map_id,
             copy_on_jump: self.config.copy_on_jump,
@@ -1331,7 +1350,8 @@ impl DesktopApp {
 
     // Focus.
 
-    /// Follow which window has focus, hiding the overlay while it should not be up.
+    /// Follow which window has focus, hiding the overlay while it should not be up and
+    /// noting whose client is in front.
     fn focus_loop(cx: &mut Context<'_, Self>) -> Task<()> {
         cx.spawn(async move |this, cx| {
             loop {
@@ -1343,6 +1363,13 @@ impl DesktopApp {
                     if let Some(focus) = latest.filter(|f| *f != this.focus) {
                         this.focus = focus;
                         this.apply_focus(cx);
+                        if let Focus::Eve(Some(name)) = &this.focus {
+                            this.front = Some(name.clone());
+                            if this.settle() {
+                                this.locate(cx);
+                                this.refresh(cx);
+                            }
+                        }
                     }
                 });
                 if alive.is_err() {
