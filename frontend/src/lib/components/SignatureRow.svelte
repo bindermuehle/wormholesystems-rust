@@ -261,11 +261,12 @@
 			</Select.Trigger>
 			<Select.Content>
 				<Select.Group>
-					{#each CATEGORIES.filter((c) => c.categoryId !== null) as c (c.group)}
-						<Select.Item value={c.group} class="text-xs" label={c.label}>
+					{#each CATEGORIES as c (c.group)}
+						{@const label = c.categoryId === null ? 'Unknown' : c.label}
+						<Select.Item value={c.group} class="text-xs" {label}>
 							<span class="flex items-center gap-1.5">
 								<c.icon class="size-3 shrink-0 {c.color}" />
-								{c.label}
+								{label}
 							</span>
 						</Select.Item>
 					{/each}
