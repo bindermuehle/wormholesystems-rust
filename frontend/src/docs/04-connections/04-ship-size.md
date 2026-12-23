@@ -14,6 +14,8 @@ A wormhole's **ship size** is the largest hull it will let through, set by the w
 | **Large**       | Up to battleships.                                                      |
 | **Extra Large** | Capital-class hulls — carriers, dreadnoughts, freighters, and the like. |
 
+An identified hole's size follows its jump limit, in the game's bands: Small up to 5,000 t per jump, Medium up to 62,000 t, Large below 1,000,000 t (battleships, the Orca, and C729's 410,000 t), and Extra Large from 1,000,000 t, the first limit a freighter fits through.
+
 Identifying the signature sets the size for you and locks it, since the wormhole type says what fits. Anything you set by hand can be set back to **Unknown**.
 
 Recording ship size stops someone bringing a hull that simply can't fit — and lets autopilot avoid routing a large ship through a small hole.

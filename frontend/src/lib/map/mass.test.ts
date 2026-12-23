@@ -12,6 +12,9 @@ describe('sizeForJumpMass', () => {
 		expect(sizeForJumpMass(62_000_001)).toBe('large');
 		expect(sizeForJumpMass(300_000_000)).toBe('large');
 		expect(sizeForJumpMass(375_000_000)).toBe('large');
+		// C729: more than a battleship hole, still no freighter.
+		expect(sizeForJumpMass(410_000_000)).toBe('large');
+		expect(sizeForJumpMass(999_999_999)).toBe('large');
 		expect(sizeForJumpMass(1_000_000_000)).toBe('xl');
 		expect(sizeForJumpMass(2_000_000_000)).toBe('xl');
 	});

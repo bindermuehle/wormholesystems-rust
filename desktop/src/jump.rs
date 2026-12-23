@@ -198,14 +198,16 @@ pub(crate) fn positions(systems: &[PlacedSystem], ghosts: &[Ghost]) -> Vec<(f64,
         .collect()
 }
 
-/// The ship size a hole takes, from the heaviest ship it lets through.
+/// The ship size a hole takes, from the heaviest ship it lets through. The game's bands, as
+/// the website's `sizeForJumpMass` and the server's `map_size_for_jump_mass` draw them:
+/// Extra large starts at 1,000,000,000 kg, the first limit a freighter fits through.
 pub(crate) fn size_for_jump_mass(kg: Option<f64>) -> Option<WormholeSize> {
     let kg = kg.filter(|k| *k > 0.0)?;
     Some(if kg <= 5_000_000.0 {
         WormholeSize::Small
     } else if kg <= 62_000_000.0 {
         WormholeSize::Medium
-    } else if kg <= 375_000_000.0 {
+    } else if kg < 1_000_000_000.0 {
         WormholeSize::Large
     } else {
         WormholeSize::Xl
@@ -325,6 +327,11 @@ mod tests {
         );
         assert_eq!(
             size_for_jump_mass(Some(375_000_000.0)),
+            Some(WormholeSize::Large)
+        );
+        // C729: more than a battleship hole, still no freighter.
+        assert_eq!(
+            size_for_jump_mass(Some(410_000_000.0)),
             Some(WormholeSize::Large)
         );
         assert_eq!(

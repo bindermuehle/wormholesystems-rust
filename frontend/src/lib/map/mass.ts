@@ -29,14 +29,16 @@ export function remainingMass(
 
 /**
  * The wormhole size a hole of this jump mass admits; an identified hole dictates its own.
- * The game's jump limits are 5M (frigates), 62M (cruisers), 300M or 375M (battleships) and
- * 1B and up (capitals and freighters), so each band ends at its largest limit.
+ * The game's jump limits are 5M (frigates), 62M (cruisers), 300M to 410M (battleships, the
+ * Orca, C729) and 1B and up (freighters and capitals), which it labels Small, Medium, Large
+ * and Extra large. Extra large starts at 1B, the first limit a freighter fits through. The
+ * database locks a connection's size with the same bands (`map_size_for_jump_mass`).
  */
 export function sizeForJumpMass(kg: number | null | undefined): WormholeSize | null {
 	if (!kg || kg <= 0) return null;
 	if (kg <= 5_000_000) return 'small';
 	if (kg <= 62_000_000) return 'medium';
-	if (kg <= 375_000_000) return 'large';
+	if (kg < 1_000_000_000) return 'large';
 	return 'xl';
 }
 
